@@ -12,6 +12,8 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" PrivateAssets="all" />
     <Using Include="Xunit" />
     <Compile Include="..\..\Services\TaskPresentation.cs" Link="Services\TaskPresentation.cs" />
+    <Compile Include="..\..\Services\LyricCursor.cs" Link="Services\LyricCursor.cs" />
+    <Compile Include="..\..\Models\LyricLine.cs" Link="Models\LyricLine.cs" />
     <Compile Include="..\..\Models\TaskItem.cs" Link="Models\TaskItem.cs" />
     <Compile Include="..\..\Services\TaskStore.cs" Link="Services\TaskStore.cs" />
     <Compile Include="..\..\Services\ReminderScheduler.cs" Link="Services\ReminderScheduler.cs" />

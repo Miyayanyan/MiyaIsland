@@ -17,6 +17,8 @@ public partial class FloatingLyricsWindow : Window
     private readonly double? _savedLeft;
     private readonly double? _savedTop;
     private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromSeconds(20) };
+    private readonly MiyaIsland.Services.MusicSession _music;
+    public event Action? HideRequested;
     private bool _expanded;
     private string _currentText = string.Empty;
     private bool _isLocked;
@@ -24,9 +26,12 @@ public partial class FloatingLyricsWindow : Window
     public event Action<double, double>? PositionChangedByUser;
     public event Action<bool>? LockChangedByUser;
 
-    public FloatingLyricsWindow(double? savedLeft, double? savedTop, bool isLocked)
+    public FloatingLyricsWindow(double? savedLeft, double? savedTop, bool isLocked, MiyaIsland.Services.MusicSession music)
     {
         InitializeComponent();
+        _music = music;
+        _music.StateChanged += RenderMusic;
+        RenderMusic(_music.State);
         _savedLeft = savedLeft;
         _savedTop = savedTop;
         _isLocked = isLocked;
@@ -162,11 +167,34 @@ public partial class FloatingLyricsWindow : Window
 
     private Geometry IconGeometry(string key) => (Geometry)FindResource(key);
 
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+    private void RenderMusic(MiyaIsland.Services.MusicState state)
+    {
+        var current = !state.HasSession ? "没有正在播放的音乐" : state.CurrentLine switch
+        {
+            "暂未找到同步歌词，可导入 LRC" => "暂未找到同步歌词",
+            "歌词获取失败，可稍后重试或导入 LRC" => "歌词获取失败",
+            _ => state.CurrentLine
+        };
+        var next = !state.HasSession ? "打开 Spotify 后会自动显示歌词" : state.CurrentLine switch
+        {
+            "正在匹配歌词…" => state.Title,
+            "暂未找到同步歌词，可导入 LRC" => "可以在小岛中导入 LRC",
+            "歌词获取失败，可稍后重试或导入 LRC" => "可稍后重试或导入 LRC",
+            _ => state.NextLine
+        };
+        UpdateLyrics(current, next);
+    }
+    private void Close_Click(object sender, RoutedEventArgs e) => HideRequested?.Invoke();
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        if (System.Windows.Application.Current is App app && !app.IsExiting) { e.Cancel = true; HideRequested?.Invoke(); }
+        base.OnClosing(e);
+    }
 
     protected override void OnClosed(EventArgs e)
     {
         _clockTimer.Stop();
+        _music.StateChanged -= RenderMusic;
         base.OnClosed(e);
     }
 }

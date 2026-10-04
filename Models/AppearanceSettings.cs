@@ -2,6 +2,8 @@ namespace MiyaIsland.Models;
 
 public sealed class AppearanceSettings
 {
+    public bool ShowIsland { get; set; } = true;
+    public bool ShowLyrics { get; set; }
     public string Title { get; set; } = "Miya Island";
     public string FontFamily { get; set; } = "Segoe UI";
     public string TitleColor { get; set; } = "#FFFFFFFF";

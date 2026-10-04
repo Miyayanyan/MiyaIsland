@@ -51,7 +51,7 @@ public partial class MainWindow : Window
     private double _contentOpacityFrom;
     private double _appliedScale = 1;
 
-    private readonly MediaService _media = new();
+    private readonly MusicSession _music;
     private readonly VolumeService _volume = new();
     private readonly TaskStore _taskStore = new();
     private readonly List<TaskItem> _tasks = [];
@@ -63,29 +63,26 @@ public partial class MainWindow : Window
     private UIElement? _targetContent;
     private readonly Dictionary<UIElement, double> _layerOpacities = [];
     private readonly DownloadService _download = new();
-    private readonly LyricService _lyrics = new();
     private readonly AppearanceSettingsService _appearanceService = new();
-    private readonly DispatcherTimer _mediaTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly DispatcherTimer _reminderTimer = new() { Interval = TimeSpan.FromSeconds(10) };
     private bool _expanded;
     private bool _settingVolume = true;
-    private bool _refreshingMedia;
     private string _currentTrackKey = string.Empty;
     private string _currentTrackTitle = string.Empty;
     private string _currentTrackArtist = string.Empty;
-    private IReadOnlyList<LyricLine> _lyricLines = [];
     private AppearanceSettings _appearance;
     private bool _appearanceReady;
-    private FloatingLyricsWindow? _floatingLyricsWindow;
     private string _floatingCurrentText = "播放音乐后显示歌词";
     private string _floatingNextText = string.Empty;
     private bool _lastMediaPlaying;
     private double _horizontalCenter = double.NaN;
 
-    public MainWindow()
+    public MainWindow(MusicSession music, AppearanceSettings appearance)
     {
         InitializeComponent();
-        _appearance = _appearanceService.Load();
+        _appearance = appearance;
+        _music = music;
+        _music.StateChanged += RenderMusic;
         FontFamilyCombo.ItemsSource = Fonts.SystemFontFamilies.OrderBy(font => font.Source).ToList();
         LoadAppearanceControls();
         ApplyAppearance(resizeWindow: true);
@@ -100,24 +97,14 @@ public partial class MainWindow : Window
         TasksPanel.Changed += () => _taskStore.Save(_tasks);
         if (startup.OverdueCount > 0) ShowCompact($"有 {startup.OverdueCount} 件过期任务");
 
-        _mediaTimer.Tick += async (_, _) => await RefreshMediaAsync();
         _reminderTimer.Tick += (_, _) => CheckReminders();
     }
 
-    private async void Window_Loaded(object sender, RoutedEventArgs e)
+    private void Window_Loaded(object sender, RoutedEventArgs e)
     {
         ApplyAppearance(resizeWindow: true);
         CenterAtTop();
-        try
-        {
-            await _media.InitializeAsync();
-            await RefreshMediaAsync();
-            _mediaTimer.Start();
-        }
-        catch
-        {
-            ShowCompact("音乐服务暂不可用");
-        }
+        RenderMusic(_music.State);
 
         _settingVolume = true;
         var volume = _volume.GetVolume() * 100;
@@ -133,7 +120,7 @@ public partial class MainWindow : Window
         set => SetValue(MorphProgressProperty, value);
     }
 
-    private void CenterAtTop()
+    public void CenterAtTop()
     {
         var area = SystemParameters.WorkArea;
         Left = area.Left + (area.Width - Width) / 2;
@@ -289,106 +276,21 @@ public partial class MainWindow : Window
 
     private static double Lerp(double from, double to, double t) => from + (to - from) * t;
 
-    private async Task RefreshMediaAsync()
+    private void RenderMusic(MusicState state)
     {
-        if (_refreshingMedia) return;
-        _refreshingMedia = true;
-        try
-        {
-            var snapshot = await _media.GetCurrentAsync();
-            _lastMediaPlaying = snapshot.IsPlaying;
-            SongTitle.Text = snapshot.Title;
-            SongArtist.Text = snapshot.Artist;
-            PlayIcon.Data = IconGeometry(snapshot.IsPlaying ? "Icon.Pause" : "Icon.Play");
-            PlaybackTimeText.Text = $"{FormatTime(snapshot.Position)} / {FormatTime(snapshot.Duration)}";
-
-            if (!snapshot.HasSession)
-            {
-                ShowCompact(_appearance.Title);
-                PreviousLyricText.Text = string.Empty;
-                CurrentLyricText.Text = "播放音乐后自动匹配歌词";
-                NextLyricText.Text = string.Empty;
-                UpdateFloatingLyrics("没有正在播放的音乐", "打开 Spotify 后会自动显示歌词");
-                _currentTrackKey = string.Empty;
-                _lyricLines = [];
-                return;
-            }
-
-            var trackKey = _lyrics.MakeTrackKey(snapshot.Title, snapshot.Artist);
-            if (!string.Equals(trackKey, _currentTrackKey, StringComparison.Ordinal))
-            {
-                _currentTrackKey = trackKey;
-                _currentTrackTitle = snapshot.Title;
-                _currentTrackArtist = snapshot.Artist;
-                _lyricLines = [];
-                PreviousLyricText.Text = string.Empty;
-                CurrentLyricText.Text = "正在匹配歌词…";
-                NextLyricText.Text = string.Empty;
-                SetCompactMusicDisplay($"♫  {snapshot.Title}");
-                UpdateFloatingLyrics("正在匹配歌词…", snapshot.Title);
-                try
-                {
-                    _lyricLines = await _lyrics.GetLyricsAsync(
-                        snapshot.Title,
-                        snapshot.Artist,
-                        snapshot.Duration);
-                    if (_lyricLines.Count == 0)
-                    {
-                        CurrentLyricText.Text = "暂未找到同步歌词，可导入 LRC";
-                        UpdateFloatingLyrics("暂未找到同步歌词", "可以在小岛中导入 LRC");
-                    }
-                }
-                catch
-                {
-                    CurrentLyricText.Text = "歌词获取失败，可稍后重试或导入 LRC";
-                    UpdateFloatingLyrics("歌词获取失败", "可稍后重试或导入 LRC");
-                }
-            }
-
-            UpdateLyrics(snapshot.Position, snapshot.Title);
-        }
-        finally
-        {
-            _refreshingMedia = false;
-        }
-    }
-
-    private void UpdateLyrics(TimeSpan position, string fallbackTitle)
-    {
-        if (_lyricLines.Count == 0)
-        {
-            SetCompactMusicDisplay($"♫  {fallbackTitle}");
-            UpdateFloatingLyrics(CurrentLyricText.Text, string.Empty);
-            return;
-        }
-
-        var index = -1;
-        for (var i = 0; i < _lyricLines.Count; i++)
-        {
-            if (_lyricLines[i].Time > position) break;
-            index = i;
-        }
-
-        if (index < 0)
-        {
-            PreviousLyricText.Text = string.Empty;
-            CurrentLyricText.Text = "♪";
-            NextLyricText.Text = _lyricLines[0].Text;
-            SetCompactMusicDisplay($"♫  {fallbackTitle}");
-            UpdateFloatingLyrics("♪", _lyricLines[0].Text);
-            return;
-        }
-
-        PreviousLyricText.Text = index > 0 ? _lyricLines[index - 1].Text : string.Empty;
-        CurrentLyricText.Text = _lyricLines[index].Text;
-        NextLyricText.Text = index + 1 < _lyricLines.Count ? _lyricLines[index + 1].Text : string.Empty;
-        SetCompactMusicDisplay(_lyricLines[index].Text);
-        UpdateFloatingLyrics(CurrentLyricText.Text, NextLyricText.Text);
+        _lastMediaPlaying = state.IsPlaying;
+        _currentTrackKey = state.TrackKey; _currentTrackTitle = state.Title; _currentTrackArtist = state.Artist;
+        SongTitle.Text = state.Title; SongArtist.Text = state.Artist;
+        PlayIcon.Data = IconGeometry(state.IsPlaying ? "Icon.Pause" : "Icon.Play");
+        PlaybackTimeText.Text = $"{FormatTime(state.Position)} / {FormatTime(state.Duration)}";
+        PreviousLyricText.Text = state.PreviousLine; CurrentLyricText.Text = state.CurrentLine; NextLyricText.Text = state.NextLine;
+        _floatingCurrentText = state.CurrentLine; _floatingNextText = state.NextLine;
+        SetCompactMusicDisplay(!state.HasSession ? _appearance.Title : state.HasLyrics && state.CurrentLine != "♪" ? state.CurrentLine : $"♫  {state.Title}");
     }
 
     private void SetCompactMusicDisplay(string musicText)
     {
-        if (_floatingLyricsWindow is not null)
+        if (_appearance.ShowLyrics)
             ShowCompact(_appearance.Title);
         else if (!_expanded)
             ShowCompact(musicText);
@@ -402,16 +304,9 @@ public partial class MainWindow : Window
             return;
         }
 
-        ShowCompact(_lyricLines.Count > 0 && !string.IsNullOrWhiteSpace(_floatingCurrentText)
+        ShowCompact(_music.State.HasLyrics && !string.IsNullOrWhiteSpace(_floatingCurrentText)
             ? _floatingCurrentText
             : $"♫  {_currentTrackTitle}");
-    }
-
-    private void UpdateFloatingLyrics(string current, string next)
-    {
-        _floatingCurrentText = current;
-        _floatingNextText = next;
-        _floatingLyricsWindow?.UpdateLyrics(current, next);
     }
 
     private Geometry IconGeometry(string key) => (Geometry)FindResource(key);
@@ -449,9 +344,9 @@ public partial class MainWindow : Window
     private static string FormatTime(TimeSpan time) =>
         time.TotalHours >= 1 ? time.ToString(@"h\:mm\:ss") : time.ToString(@"m\:ss");
 
-    private async void Previous_Click(object sender, RoutedEventArgs e) { await _media.PreviousAsync(); await RefreshMediaAsync(); }
-    private async void Play_Click(object sender, RoutedEventArgs e) { await _media.ToggleAsync(); await RefreshMediaAsync(); }
-    private async void Next_Click(object sender, RoutedEventArgs e) { await _media.NextAsync(); await RefreshMediaAsync(); }
+    private async void Previous_Click(object sender, RoutedEventArgs e) { await _music.PreviousAsync(); }
+    private async void Play_Click(object sender, RoutedEventArgs e) { await _music.TogglePlayAsync(); }
+    private async void Next_Click(object sender, RoutedEventArgs e) { await _music.NextAsync(); }
 
     private async void ImportLyrics_Click(object sender, RoutedEventArgs e)
     {
@@ -470,18 +365,7 @@ public partial class MainWindow : Window
 
         try
         {
-            var imported = await _lyrics.ImportAsync(
-                _currentTrackTitle,
-                _currentTrackArtist,
-                dialog.FileName);
-            if (imported.Count == 0)
-            {
-                CurrentLyricText.Text = "文件里没有识别到时间标签";
-                return;
-            }
-
-            _lyricLines = imported;
-            CurrentLyricText.Text = $"已导入 {_lyricLines.Count} 行同步歌词";
+            await _music.ImportLyricsAsync(dialog.FileName);
             ShowCompact("歌词导入成功");
         }
         catch (Exception ex)
@@ -490,47 +374,12 @@ public partial class MainWindow : Window
         }
     }
 
-    private void FloatingLyrics_Click(object sender, RoutedEventArgs e)
+    private void FloatingLyrics_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).SetLyricsVisible(!_appearance.ShowLyrics);
+    public void UpdateLyricsVisibility()
     {
-        if (_floatingLyricsWindow is not null)
-        {
-            _floatingLyricsWindow.Close();
-            return;
-        }
-
-        var window = new FloatingLyricsWindow(
-            _appearance.FloatingLyricsLeft,
-            _appearance.FloatingLyricsTop,
-            _appearance.FloatingLyricsLocked)
-        {
-            Owner = this
-        };
-        window.PositionChangedByUser += (left, top) =>
-        {
-            _appearance.FloatingLyricsLeft = left;
-            _appearance.FloatingLyricsTop = top;
-            try { _appearanceService.Save(_appearance); } catch { }
-        };
-        window.LockChangedByUser += isLocked =>
-        {
-            _appearance.FloatingLyricsLocked = isLocked;
-            try { _appearanceService.Save(_appearance); } catch { }
-        };
-        window.Closed += (_, _) =>
-        {
-            _floatingLyricsWindow = null;
-            FloatingLyricsButton.Content = "悬浮歌词";
-            RestoreCompactMusicDisplay();
-        };
-
-        _floatingLyricsWindow = window;
-        FloatingLyricsButton.Content = "关闭悬浮";
-        ShowCompact(_appearance.Title);
-        window.SetLyricFont(CompactText.FontFamily);
-        window.UpdateLyrics(_floatingCurrentText, _floatingNextText);
-        window.Show();
+        FloatingLyricsButton.Content = _appearance.ShowLyrics ? "关闭悬浮" : "悬浮歌词";
+        RenderMusic(_music.State);
     }
-
     private void VolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (VolumeText is null) return;
@@ -592,9 +441,9 @@ public partial class MainWindow : Window
     {
         var fontName = string.IsNullOrWhiteSpace(_appearance.FontFamily) ? "Segoe UI" : _appearance.FontFamily;
         CompactText.FontFamily = new FontFamily(fontName);
-        _floatingLyricsWindow?.SetLyricFont(CompactText.FontFamily);
+        ((App)Application.Current).UpdateLyricsFont(CompactText.FontFamily);
         CompactText.Foreground = BrushFromHex(_appearance.TitleColor, Colors.White);
-        if (_floatingLyricsWindow is not null)
+        if (_appearance.ShowLyrics)
             ShowCompact(_appearance.Title);
         StatusIndicator.Fill = BrushFromHex(_appearance.IndicatorColor, Color.FromRgb(139, 124, 255));
 
@@ -842,13 +691,18 @@ public partial class MainWindow : Window
 
     private void CenterWindow_Click(object sender, RoutedEventArgs e) => CenterAtTop();
 
-    private void Exit_Click(object sender, RoutedEventArgs e) => Close();
+    private void Exit_Click(object sender, RoutedEventArgs e) => Application.Current.Shutdown();
+
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        if (Application.Current is App app && !app.IsExiting) { e.Cancel = true; app.SetIslandVisible(false); }
+        base.OnClosing(e);
+    }
 
     protected override void OnClosed(EventArgs e)
     {
-        _mediaTimer.Stop();
+        _music.StateChanged -= RenderMusic;
         _reminderTimer.Stop();
-        _floatingLyricsWindow?.Close();
         _volume.Dispose();
         base.OnClosed(e);
     }
