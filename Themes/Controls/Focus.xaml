@@ -1,5 +1,5 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="clr-namespace:MiyaIsland.Controls">
   <!-- 接入时可将这些补充 token 移入 Tokens.xaml。颜色在模板中均动态引用。 -->
   <SolidColorBrush x:Key="Brush.ControlWhite" Color="White" />
   <SolidColorBrush x:Key="Brush.ControlTransparent" Color="Transparent" />
@@ -23,7 +23,7 @@
         <ControlTemplate TargetType="{x:Type Control}">
           <Border x:Name="Ring" Margin="-4" IsHitTestVisible="False" BorderThickness="2"
                   BorderBrush="{DynamicResource Brush.Accent}" CornerRadius="{StaticResource Radius.S}" />
-          <ControlTemplate.Triggers>
+          <ControlTemplate.Triggers><DataTrigger Binding="{Binding KeyboardNavigation, Source={x:Static c:InputModality.State}}" Value="False"><Setter TargetName="Ring" Property="Visibility" Value="Collapsed"/></DataTrigger>
             <!-- 只读取被装饰控件的样式类型，不把它挂载到焦点视觉树。 -->
             <DataTrigger Binding="{Binding AdornedElement.Style.TargetType, RelativeSource={RelativeSource AncestorType={x:Type Adorner}}}" Value="{x:Type Button}">
               <Setter TargetName="Ring" Property="CornerRadius" Value="{StaticResource Radius.ButtonFocus}" />

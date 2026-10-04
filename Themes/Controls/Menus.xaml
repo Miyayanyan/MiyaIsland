@@ -2,7 +2,7 @@
   <Style TargetType="ContextMenu">
     <Setter Property="Foreground" Value="{DynamicResource Brush.Ink}"/><Setter Property="FontFamily" Value="{StaticResource Font.UI}"/><Setter Property="FontSize" Value="{StaticResource FontSize.Caption}"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ContextMenu">
-      <Grid Margin="12"><Border CornerRadius="12" Background="{DynamicResource Brush.IslandBase}" IsHitTestVisible="False"><Border.Effect><DropShadowEffect Color="{DynamicResource Color.ControlShadow}" BlurRadius="28" ShadowDepth="10" Opacity=".32"/></Border.Effect></Border>
+      <Grid Margin="12"><Border CornerRadius="12" Background="{DynamicResource Brush.PopupBase}" IsHitTestVisible="False"><Border.Effect><DropShadowEffect Color="{DynamicResource Color.ControlShadow}" BlurRadius="28" ShadowDepth="10" Opacity=".32"/></Border.Effect></Border>
         <Border CornerRadius="12" Background="{DynamicResource Brush.GlassSheen}" BorderBrush="{DynamicResource Brush.IslandBorder}" BorderThickness="1" Padding="4"><ItemsPresenter/></Border>
       </Grid>
     </ControlTemplate></Setter.Value></Setter>

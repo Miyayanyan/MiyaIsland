@@ -269,7 +269,8 @@
     <Setter Property="Padding" Value="0" />
     <Setter Property="Background" Value="{DynamicResource Brush.Lens}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Brush.LensBorder}" />
-    <Setter Property="Foreground" Value="{DynamicResource Brush.ControlWhite}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Ink}" />
     <Setter Property="Template" Value="{StaticResource Button.LensTemplate}" />
   </Style>
 </ResourceDictionary>
+

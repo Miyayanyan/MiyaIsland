@@ -1,0 +1,4 @@
+scenario,blur_off_cpu_percent,blur_on_cpu_percent,seconds,logical_processors
+static-desktop,0.000,0.511,4,16
+browser-scroll-mshtml,0.268,0.977,4,16
+video-playback-avi,0.073,1.075,4,16

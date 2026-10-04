@@ -72,7 +72,7 @@ public partial class MainWindow : Window
     private bool _positionRestored;
     private DispatcherTimer? _snapTimer;
     private readonly DispatcherTimer _compactTimer = new() { Interval = TimeSpan.FromSeconds(1) };
-    private IslandShape CompactShape => _appearance.RestStyle == "Orb" ? new(32,32,16) : new(104,30,15);
+    private IslandShape CompactShape => EffectiveRestStyle == "Orb" ? new(32,32,16) : new(104,30,15);
     private bool _expanded;
     private bool _settingVolume = true;
     private string _currentTrackKey = string.Empty;
@@ -89,7 +89,6 @@ public partial class MainWindow : Window
     public MainWindow(MusicSession music, AppearanceSettings appearance, string? dataDirectory = null, bool startTimers = true)
     {
         InitializeComponent();
-        _blur = new NativeBlurController(this);
         SourceInitialized += (_, _) => UpdateBlur();
         _appearanceService = new AppearanceSettingsService(dataDirectory);
         _taskStore = new TaskStore(dataDirectory);
@@ -118,7 +117,7 @@ public partial class MainWindow : Window
         if (startTimers) _reminderTimer.Start();
         _compactTimer.Tick += (_, _) => UpdateCompactContent();
         if (startTimers) _compactTimer.Start();
-        _compact = _appearance.RestStyle != "Normal";
+        _compact = EffectiveRestStyle != "Normal";
         UpdateCompactContent(); UpdateNavigation(MusicPanel);
         SnapIslandShape();
     }
@@ -205,23 +204,26 @@ public partial class MainWindow : Window
         if (_expanded || _activeReminder is not null || _greetingVisible) return;
         _compact = false;
         _expanded = true;
+        BeginHeaderGreeting();
         MorphTo(ExpandedShape, expanding: true);
     }
 
     private void Collapse()
     {
         if (_activeReminder is not null) return;
+        StopHeaderGreeting();
         _greetingVisible = false; _greetingExpiry.Stop();
         _expanded = false;
-        _compact = _appearance.RestStyle != "Normal";
+        _compact = EffectiveRestStyle != "Normal";
         MorphTo(_compact ? CompactShape : CollapsedShape, expanding: false);
     }
 
     // 窗口大小不变，只让岛变形。一个进度值同时驱动尺寸、圆角、阴影和内容透明度，
     // 打断时从当前形状继续，不会跳。
+    private bool _morphing;
     private void MorphTo(IslandShape target, bool expanding)
     {
-        _blur?.Suspend();
+        if(expanding)FlashDispersion();
         _shapeFrom = _currentShape;
         _shapeTo = target;
         _morphExpanding = expanding;
@@ -233,6 +235,7 @@ public partial class MainWindow : Window
         _contentOpacityFrom = _targetContent?.Opacity ?? 0;
         BeginAnimation(MorphProgressProperty, null);
         MorphProgress = 0;
+        _morphing=true;
         BeginAnimation(MorphProgressProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(_morphMilliseconds)));
     }
 
@@ -265,7 +268,7 @@ public partial class MainWindow : Window
             layer.Opacity = layer == _targetContent ? opacity : Lerp(_layerOpacities.GetValueOrDefault(layer), 0, Math.Clamp(elapsed / 100, 0, 1));
             layer.IsHitTestVisible = layer == _targetContent;
         }
-        if (progress >= 1) UpdateBlur();
+        if (progress >= 1) { _morphing=false; UpdateBlur(); }
     }
 
     private void SetIslandShape(IslandShape shape)
@@ -282,36 +285,40 @@ public partial class MainWindow : Window
         var expandedness = Math.Clamp((shape.Height - CollapsedHeight) / (ExpandedHeight - CollapsedHeight), 0, 1);
         IslandShadow.BlurRadius = Lerp(18, 34, expandedness);
         IslandShadow.ShadowDepth = Lerp(4, 10, expandedness);
-        IslandShadow.Opacity = Lerp(0.38, 0.45, expandedness);
+        IslandShadow.Opacity = ThemeService.Current.Light ? .18 : ThemeService.Current.Clear ? .22 : Lerp(.32,.45,expandedness);
+        Dispersion.CornerRadius = radius;
 
         // GlassPolicy：边缘带 = clamp(0.2h, 6, 22)
         var band = Math.Clamp(shape.Height * 0.2, 6, 22);
         GlassEdge.BorderThickness = new Thickness(Math.Max(2, band * 0.3));
         GlassEdgeBlur.Radius = band;
         var compactness = Math.Clamp((CollapsedWidth - shape.Width) / (CollapsedWidth - CompactShape.Width), 0, 1);
-        var indicatorX = Lerp(_greetingVisible || _expanded ? 18 : 15, _appearance.RestStyle == "Orb" ? 11.5 : 11, compactness);
+        var indicatorX = Lerp(_greetingVisible || _expanded ? 18 : 15, EffectiveRestStyle == "Orb" ? 11.5 : 11, compactness);
         var indicatorY = Lerp(_greetingVisible ? 31.5 : _expanded ? 19.5 : 16.5, (CompactShape.Height - 9) / 2, compactness);
         StatusIndicator.Margin = new Thickness(indicatorX, indicatorY,0,0);
-        StatusIndicator.Visibility = !_appearance.AvatarEnabled && _activeReminder is null && !_greetingVisible ? Visibility.Visible : Visibility.Hidden;
+        StatusIndicator.Visibility = !_appearance.AvatarEnabled && !(_compact && EffectiveRestStyle=="Pill" && _lastMediaPlaying) && _activeReminder is null && !_greetingVisible ? Visibility.Visible : Visibility.Hidden;
         HeaderContent.Opacity = 1 - compactness;
         HeaderContent.IsHitTestVisible = !_compact && _activeReminder is null;
         HeaderContent.Visibility = _activeReminder is null && !_greetingVisible ? Visibility.Visible : Visibility.Hidden;
-        CompactContent.Opacity = _appearance.RestStyle == "Orb" ? 0 : compactness;
-        CompactModeButton.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
+        CompactContent.Opacity = EffectiveRestStyle == "Orb" ? 0 : compactness;
         HeaderContent.Height = _expanded ? 30 : 42;
         HeaderContent.Margin = _expanded ? new Thickness(18,12,14,0) : new Thickness(15,0,9,0);
         IslandLockButton.Visibility = HeaderCollapseButton.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
         RestLockIcon.Visibility = !_expanded && _appearance.IslandLocked ? Visibility.Visible : Visibility.Collapsed;
         CompactIcon.Visibility = _expanded ? Visibility.Collapsed : CompactIcon.Visibility;
-        CompactText.Foreground = _expanded ? (Brush)FindResource("Brush.Ink2") : BrushFromHex(_appearance.TitleColor, Colors.White);
+        CompactText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty,_expanded?"Brush.Ink2":"Brush.Ink");
+        if(!_expanded && _appearance.UseCustomTitleColor)CompactText.Foreground=BrushFromHex(_appearance.TitleColor,Colors.White);
         UpdateHeaderText();
         UpdateAvatarGeometry();
+        UpdatePillReminderDot();
+        UpdateBlur();
     }
 
     private void SnapIslandShape()
     {
+        _morphing=false;
         BeginAnimation(MorphProgressProperty, null);
-        if (!_expanded && _activeReminder is null) _compact = _appearance.RestStyle != "Normal";
+        if (!_expanded && _activeReminder is null) _compact = EffectiveRestStyle != "Normal";
         SetIslandShape(_activeReminder is not null ? RemindShape : _greetingVisible ? GreetShape : _expanded ? ExpandedShape : _compact ? CompactShape : CollapsedShape);
         ExpandedContent.Opacity = _expanded && _activeReminder is null ? 1 : 0;
         GreetingContent.Opacity = _greetingVisible ? 1 : 0;
@@ -486,7 +493,12 @@ public partial class MainWindow : Window
         ScaleSlider.Value = Math.Clamp(_appearance.ScalePercent, 70, 160);
         ScaleValueText.Text = $"{ScaleSlider.Value:0}%";
         AutoCollapseCheck.IsChecked = _appearance.AutoCollapse;
-        RestStyleCombo.SelectedIndex = _appearance.RestStyle switch { "Pill" => 1, "Orb" => 2, _ => 0 };
+        QuietModeCheck.IsChecked=_appearance.QuietMode;
+        RestStyleCombo.Visibility=_appearance.QuietMode?Visibility.Collapsed:Visibility.Visible;QuietRestHint.Visibility=_appearance.QuietMode?Visibility.Visible:Visibility.Collapsed;
+        RestStyleCombo.IsEnabled=!_appearance.QuietMode;RestStyleCombo.ToolTip=_appearance.QuietMode?"安静模式中":null;
+        RestStyleCombo.SelectedIndex = EffectiveRestStyle switch { "Pill" => 1, "Orb" => 2, _ => 0 };
+        var picker = ThemeService.PresetPicker(_appearance, () => ApplyAndSaveAppearance(true));
+        picker.DropDownOpened+=(_,_)=>{_glassMenuOpen=true;};picker.DropDownClosed+=(_,_)=>{_glassMenuOpen=false;QueueAutoCollapse();};GlassPickerHost.Content=picker;
         UpdateColorButtonPreviews();
     }
 
@@ -500,7 +512,7 @@ public partial class MainWindow : Window
         _appearance.BreathingSpeed = (BreathingSpeedCombo.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content?.ToString() ?? "正常";
         _appearance.ScalePercent = Math.Clamp(ScaleSlider.Value, 70, 160);
         _appearance.AutoCollapse = AutoCollapseCheck.IsChecked == true;
-        _appearance.RestStyle = RestStyleCombo.SelectedIndex switch { 1 => "Pill", 2 => "Orb", _ => "Normal" };
+        if(!_appearance.QuietMode) _appearance.RestStyle = RestStyleCombo.SelectedIndex switch { 1 => "Pill", 2 => "Orb", _ => "Normal" };
     }
 
     private void ApplyAppearance(bool resizeWindow)
@@ -508,7 +520,9 @@ public partial class MainWindow : Window
         var fontName = string.IsNullOrWhiteSpace(_appearance.FontFamily) ? "Segoe UI" : _appearance.FontFamily;
         CompactText.FontFamily = new FontFamily(fontName);
         ((App)Application.Current).UpdateLyricsFont(CompactText.FontFamily);
-        CompactText.Foreground = BrushFromHex(_appearance.TitleColor, Colors.White);
+        ThemeService.Apply(_appearance);
+        CompactText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty,"Brush.Ink");
+        if(_appearance.UseCustomTitleColor)CompactText.Foreground=BrushFromHex(_appearance.TitleColor,Colors.White);
         if (_appearance.ShowLyrics)
             ShowCompact(_appearance.Title);
         StatusIndicator.Fill = BrushFromHex(_appearance.IndicatorColor, Color.FromRgb(139, 124, 255));
@@ -519,6 +533,8 @@ public partial class MainWindow : Window
         StartBreathingAnimation();
         IslandAvatar.Configure(new AvatarService().LoadCurrent(), _appearance, StatusIndicator);
         UpdateAvatarGeometry();
+        var picker = ThemeService.PresetPicker(_appearance, () => ApplyAndSaveAppearance(true));
+        picker.DropDownOpened+=(_,_)=>{_glassMenuOpen=true;};picker.DropDownClosed+=(_,_)=>{_glassMenuOpen=false;QueueAutoCollapse();};GlassPickerHost.Content=picker;
         UpdateColorButtonPreviews();
 
         if (!resizeWindow) return;
@@ -598,7 +614,7 @@ public partial class MainWindow : Window
 
     private static SolidColorBrush ContrastBrush(Color color)
     {
-        var brightness = (color.R * 299 + color.G * 587 + color.B * 114) / 1000;
+        var brightness = GlassPalette.Brightness(color.R,color.G,color.B);
         return brightness >= 150 ? Brushes.Black : Brushes.White;
     }
 
@@ -616,7 +632,7 @@ public partial class MainWindow : Window
             Color = ToDrawingColor(BrushFromHex(_appearance.TitleColor, Colors.White))
         };
         if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
-        _appearance.TitleColor = ToHex(dialog.Color);
+        _appearance.TitleColor = ToHex(dialog.Color);_appearance.UseCustomTitleColor=true;
         ApplyAndSaveAppearance(resizeWindow: false);
     }
 
@@ -635,10 +651,10 @@ public partial class MainWindow : Window
     private void AppearanceControl_Changed(object sender, RoutedEventArgs e)
     {
         if (!_appearanceReady) return;
-        var oldRestStyle = _appearance.RestStyle;
+        var oldRestStyle = EffectiveRestStyle;
         ReadAppearanceControls();
         ApplyAndSaveAppearance(resizeWindow: false);
-        if (oldRestStyle != _appearance.RestStyle && !_expanded && _activeReminder is null)
+        if (oldRestStyle != EffectiveRestStyle && !_expanded && _activeReminder is null)
             Collapse();
     }
 
@@ -721,8 +737,9 @@ public partial class MainWindow : Window
         _taskStore.Save(_tasks); TasksPanel.Refresh();
         _activeReminder = null;
         ShowCompact($"{action}：{active.Task.Title}");
+        StopHeaderGreeting();
         _expanded = false;
-        _compact = _appearance.RestStyle != "Normal";
+        _compact = EffectiveRestStyle != "Normal";
         MorphTo(_compact ? CompactShape : CollapsedShape, expanding: false);
         ShowNextReminder();
         if (_activeReminder is null && _reminderWasHidden)
@@ -807,6 +824,7 @@ public partial class MainWindow : Window
         _autoCollapseDelay.Stop();
         _greetingDelay.Stop(); _greetingExpiry.Stop();
         _compactTimer.Stop(); _snapTimer?.Stop();
+        StopHeaderGreeting();
         base.OnClosed(e);
     }
 }
