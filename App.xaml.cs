@@ -26,7 +26,7 @@ public partial class App : Application
         base.OnStartup(e);
         _appearance = _settings.Load();
         // 上次把小岛和歌词都隐藏了的话，启动时仍显示小岛，避免看起来像没打开
-        if (!_appearance.ShowIsland && !_appearance.ShowLyrics) _appearance.ShowIsland = true;
+        if (!e.Args.Contains("--autostart", StringComparer.OrdinalIgnoreCase) && !_appearance.ShowIsland && !_appearance.ShowLyrics) _appearance.ShowIsland = true;
         _music = new MusicSession();
         _island = new MainWindow(_music, _appearance);
         MainWindow = _island;
