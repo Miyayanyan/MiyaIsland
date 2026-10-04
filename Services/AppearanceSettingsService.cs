@@ -5,11 +5,15 @@ namespace MiyaIsland.Services;
 
 public sealed class AppearanceSettingsService
 {
-    private static readonly string SettingsDirectory = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "MiyaIsland");
+    private readonly string SettingsDirectory;
+    private readonly string SettingsFile;
 
-    private static readonly string SettingsFile = Path.Combine(SettingsDirectory, "appearance.json");
+    public AppearanceSettingsService(string? dataDirectory = null)
+    {
+        SettingsDirectory = dataDirectory ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MiyaIsland");
+        SettingsFile = Path.Combine(SettingsDirectory, "appearance.json");
+    }
 
     public AppearanceSettings Load()
     {
@@ -17,7 +21,7 @@ public sealed class AppearanceSettingsService
         {
             if (!File.Exists(SettingsFile)) return new AppearanceSettings();
             var json = File.ReadAllText(SettingsFile);
-            return JsonSerializer.Deserialize<AppearanceSettings>(json) ?? new AppearanceSettings();
+            return AppearanceSettingsMigration.Deserialize(json);
         }
         catch
         {
