@@ -32,6 +32,7 @@ public partial class MainWindow : Window
     private readonly DownloadService _download = new();
     private readonly LyricService _lyrics = new();
     private readonly AppearanceSettingsService _appearanceService = new();
+    private readonly PetStateService _petStateService = new();
     private readonly ObservableCollection<Reminder> _reminders = [];
     private readonly DispatcherTimer _mediaTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly DispatcherTimer _reminderTimer = new() { Interval = TimeSpan.FromSeconds(10) };
@@ -44,15 +45,25 @@ public partial class MainWindow : Window
     private IReadOnlyList<LyricLine> _lyricLines = [];
     private AppearanceSettings _appearance;
     private bool _appearanceReady;
+    private FloatingLyricsWindow? _floatingLyricsWindow;
+    private string _floatingCurrentText = "播放音乐后显示歌词";
+    private string _floatingNextText = string.Empty;
+    private readonly PetState _petState;
+    private PetWindow? _petWindow;
+    private bool _lastMediaPlaying;
+    private double _horizontalCenter = double.NaN;
 
     public MainWindow()
     {
         InitializeComponent();
         _appearance = _appearanceService.Load();
+        _petState = _petStateService.Load();
         FontFamilyCombo.ItemsSource = Fonts.SystemFontFamilies.OrderBy(font => font.Source).ToList();
         LoadAppearanceControls();
         ApplyAppearance(resizeWindow: true);
+        UpdateIslandLockVisual();
         _appearanceReady = true;
+        UpdatePetPanel();
 
         ReminderList.ItemsSource = _reminders;
         foreach (var reminder in _reminderService.Load().OrderBy(r => r.DueAt))
@@ -90,6 +101,7 @@ public partial class MainWindow : Window
         var area = SystemParameters.WorkArea;
         Left = area.Left + (area.Width - Width) / 2;
         Top = area.Top + 8;
+        _horizontalCenter = Left + Width / 2;
     }
 
     private void Window_MouseEnter(object sender, MouseEventArgs e) => Expand();
@@ -103,12 +115,43 @@ public partial class MainWindow : Window
 
     private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
+        if (FindVisualParent<System.Windows.Controls.Button>(e.OriginalSource as DependencyObject) is not null)
+            return;
+
         if (e.ClickCount == 1)
         {
             if (!_expanded) Expand();
-            else if (e.LeftButton == MouseButtonState.Pressed)
+            else if (!_appearance.IslandLocked && e.LeftButton == MouseButtonState.Pressed)
+            {
                 DragMove();
+                _horizontalCenter = Left + GetTargetHalfWidth();
+            }
         }
+    }
+
+    private static T? FindVisualParent<T>(DependencyObject? element) where T : DependencyObject
+    {
+        while (element is not null)
+        {
+            if (element is T match) return match;
+            element = VisualTreeHelper.GetParent(element);
+        }
+        return null;
+    }
+
+    private void IslandLock_Click(object sender, RoutedEventArgs e)
+    {
+        _appearance.IslandLocked = !_appearance.IslandLocked;
+        UpdateIslandLockVisual();
+        try { _appearanceService.Save(_appearance); } catch { }
+        CompactText.Text = _appearance.IslandLocked ? "灵动岛位置已锁定" : "灵动岛位置已解锁";
+    }
+
+    private void UpdateIslandLockVisual()
+    {
+        if (IslandLockButton is null) return;
+        IslandLockButton.Content = _appearance.IslandLocked ? "🔒" : "🔓";
+        IslandLockButton.ToolTip = _appearance.IslandLocked ? "解锁灵动岛位置" : "锁定灵动岛位置";
     }
 
     private void Expand()
@@ -129,15 +172,25 @@ public partial class MainWindow : Window
 
     private void AnimateSize(double width, double height)
     {
-        var oldCenter = Left + ActualWidth / 2;
         var scale = GetScale();
         width *= scale;
         height *= scale;
+
+        // ActualWidth changes continuously during the animation. Reusing it to
+        // calculate the centre makes rapid enter/leave cycles accumulate a small
+        // horizontal error. Keep one stable centre and always position both sizes
+        // from that same anchor instead.
+        if (double.IsNaN(_horizontalCenter))
+            _horizontalCenter = Left + Width / 2;
+
         var duration = TimeSpan.FromMilliseconds(220);
         BeginAnimation(WidthProperty, new DoubleAnimation(width, duration) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
         BeginAnimation(HeightProperty, new DoubleAnimation(height, duration) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-        Left = oldCenter - width / 2;
+        Left = _horizontalCenter - width / 2;
     }
+
+    private double GetTargetHalfWidth() =>
+        (_expanded ? ExpandedWidth : CollapsedWidth) * GetScale() / 2;
 
     private async Task RefreshMediaAsync()
     {
@@ -146,6 +199,8 @@ public partial class MainWindow : Window
         try
         {
             var snapshot = await _media.GetCurrentAsync();
+            _lastMediaPlaying = snapshot.IsPlaying;
+            _petWindow?.SetMusicPlaying(snapshot.IsPlaying);
             SongTitle.Text = snapshot.Title;
             SongArtist.Text = snapshot.Artist;
             PlayButton.Content = snapshot.IsPlaying ? "Ⅱ" : "▶";
@@ -157,6 +212,7 @@ public partial class MainWindow : Window
                 PreviousLyricText.Text = string.Empty;
                 CurrentLyricText.Text = "播放音乐后自动匹配歌词";
                 NextLyricText.Text = string.Empty;
+                UpdateFloatingLyrics("没有正在播放的音乐", "打开 Spotify 后会自动显示歌词");
                 _currentTrackKey = string.Empty;
                 _lyricLines = [];
                 return;
@@ -172,7 +228,8 @@ public partial class MainWindow : Window
                 PreviousLyricText.Text = string.Empty;
                 CurrentLyricText.Text = "正在匹配歌词…";
                 NextLyricText.Text = string.Empty;
-                CompactText.Text = $"♫  {snapshot.Title}";
+                SetCompactMusicDisplay($"♫  {snapshot.Title}");
+                UpdateFloatingLyrics("正在匹配歌词…", snapshot.Title);
                 try
                 {
                     _lyricLines = await _lyrics.GetLyricsAsync(
@@ -180,11 +237,15 @@ public partial class MainWindow : Window
                         snapshot.Artist,
                         snapshot.Duration);
                     if (_lyricLines.Count == 0)
+                    {
                         CurrentLyricText.Text = "暂未找到同步歌词，可导入 LRC";
+                        UpdateFloatingLyrics("暂未找到同步歌词", "可以在小岛中导入 LRC");
+                    }
                 }
                 catch
                 {
                     CurrentLyricText.Text = "歌词获取失败，可稍后重试或导入 LRC";
+                    UpdateFloatingLyrics("歌词获取失败", "可稍后重试或导入 LRC");
                 }
             }
 
@@ -200,7 +261,8 @@ public partial class MainWindow : Window
     {
         if (_lyricLines.Count == 0)
         {
-            if (!_expanded) CompactText.Text = $"♫  {fallbackTitle}";
+            SetCompactMusicDisplay($"♫  {fallbackTitle}");
+            UpdateFloatingLyrics(CurrentLyricText.Text, string.Empty);
             return;
         }
 
@@ -216,14 +278,44 @@ public partial class MainWindow : Window
             PreviousLyricText.Text = string.Empty;
             CurrentLyricText.Text = "♪";
             NextLyricText.Text = _lyricLines[0].Text;
-            if (!_expanded) CompactText.Text = $"♫  {fallbackTitle}";
+            SetCompactMusicDisplay($"♫  {fallbackTitle}");
+            UpdateFloatingLyrics("♪", _lyricLines[0].Text);
             return;
         }
 
         PreviousLyricText.Text = index > 0 ? _lyricLines[index - 1].Text : string.Empty;
         CurrentLyricText.Text = _lyricLines[index].Text;
         NextLyricText.Text = index + 1 < _lyricLines.Count ? _lyricLines[index + 1].Text : string.Empty;
-        if (!_expanded) CompactText.Text = _lyricLines[index].Text;
+        SetCompactMusicDisplay(_lyricLines[index].Text);
+        UpdateFloatingLyrics(CurrentLyricText.Text, NextLyricText.Text);
+    }
+
+    private void SetCompactMusicDisplay(string musicText)
+    {
+        if (_floatingLyricsWindow is not null)
+            CompactText.Text = _appearance.Title;
+        else if (!_expanded)
+            CompactText.Text = musicText;
+    }
+
+    private void RestoreCompactMusicDisplay()
+    {
+        if (string.IsNullOrWhiteSpace(_currentTrackKey))
+        {
+            CompactText.Text = _appearance.Title;
+            return;
+        }
+
+        CompactText.Text = _lyricLines.Count > 0 && !string.IsNullOrWhiteSpace(_floatingCurrentText)
+            ? _floatingCurrentText
+            : $"♫  {_currentTrackTitle}";
+    }
+
+    private void UpdateFloatingLyrics(string current, string next)
+    {
+        _floatingCurrentText = current;
+        _floatingNextText = next;
+        _floatingLyricsWindow?.UpdateLyrics(current, next);
     }
 
     private static string FormatTime(TimeSpan time) =>
@@ -270,6 +362,46 @@ public partial class MainWindow : Window
         }
     }
 
+    private void FloatingLyrics_Click(object sender, RoutedEventArgs e)
+    {
+        if (_floatingLyricsWindow is not null)
+        {
+            _floatingLyricsWindow.Close();
+            return;
+        }
+
+        var window = new FloatingLyricsWindow(
+            _appearance.FloatingLyricsLeft,
+            _appearance.FloatingLyricsTop,
+            _appearance.FloatingLyricsLocked)
+        {
+            Owner = this
+        };
+        window.PositionChangedByUser += (left, top) =>
+        {
+            _appearance.FloatingLyricsLeft = left;
+            _appearance.FloatingLyricsTop = top;
+            try { _appearanceService.Save(_appearance); } catch { }
+        };
+        window.LockChangedByUser += isLocked =>
+        {
+            _appearance.FloatingLyricsLocked = isLocked;
+            try { _appearanceService.Save(_appearance); } catch { }
+        };
+        window.Closed += (_, _) =>
+        {
+            _floatingLyricsWindow = null;
+            FloatingLyricsButton.Content = "悬浮歌词";
+            RestoreCompactMusicDisplay();
+        };
+
+        _floatingLyricsWindow = window;
+        FloatingLyricsButton.Content = "关闭悬浮";
+        CompactText.Text = _appearance.Title;
+        window.UpdateLyrics(_floatingCurrentText, _floatingNextText);
+        window.Show();
+    }
+
     private void VolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (VolumeText is null) return;
@@ -284,6 +416,7 @@ public partial class MainWindow : Window
         DownloadPanel.Visibility = Visibility.Collapsed;
         AiPanel.Visibility = Visibility.Collapsed;
         SettingsPanel.Visibility = Visibility.Collapsed;
+        PetPanel.Visibility = Visibility.Collapsed;
         panel.Visibility = Visibility.Visible;
     }
 
@@ -291,7 +424,61 @@ public partial class MainWindow : Window
     private void ReminderTab_Click(object sender, RoutedEventArgs e) => ShowPanel(ReminderPanel);
     private void DownloadTab_Click(object sender, RoutedEventArgs e) => ShowPanel(DownloadPanel);
     private void AiTab_Click(object sender, RoutedEventArgs e) => ShowPanel(AiPanel);
+    private void PetTab_Click(object sender, RoutedEventArgs e)
+    {
+        UpdatePetPanel();
+        ShowPanel(PetPanel);
+    }
     private void SettingsTab_Click(object sender, RoutedEventArgs e) => ShowPanel(SettingsPanel);
+
+    private void PetToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if (_petWindow is not null)
+        {
+            _petWindow.Close();
+            return;
+        }
+
+        ShowPet();
+    }
+
+    private void ShowPet()
+    {
+        var window = new PetWindow(_petState, _petStateService);
+        window.StateChanged += UpdatePetPanel;
+        window.Closed += (_, _) =>
+        {
+            _petWindow = null;
+            UpdatePetPanel();
+        };
+        _petWindow = window;
+        window.Show();
+        window.SetMusicPlaying(_lastMediaPlaying);
+        UpdatePetPanel();
+    }
+
+    private void PetRecall_Click(object sender, RoutedEventArgs e)
+    {
+        if (_petWindow is null)
+        {
+            ShowPet();
+        }
+
+        _petWindow?.RecallToIsland(Left, Top, Width);
+        CompactText.Text = "小公主回来啦";
+    }
+
+    private void UpdatePetPanel()
+    {
+        if (PetPersonalityText is null) return;
+        PetPersonalityText.Text = $"{_petState.Name} · {_petState.Personality}";
+        PetAffectionBar.Value = _petState.Affection;
+        PetAffectionText.Text = _petState.Affection.ToString(CultureInfo.InvariantCulture);
+        PetEnergyBar.Value = _petState.Energy;
+        PetEnergyText.Text = _petState.Energy.ToString(CultureInfo.InvariantCulture);
+        PetToggleButton.Content = _petWindow is null ? "召唤到桌面" : "收回桌宠";
+        PetRecallButton.IsEnabled = _petWindow is not null;
+    }
 
     private void LoadAppearanceControls()
     {
@@ -332,6 +519,8 @@ public partial class MainWindow : Window
         var fontName = string.IsNullOrWhiteSpace(_appearance.FontFamily) ? "Segoe UI" : _appearance.FontFamily;
         CompactText.FontFamily = new FontFamily(fontName);
         CompactText.Foreground = BrushFromHex(_appearance.TitleColor, Colors.White);
+        if (_floatingLyricsWindow is not null)
+            CompactText.Text = _appearance.Title;
         StatusIndicator.Fill = BrushFromHex(_appearance.IndicatorColor, Color.FromRgb(139, 124, 255));
 
         var scale = GetScale();
@@ -341,12 +530,13 @@ public partial class MainWindow : Window
         UpdateColorButtonPreviews();
 
         if (!resizeWindow) return;
-        var oldCenter = Left + Width / 2;
+        if (IsLoaded && double.IsNaN(_horizontalCenter))
+            _horizontalCenter = Left + Width / 2;
         BeginAnimation(WidthProperty, null);
         BeginAnimation(HeightProperty, null);
         Width = (_expanded ? ExpandedWidth : CollapsedWidth) * scale;
         Height = (_expanded ? ExpandedHeight : CollapsedHeight) * scale;
-        if (IsLoaded) Left = oldCenter - Width / 2;
+        if (IsLoaded) Left = _horizontalCenter - Width / 2;
     }
 
     private double GetScale() => Math.Clamp(_appearance.ScalePercent, 70, 160) / 100.0;
@@ -478,6 +668,7 @@ public partial class MainWindow : Window
         _appearanceReady = false;
         _appearance = new AppearanceSettings();
         LoadAppearanceControls();
+        UpdateIslandLockVisual();
         _appearanceReady = true;
         ApplyAndSaveAppearance(resizeWindow: true);
         CompactText.Text = "已恢复默认外观";
@@ -588,8 +779,8 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OpenChatGpt_Click(object sender, RoutedEventArgs e) =>
-        Process.Start(new ProcessStartInfo("https://chatgpt.com/") { UseShellExecute = true });
+    private void OpenJSpace_Click(object sender, RoutedEventArgs e) =>
+        Process.Start(new ProcessStartInfo("https://j-space-for-two.liumengyao441.chatgpt.site") { UseShellExecute = true });
 
     private void CenterWindow_Click(object sender, RoutedEventArgs e) => CenterAtTop();
 
@@ -599,6 +790,8 @@ public partial class MainWindow : Window
     {
         _mediaTimer.Stop();
         _reminderTimer.Stop();
+        _floatingLyricsWindow?.Close();
+        _petWindow?.Close();
         _volume.Dispose();
         base.OnClosed(e);
     }

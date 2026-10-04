@@ -10,4 +10,8 @@ public sealed class AppearanceSettings
     public string BreathingSpeed { get; set; } = "正常";
     public double ScalePercent { get; set; } = 100;
     public bool AutoCollapse { get; set; } = true;
+    public bool IslandLocked { get; set; }
+    public bool FloatingLyricsLocked { get; set; }
+    public double? FloatingLyricsLeft { get; set; }
+    public double? FloatingLyricsTop { get; set; }
 }

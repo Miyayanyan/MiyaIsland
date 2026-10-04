@@ -16,7 +16,7 @@ public sealed class LyricService
 
     public LyricService()
     {
-        _client.DefaultRequestHeaders.UserAgent.ParseAdd("MiyaIsland/0.2 (personal Windows lyric display)");
+        _client.DefaultRequestHeaders.UserAgent.ParseAdd("MiyaIsland/0.4 (personal Windows lyric display)");
         _client.Timeout = TimeSpan.FromSeconds(12);
         _cacheFolder = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),

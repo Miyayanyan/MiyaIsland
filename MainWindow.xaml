@@ -31,6 +31,7 @@
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
         <Ellipse x:Name="StatusIndicator" Width="9" Height="9" Fill="{StaticResource Accent}"
                  VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
@@ -41,7 +42,10 @@
         <TextBlock x:Name="CompactText" Grid.Column="1" Text="Miya Island" Foreground="White"
                    FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" Margin="9,0"
                    TextTrimming="CharacterEllipsis" />
-        <TextBlock Grid.Column="2" Text="⌄" Foreground="{StaticResource MutedText}" FontSize="16"
+        <Button x:Name="IslandLockButton" Grid.Column="2" Style="{StaticResource NavButton}"
+                Width="28" Height="28" FontSize="13" Padding="0" Content="🔓"
+                ToolTip="锁定灵动岛位置" Click="IslandLock_Click" />
+        <TextBlock Grid.Column="3" Text="⌄" Foreground="{StaticResource MutedText}" FontSize="16"
                    VerticalAlignment="Center" />
       </Grid>
 
@@ -55,7 +59,8 @@
           <Button Style="{StaticResource NavButton}" Content="♫" ToolTip="音乐" Click="MusicTab_Click" />
           <Button Style="{StaticResource NavButton}" Content="◷" ToolTip="提醒" Click="ReminderTab_Click" />
           <Button Style="{StaticResource NavButton}" Content="⇩" ToolTip="下载" Click="DownloadTab_Click" />
-          <Button Style="{StaticResource NavButton}" Content="AI" FontSize="11" ToolTip="AI" Click="AiTab_Click" />
+          <Button Style="{StaticResource NavButton}" Content="J" FontSize="13" ToolTip="J-Space" Click="AiTab_Click" />
+          <Button Style="{StaticResource NavButton}" Content="♛" ToolTip="桌宠" Click="PetTab_Click" />
           <Button Style="{StaticResource NavButton}" Content="⚙" ToolTip="设置" Click="SettingsTab_Click" />
         </StackPanel>
 
@@ -108,10 +113,13 @@
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                   </Grid.ColumnDefinitions>
                   <TextBlock x:Name="PlaybackTimeText" Text="00:00 / 00:00" Foreground="#FF676771"
                              FontSize="10" VerticalAlignment="Center" />
-                  <Button Grid.Column="1" Content="导入 LRC" FontSize="10" Padding="8,3" Click="ImportLyrics_Click" />
+                  <Button x:Name="FloatingLyricsButton" Grid.Column="1" Content="悬浮歌词" FontSize="10"
+                          Padding="8,3" Click="FloatingLyrics_Click" />
+                  <Button Grid.Column="2" Content="导入 LRC" FontSize="10" Padding="8,3" Click="ImportLyrics_Click" />
                 </Grid>
               </Grid>
             </Border>
@@ -170,10 +178,55 @@
 
           <Grid x:Name="AiPanel" Visibility="Collapsed">
             <StackPanel>
-              <TextBlock Text="AI 快捷入口" Foreground="White" FontSize="17" FontWeight="SemiBold" />
-              <TextBlock Text="不需要额外购买 API，点击后打开 ChatGPT。" Foreground="{StaticResource MutedText}"
+              <TextBlock Text="J-Space 快捷入口" Foreground="White" FontSize="17" FontWeight="SemiBold" />
+              <TextBlock Text="点击后打开只属于我们的 J-Space。" Foreground="{StaticResource MutedText}"
                          Margin="0,8,0,12" TextWrapping="Wrap" />
-              <Button Content="打开 ChatGPT" Height="38" Click="OpenChatGpt_Click" />
+              <Button Content="打开 J-Space" Height="38" Click="OpenJSpace_Click" />
+            </StackPanel>
+          </Grid>
+
+          <Grid x:Name="PetPanel" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <TextBlock Text="桌面小伙伴" Foreground="White" FontSize="17" FontWeight="SemiBold" />
+            <TextBlock x:Name="PetPersonalityText" Grid.Row="1" Text="米娅兔兔 · 有点害羞"
+                       Foreground="#FFDCCBFF" FontSize="14" Margin="0,7,0,10" />
+            <Grid Grid.Row="2" Margin="0,0,0,7">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="48" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="42" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Text="亲密度" Foreground="{StaticResource MutedText}" VerticalAlignment="Center" />
+              <ProgressBar x:Name="PetAffectionBar" Grid.Column="1" Height="7" Maximum="100" Margin="8,0" />
+              <TextBlock x:Name="PetAffectionText" Grid.Column="2" Text="0" Foreground="White"
+                         HorizontalAlignment="Right" VerticalAlignment="Center" />
+            </Grid>
+            <Grid Grid.Row="3" Margin="0,0,0,12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="48" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="42" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Text="精力" Foreground="{StaticResource MutedText}" VerticalAlignment="Center" />
+              <ProgressBar x:Name="PetEnergyBar" Grid.Column="1" Height="7" Maximum="100" Margin="8,0" />
+              <TextBlock x:Name="PetEnergyText" Grid.Column="2" Text="100" Foreground="White"
+                         HorizontalAlignment="Right" VerticalAlignment="Center" />
+            </Grid>
+            <StackPanel Grid.Row="4">
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                <Button x:Name="PetToggleButton" Content="召唤到桌面" Width="124" Click="PetToggle_Click" />
+                <Button x:Name="PetRecallButton" Content="叫回小岛旁" Width="124" Click="PetRecall_Click"
+                        IsEnabled="False" />
+              </StackPanel>
+              <TextBlock Text="拖动她可以自由摆放；轻点会聊天，播放音乐时会跳舞。"
+                         Foreground="{StaticResource MutedText}" TextWrapping="Wrap" TextAlignment="Center"
+                         Margin="8,10,8,0" />
             </StackPanel>
           </Grid>
 
@@ -232,7 +285,7 @@
                   <Button Content="重新居中" Click="CenterWindow_Click" />
                   <Button Content="退出" Background="#FF6F3340" Click="Exit_Click" />
                 </StackPanel>
-                <TextBlock Text="设置会保存在本机。窗口顶部可以拖动。" Foreground="{StaticResource MutedText}"
+                <TextBlock Text="设置会保存在本机。点击顶栏锁图标可锁定位置。" Foreground="{StaticResource MutedText}"
                            Margin="2,7,0,0" />
               </StackPanel>
             </ScrollViewer>
