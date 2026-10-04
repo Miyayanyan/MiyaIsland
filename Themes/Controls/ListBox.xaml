@@ -20,9 +20,7 @@
             <ItemsPresenter />
           </ScrollViewer>
         </Grid>
-        <ControlTemplate.Triggers>
-          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Root" Property="Opacity" Value=".4" /></Trigger>
-        </ControlTemplate.Triggers>
+        <!-- 容器不重复降透明度；ListBoxItem 和 ScrollBar 各自处理禁用，避免叠乘成 16%。 -->
       </ControlTemplate>
     </Setter.Value></Setter>
   </Style>
