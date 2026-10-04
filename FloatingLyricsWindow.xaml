@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:c="clr-namespace:MiyaIsland.Controls"
         Title="Miya Island 悬浮歌词"
-        Width="592" Height="108"
+        Width="536" Height="108"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True"
         FontFamily="{StaticResource Font.UI}" UseLayoutRounding="True"
@@ -20,7 +20,7 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="12">
+            <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="8">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Border>
             <ControlTemplate.Triggers>
@@ -37,7 +37,7 @@
 
   <!-- 固定画布：四周 16 DIP 阴影边距，窗口大小不变，只有胶囊在单行 / 双行之间变高 -->
   <Grid>
-    <Grid x:Name="LyricHost" Width="560" Height="44" Margin="16,16,16,0"
+    <Grid x:Name="LyricHost" Width="504" Height="40" Margin="16,16,16,0"
           HorizontalAlignment="Center" VerticalAlignment="Top">
       <Grid.Triggers>
         <!-- 悬停：时钟淡出，同一位置淡入控制按钮，歌词不移动 -->
@@ -72,7 +72,7 @@
               PreviewMouseLeftButtonDown="LyricBorder_PreviewMouseLeftButtonDown">
         <Grid>
           <!-- 与主岛相同的玻璃层 -->
-          <Border CornerRadius="{Binding CornerRadius, ElementName=LyricBorder}" Opacity="0.08" IsHitTestVisible="False">
+          <Border CornerRadius="{Binding CornerRadius, ElementName=LyricBorder}" Opacity="0.018" IsHitTestVisible="False">
             <Border.Background>
               <ImageBrush ImageSource="pack://application:,,,/MiyaIsland;component/Assets/noise.png" TileMode="Tile" Stretch="None"
                           Viewport="0,0,128,128" ViewportUnits="Absolute" />
@@ -92,13 +92,15 @@
                   BorderThickness="1.2" BorderBrush="{DynamicResource Brush.GlassRimBottomRight}" />
 
           <!-- 内容：左 20 内边距；歌词在 “左边距 ~ 右侧位” 之间居中；右侧位宽 96，平时是时钟，悬停时是按钮 -->
-          <Grid Margin="20,0,0,0">
+          <Grid Margin="8,0,0,0">
             <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="36" />
               <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="96" />
+              <ColumnDefinition Width="86" />
             </Grid.ColumnDefinitions>
 
-            <StackPanel x:Name="LyricTextArea" VerticalAlignment="Center">
+            <Border Width="26" Height="26" CornerRadius="7" Background="{DynamicResource Brush.CoverPlaceholder}" VerticalAlignment="Center" HorizontalAlignment="Left" ToolTip="专辑封面占位"/>
+            <StackPanel Grid.Column="1" x:Name="LyricTextArea" VerticalAlignment="Center">
               <TextBlock x:Name="CurrentLyricText" Text="播放音乐后显示歌词"
                          Foreground="{DynamicResource Brush.Ink}" FontSize="{StaticResource FontSize.FloatLyric}"
                          FontWeight="SemiBold" HorizontalAlignment="Center" TextAlignment="Center"
@@ -113,7 +115,7 @@
                          Margin="0,2,0,0" Visibility="Collapsed" />
             </StackPanel>
 
-            <Grid Grid.Column="1">
+            <Grid Grid.Column="2">
               <TextBlock x:Name="ClockText" Text="下午 6:59" Foreground="{DynamicResource Brush.Ink2}"
                          FontSize="{StaticResource FontSize.Caption}" FontWeight="SemiBold"
                          Typography.NumeralAlignment="Tabular"

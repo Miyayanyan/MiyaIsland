@@ -11,6 +11,9 @@ public sealed class AppearanceSettings
     public double? IslandTop { get; set; }
     public string? IslandMonitor { get; set; }
     public string? FloatingLyricsMonitor { get; set; }
+    public string Nickname { get; set; } = "Miya";
+    public bool StartupGreetingEnabled { get; set; } = true;
+    public DateTime? LastGreetingAt { get; set; }
     public string Title { get; set; } = "Miya Island";
     public string FontFamily { get; set; } = "Segoe UI";
     public string TitleColor { get; set; } = "#FFFFFFFF";

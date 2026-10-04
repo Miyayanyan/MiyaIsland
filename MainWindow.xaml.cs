@@ -24,8 +24,8 @@ public partial class MainWindow : Window
 {
     private const double CollapsedWidth = 210;
     private const double CollapsedHeight = 42;
-    private const double ExpandedWidth = 430;
-    private const double ExpandedHeight = 360;
+    private const double ExpandedWidth = 390;
+    private const double ExpandedHeight = 320;
     private const double ExpandedRadius = 26;
     // 固定画布四周的阴影边距（未缩放的 DIP）
     private const double CanvasMargin = 24;
@@ -122,6 +122,7 @@ public partial class MainWindow : Window
         ApplyAppearance(resizeWindow: true);
         if (!_positionRestored) { RestorePosition(); _positionRestored = true; }
         RenderMusic(_music.State);
+        ShowStartupGreeting();
 
         _settingVolume = true;
         var volume = _volume.GetVolume() * 100;
@@ -290,10 +291,12 @@ public partial class MainWindow : Window
         StatusIndicator.Visibility = _activeReminder is null ? Visibility.Visible : Visibility.Hidden;
         HeaderContent.Opacity = 1 - compactness;
         HeaderContent.IsHitTestVisible = !_compact && _activeReminder is null;
+        HeaderTrack.Visibility = _expanded ? Visibility.Collapsed : Visibility.Visible;
+        HeaderGreeting.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
         HeaderContent.Visibility = _activeReminder is null ? Visibility.Visible : Visibility.Hidden;
         CompactContent.Opacity = _appearance.CompactStyle == "Orb" ? 0 : compactness;
         CompactModeButton.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
-        HeaderChevron.Visibility = _expanded ? Visibility.Collapsed : Visibility.Visible;
+        HeaderChevron.Data = IconGeometry(_expanded ? "Icon.ChevronUp" : "Icon.ChevronDown");
     }
 
     private void SnapIslandShape()
@@ -418,7 +421,7 @@ public partial class MainWindow : Window
     private void FloatingLyrics_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).SetLyricsVisible(!_appearance.ShowLyrics);
     public void UpdateLyricsVisibility()
     {
-        FloatingLyricsButton.Content = _appearance.ShowLyrics ? "关闭悬浮" : "悬浮歌词";
+        FloatingLyricsButtonLabel.Text = _appearance.ShowLyrics ? "关闭悬浮" : "悬浮歌词";
         RenderMusic(_music.State);
     }
     private void VolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -435,7 +438,9 @@ public partial class MainWindow : Window
         DownloadPanel.Visibility = Visibility.Collapsed;
         ScreenshotPanel.Visibility = Visibility.Collapsed;
         SettingsPanel.Visibility = Visibility.Collapsed;
+        AdvancedSettingsPanel.Visibility = Visibility.Collapsed;
         panel.Visibility = Visibility.Visible;
+        SelectNavigation(panel);
     }
 
     private void MusicTab_Click(object sender, RoutedEventArgs e) => ShowPanel(MusicPanel);
@@ -446,6 +451,9 @@ public partial class MainWindow : Window
 
     private void LoadAppearanceControls()
     {
+        NicknameInput.Text = _appearance.Nickname;
+        StartupGreetingCheck.IsChecked = _appearance.StartupGreetingEnabled;
+        try { AutostartCheck.IsChecked = _autostart.IsEnabled(); } catch { AutostartHint.Text = "无法读取启动项"; }
         TitleInput.Text = string.IsNullOrWhiteSpace(_appearance.Title) ? "Miya Island" : _appearance.Title;
 
         var selectedFont = FontFamilyCombo.Items
@@ -470,6 +478,8 @@ public partial class MainWindow : Window
 
     private void ReadAppearanceControls()
     {
+        _appearance.Nickname = string.IsNullOrWhiteSpace(NicknameInput.Text) ? "Miya" : NicknameInput.Text.Trim();
+        _appearance.StartupGreetingEnabled = StartupGreetingCheck.IsChecked == true;
         _appearance.Title = string.IsNullOrWhiteSpace(TitleInput.Text) ? "Miya Island" : TitleInput.Text.Trim();
         if (FontFamilyCombo.SelectedItem is FontFamily font)
             _appearance.FontFamily = font.Source;
@@ -485,6 +495,7 @@ public partial class MainWindow : Window
     private void ApplyAppearance(bool resizeWindow)
     {
         var fontName = string.IsNullOrWhiteSpace(_appearance.FontFamily) ? "Segoe UI" : _appearance.FontFamily;
+        UpdateHeaderGreeting();
         CompactText.FontFamily = new FontFamily(fontName);
         ((App)Application.Current).UpdateLyricsFont(CompactText.FontFamily);
         CompactText.Foreground = BrushFromHex(_appearance.TitleColor, Colors.White);

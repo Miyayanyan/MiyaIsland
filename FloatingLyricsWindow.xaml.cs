@@ -10,8 +10,8 @@ namespace MiyaIsland;
 public partial class FloatingLyricsWindow : Window
 {
     // 胶囊尺寸（单行 / 双行）和画布四周的阴影边距。保存的位置是胶囊本身的位置，与 v0.6.1 兼容。
-    private const double LyricWidth = 560;
-    private const double CollapsedHeight = 44;
+    private const double LyricWidth = 504;
+    private const double CollapsedHeight = 40;
     private const double ExpandedHeight = 76;
     private const double CanvasMargin = 16;
     private readonly double? _savedLeft;

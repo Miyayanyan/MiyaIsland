@@ -45,8 +45,8 @@
   </LinearGradientBrush>
 
   <!-- 随 preset 变化的颜色（Midnight） -->
-  <SolidColorBrush x:Key="Brush.IslandBase" Color="#F20B0B0E" />
-  <SolidColorBrush x:Key="Brush.IslandBorder" Color="#FF292930" />
+  <SolidColorBrush x:Key="Brush.IslandBase" Color="#E638383F" />
+  <SolidColorBrush x:Key="Brush.IslandBorder" Color="#5AFFFFFF" />
   <SolidColorBrush x:Key="Brush.Ink" Color="#FFFFFFFF" />
   <SolidColorBrush x:Key="Brush.Ink2" Color="#ADFFFFFF" />
   <SolidColorBrush x:Key="Brush.Ink3" Color="#70FFFFFF" />
@@ -58,6 +58,11 @@
   <SolidColorBrush x:Key="Brush.Separator" Color="#1AFFFFFF" />
   <SolidColorBrush x:Key="Brush.Lens" Color="#24FFFFFF" />
 
+  <SolidColorBrush x:Key="Brush.NavRail" Color="#0FFFFFFF" />
+  <SolidColorBrush x:Key="Brush.NavSelected" Color="#2FFFFFFF" />
+  <SolidColorBrush x:Key="Brush.NavSelectedRim" Color="#55FFFFFF" />
+  <SolidColorBrush x:Key="Brush.LyricWell" Color="#0DFFFFFF" />
+  <LinearGradientBrush x:Key="Brush.CoverPlaceholder" StartPoint="0,0" EndPoint="1,1"><GradientStop Offset="0" Color="#FFEBDACE"/><GradientStop Offset=".45" Color="#FFBDD4ED"/><GradientStop Offset="1" Color="#FF6E96CB"/></LinearGradientBrush>
   <!-- Liquid Glass 层（Midnight）。数值来自 JoyTaung Figma → Thor GlassPolicy，见设计方案页。 -->
   <LinearGradientBrush x:Key="Brush.GlassSheen" StartPoint="0,0" EndPoint="0,1">
     <GradientStop Offset="0" Color="#1AFFFFFF" />
@@ -85,7 +90,7 @@
   <CornerRadius x:Key="Radius.ButtonFocus">12</CornerRadius>
 
   <!-- v0.6.1 已在 XAML 中使用的键，保留同名以免改动范围扩大 -->
-  <SolidColorBrush x:Key="IslandBackground" Color="#F20B0B0E" />
+  <SolidColorBrush x:Key="IslandBackground" Color="#E638383F" />
   <SolidColorBrush x:Key="MutedText" Color="#FFA7A7AE" />
   <SolidColorBrush x:Key="Accent" Color="{StaticResource Color.Accent}" />
 </ResourceDictionary>
