@@ -8,9 +8,12 @@
     当前数值 = Midnight（默认 preset，最接近 v0.6.1）。
   -->
 
-  <!-- 字体：系统字体，不打包。Win10 没有 Segoe UI Variable 时自动回落到 Segoe UI。 -->
-  <FontFamily x:Key="Font.UI">Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI</FontFamily>
-  <FontFamily x:Key="Font.Display">Segoe UI Variable Display, Segoe UI, Microsoft YaHei UI</FontFamily>
+  <!--
+    字体：系统字体，不打包。
+    不用 Segoe UI Variable：它是可变字体，WPF 不支持字体变体，小字号缺少 hinting，会出现锯齿。
+  -->
+  <FontFamily x:Key="Font.UI">Segoe UI, Microsoft YaHei UI</FontFamily>
+  <FontFamily x:Key="Font.Display">Segoe UI, Microsoft YaHei UI</FontFamily>
 
   <!-- 字号（DIP） -->
   <sys:Double x:Key="FontSize.Micro">11</sys:Double>
