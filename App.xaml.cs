@@ -24,6 +24,7 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        MiyaIsland.Controls.InputModality.Initialize();
         _appearance = _settings.Load();
         ThemeService.Apply(_appearance);
         // 上次把小岛和歌词都隐藏了的话，启动时仍显示小岛，避免看起来像没打开
@@ -79,6 +80,7 @@ public partial class App : Application
         Dispatcher.BeginInvoke(new Action(()=>_settingsWindow?.Refresh()));
     }
     public GreetingContext CreateGreetingContext() => _island?.GreetingContext() ?? new GreetingContext();
+    public void PreviewGreetingCard()=>_island?.PreviewGreetingCard();
     public void CenterIsland() => _island?.CenterAtTop();
     partial void ApplyLyricsSettings();
 
@@ -108,12 +110,13 @@ public partial class App : Application
         var island = menu.Items.Add("隐藏灵动岛"); island.Click += (_, _) => Dispatcher.Invoke(() => SetIslandVisible(!_appearance.ShowIsland));
         var lyrics = menu.Items.Add("显示悬浮歌词"); lyrics.Click += (_, _) => Dispatcher.Invoke(() => SetLyricsVisible(!_appearance.ShowLyrics));
         menu.Items.Add("截图").Click += async (_, _) => await _island!.TakeScreenshotAsync();
+        var quiet=new System.Windows.Forms.ToolStripMenuItem("安静模式");menu.Items.Add(quiet);quiet.Click+=(_,_)=>Dispatcher.Invoke(()=>{_appearance.QuietMode=!_appearance.QuietMode;ApplySharedSettings();_settingsWindow?.Refresh();});
         var blur=new System.Windows.Forms.ToolStripMenuItem("背景模糊") {CheckOnClick=false};menu.Items.Add(blur);
         blur.Click+=(_,_)=>Dispatcher.Invoke(()=>{_appearance.BackgroundBlur=!_appearance.BackgroundBlur;ApplySharedSettings();_settingsWindow?.Refresh();});
         menu.Items.Add("设置").Click += (_, _) => Dispatcher.Invoke(ShowSettings);
         menu.Items.Add("重新居中").Click += (_, _) => Dispatcher.Invoke(() => _island?.CenterAtTop());
         menu.Items.Add("退出").Click += (_, _) => Dispatcher.Invoke(ExitApplication);
-        menu.Opening += (_, _) => { blur.Checked=_appearance.BackgroundBlur;blur.Enabled=BackdropCapture.IsSupported;blur.ToolTipText=BackdropCapture.IsSupported?"截图时可临时关闭":"需要 Windows 10 2004 或更新版本";island.Text = _appearance.ShowIsland ? "隐藏灵动岛" : "显示灵动岛"; lyrics.Text = _appearance.ShowLyrics ? "隐藏悬浮歌词" : "显示悬浮歌词"; };
+        menu.Opening += (_, _) => { quiet.Checked=_appearance.QuietMode;blur.Checked=_appearance.BackgroundBlur;blur.Enabled=BackdropCapture.IsSupported;blur.ToolTipText=BackdropCapture.IsSupported?"截图时可临时关闭":"需要 Windows 10 2004 或更新版本";island.Text = _appearance.ShowIsland ? "隐藏灵动岛" : "显示灵动岛"; lyrics.Text = _appearance.ShowLyrics ? "隐藏悬浮歌词" : "显示悬浮歌词"; };
         return menu;
     }
     [DllImport("user32.dll")] private static extern bool DestroyIcon(IntPtr handle);

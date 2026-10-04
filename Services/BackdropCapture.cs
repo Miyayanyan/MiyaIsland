@@ -41,7 +41,8 @@ public sealed class BackdropCapture : IDisposable
     public void SetEnabled(bool enabled)
     {
         if (_disposed)return;
-        _enabled=enabled && IsSupported;
+        if(enabled && !IsSupported){_enabled=false;_image.Visibility=Visibility.Collapsed;_timer.Stop();_failure();return;}
+        _enabled=enabled;
         if(_handle!=IntPtr.Zero && _affinityApplied!=_enabled && !SetWindowDisplayAffinity(_handle,_enabled?0x11u:0u))
         {if(_enabled){IsSupported=false;Fail();return;}System.Diagnostics.Trace.TraceWarning("Unable to reset capture affinity: "+Marshal.GetLastWin32Error());}
         if(_handle!=IntPtr.Zero)_affinityApplied=_enabled;
@@ -135,3 +136,4 @@ public sealed class BackdropCapture : IDisposable
     [DllImport("gdi32.dll",SetLastError=true)] private static extern bool BitBlt(IntPtr target,int x,int y,int width,int height,IntPtr source,int sx,int sy,uint operation);
     [DllImport("gdi32.dll",SetLastError=true)] private static extern bool StretchBlt(IntPtr target,int x,int y,int width,int height,IntPtr source,int sx,int sy,int sw,int sh,uint operation);
 }
+

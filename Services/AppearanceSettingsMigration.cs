@@ -26,6 +26,7 @@ public static class AppearanceSettingsMigration
         if (settings.BreathingStyle is not ("Ring" or "Badge")) settings.BreathingStyle = "Ring";
         if (!TimeOnly.TryParseExact(settings.DefaultReminderTime, "HH:mm", out _)) settings.DefaultReminderTime = "09:00";
         settings.CompletedRetentionDays = Math.Clamp(settings.CompletedRetentionDays, 0, 3650);
+        if(!document.RootElement.TryGetProperty(nameof(AppearanceSettings.UseCustomTitleColor),out _))settings.UseCustomTitleColor=settings.TitleColor!="#FFFFFFFF";
         settings.ExperimentalBlur = false;
         if (!GlassPalette.Names.Contains(settings.GlassPreset)) settings.GlassPreset = "Midnight";
         if (!GlassPalette.TryTint(settings.CustomTint, out _)) settings.CustomTint = null;

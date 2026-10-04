@@ -44,6 +44,8 @@ public partial class FloatingLyricsWindow : Window
         _isLocked = isLocked;
         _clockTimer.Tick += (_, _) => UpdateClock();
         // 按圆角裁剪玻璃层，模糊的边缘光晕不会溢出到四角
+        LyricHost.MouseEnter+=(_,_)=>UpdateHover();LyricHost.MouseLeave+=(_,_)=>UpdateHover();
+        IsVisibleChanged+=(_,_)=>{if(!IsVisible && _morePopup is not null)_morePopup.IsOpen=false;};
         LyricBorder.SizeChanged += (_, _) => { UpdateClip(); ApplyBlur(); };
     }
 
@@ -146,8 +148,6 @@ public partial class FloatingLyricsWindow : Window
 
     private void UpdateLockVisual()
     {
-        LockIcon.Data = IconGeometry(_isLocked ? "Icon.Lock" : "Icon.Unlock");
-        LockButton.ToolTip = _isLocked ? "解锁歌词窗位置" : "锁定歌词窗位置";
         LyricBorder.Cursor = _isLocked ? Cursors.Arrow : Cursors.SizeAll;
     }
 

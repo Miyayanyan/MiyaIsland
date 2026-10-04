@@ -29,6 +29,8 @@ public static class ThemeService
         resources["Brush.IslandBorder"]=resources["Brush.Separator"];
         Brush("Brush.Overdue",p.Light?(byte)181:(byte)255,p.Light?(byte)55:(byte)143,p.Light?(byte)92:(byte)174);
         Brush("Brush.Warning",p.Light?(byte)154:(byte)240,p.Light?(byte)91:(byte)184,p.Light?(byte)18:(byte)120);
+        Brush("Brush.GlassInnerDark",0,0,0,p.Light?.06:p.Clear?.12:.30);
+        White("Brush.GlassInnerLight",p.Light?.55:p.Clear?.40:.22);
         White("Brush.GlassEdge",p.Light?.55:p.Clear?.30:.14);
         var sheen=new LinearGradientBrush {StartPoint=new(0,0),EndPoint=new(0,1)};
         sheen.GradientStops.Add(new(Color.FromArgb((byte)Math.Round(255*(p.Light?.32:p.Clear?.18:.10)),255,255,255),0));

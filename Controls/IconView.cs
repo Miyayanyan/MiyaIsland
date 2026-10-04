@@ -13,6 +13,8 @@ public sealed class IconView : FrameworkElement
 {
     private const double GridSize = 24;
 
+    public static readonly DependencyProperty FilledProperty=DependencyProperty.Register(nameof(Filled),typeof(bool),typeof(IconView),new FrameworkPropertyMetadata(false,FrameworkPropertyMetadataOptions.AffectsRender));
+    public bool Filled {get=>(bool)GetValue(FilledProperty);set=>SetValue(FilledProperty,value);}
     public static readonly DependencyProperty DataProperty = DependencyProperty.Register(
         nameof(Data),
         typeof(Geometry),
@@ -73,7 +75,7 @@ public sealed class IconView : FrameworkElement
         };
 
         drawingContext.PushTransform(new MatrixTransform(scale, 0, 0, scale, offsetX, offsetY));
-        drawingContext.DrawGeometry(null, pen, data);
+        drawingContext.DrawGeometry(Filled?Foreground:null, Filled?null:pen, data);
         drawingContext.Pop();
     }
 }

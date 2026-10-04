@@ -16,10 +16,15 @@ public partial class MainWindow
     }
     private void UpdateCompactContent()
     {
-        var count = _scheduler.GetSummary(DateTime.Now).OverdueCount + _reminderQueue.Count + (_activeReminder is null ? 0 : 1);
-        CompactDueIcon.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        Equalizer.Visibility = count == 0 && _lastMediaPlaying ? Visibility.Visible : Visibility.Collapsed;
-        CompactClock.Text = count > 0 ? count.ToString() : DateTime.Now.ToString("HH:mm");
+        var summary=_scheduler.GetSummary(DateTime.Now);
+        var overdue=summary.OverdueCount>0;
+        var due=overdue || _reminderQueue.Count>0 || _activeReminder is not null || (summary.Next?.Time is DateTime at && at<=DateTime.Now.AddMinutes(30));
+        PillReminderDot.Visibility=due && EffectiveRestStyle=="Pill"?Visibility.Visible:Visibility.Collapsed;
+        PillReminderDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,overdue?"Brush.Overdue":"Brush.Warning");
+        Equalizer.Visibility=_lastMediaPlaying?Visibility.Visible:Visibility.Collapsed;
+        CompactClock.Text=DateTime.Now.ToString("HH:mm");
+        UpdateAvatarGeometry();
+        if(_compact && EffectiveRestStyle=="Pill" && !_appearance.AvatarEnabled)StatusIndicator.Visibility=_lastMediaPlaying?Visibility.Hidden:Visibility.Visible;
         if (_equalizerPlaying == _lastMediaPlaying) return;
         _equalizerPlaying = _lastMediaPlaying;
         if (_lastMediaPlaying)

@@ -17,6 +17,7 @@ public partial class SettingsWindow
         var slider=new Slider {Minimum=20,Maximum=95,Value=GlassPalette.Resolve(_settings).Opacity*100,Width=125};
         slider.ValueChanged+=(_,e)=>{_settings.GlassOpacity=e.NewValue;value.Text=$"{e.NewValue:0}%";Changed();};group.Children.Add(slider);group.Children.Add(value);Row(panel,"浓度",group);
         panel.Children.Add(ActionButton("恢复预设默认",()=>{_settings.CustomTint=null;_settings.GlassOpacity=null;Changed();Refresh();}));
+        BuildBlur(panel);
         Toggle(panel,"减少动态效果",_settings.ReduceMotion,v=>_settings.ReduceMotion=v);
     }
 }

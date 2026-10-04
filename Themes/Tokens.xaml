@@ -64,6 +64,8 @@
     <GradientStop Offset="0.46" Color="#00FFFFFF" />
     <GradientStop Offset="1" Color="#2E000000" />
   </LinearGradientBrush>
+  <SolidColorBrush x:Key="Brush.GlassInnerDark" Color="#4D000000"/>
+  <SolidColorBrush x:Key="Brush.GlassInnerLight" Color="#38FFFFFF"/>
   <SolidColorBrush x:Key="Brush.GlassEdge" Color="#24FFFFFF" />
   <RadialGradientBrush x:Key="Brush.GlassRimTopLeft" GradientOrigin="0.06,0" Center="0.06,0" RadiusX="0.7" RadiusY="1.3" Opacity="0.45">
     <GradientStop Offset="0" Color="#F2FFFFFF" />

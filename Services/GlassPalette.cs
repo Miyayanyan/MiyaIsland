@@ -19,9 +19,10 @@ public sealed record GlassPalette(string Name, byte R, byte G, byte B, double Op
         if (settings.GlassOpacity is double opacity && double.IsFinite(opacity))
             palette = palette with { Opacity = Math.Clamp(opacity,20,95)/100 };
         if (TryTint(settings.CustomTint, out var rgb))
-            palette = palette with { R=rgb.R,G=rgb.G,B=rgb.B,Clear=false,Light=(rgb.R*.299+rgb.G*.587+rgb.B*.114>=150 && palette.Opacity>=.45) };
+            palette = palette with { R=rgb.R,G=rgb.G,B=rgb.B,Clear=false,Light=(Brightness(rgb.R,rgb.G,rgb.B)>=150 && palette.Opacity>=.45) };
         return palette;
     }
+    public static int Brightness(byte r,byte g,byte b)=>(r*299+g*587+b*114)/1000;
     public static bool TryTint(string? tint,out (byte R,byte G,byte B) rgb)
     {
         rgb=default;

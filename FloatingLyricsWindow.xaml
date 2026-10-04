@@ -39,25 +39,7 @@
   <Grid>
     <Grid x:Name="LyricHost" Width="560" Height="44" Margin="16,16,16,0"
           HorizontalAlignment="Center" VerticalAlignment="Top">
-      <Grid.Triggers>
-        <!-- 悬停：时钟淡出，同一位置淡入控制按钮，歌词不移动 -->
-        <EventTrigger RoutedEvent="MouseEnter">
-          <BeginStoryboard>
-            <Storyboard>
-              <DoubleAnimation Storyboard.TargetName="ClockText" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.12" />
-              <DoubleAnimation Storyboard.TargetName="ControlStrip" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12" />
-            </Storyboard>
-          </BeginStoryboard>
-        </EventTrigger>
-        <EventTrigger RoutedEvent="MouseLeave">
-          <BeginStoryboard>
-            <Storyboard>
-              <DoubleAnimation Storyboard.TargetName="ClockText" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12" />
-              <DoubleAnimation Storyboard.TargetName="ControlStrip" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.12" />
-            </Storyboard>
-          </BeginStoryboard>
-        </EventTrigger>
-      </Grid.Triggers>
+
 
       <!-- 投影板 + 底色：Effect 不包住文字 -->
       <Border x:Name="ShadowPlate" CornerRadius="22" IsHitTestVisible="False"
@@ -87,20 +69,22 @@
               <BlurEffect x:Name="GlassEdgeBlur" Radius="9" RenderingBias="Performance" />
             </Border.Effect>
           </Border>
+          <Border CornerRadius="{Binding CornerRadius, ElementName=LyricBorder}" BorderBrush="{DynamicResource Brush.GlassInnerDark}" BorderThickness="0,0,2,3" IsHitTestVisible="False"><Border.Effect><BlurEffect Radius="18"/></Border.Effect></Border>
+          <Border CornerRadius="{Binding CornerRadius, ElementName=LyricBorder}" BorderBrush="{DynamicResource Brush.GlassInnerLight}" BorderThickness="1" IsHitTestVisible="False"><Border.Effect><BlurEffect Radius="2.4"/></Border.Effect></Border>
           <Border CornerRadius="{Binding CornerRadius, ElementName=LyricBorder}" IsHitTestVisible="False"
                   BorderThickness="1.2" BorderBrush="{DynamicResource Brush.GlassRimTopLeft}" />
           <Border CornerRadius="{Binding CornerRadius, ElementName=LyricBorder}" IsHitTestVisible="False"
                   BorderThickness="1.2" BorderBrush="{DynamicResource Brush.GlassRimBottomRight}" />
 
           <!-- 内容：左 20 内边距；歌词在 “左边距 ~ 右侧位” 之间居中；右侧位宽 96，平时是时钟，悬停时是按钮 -->
-          <Grid Margin="8,0,0,0">
+          <Grid>
             <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="96" />
               <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="120" />
+              <ColumnDefinition Width="96" />
             </Grid.ColumnDefinitions>
 
-            <Border x:Name="AlbumCover" Width="28" Height="28" CornerRadius="8" Background="{DynamicResource Brush.Primary}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+            <Border x:Name="AlbumCover" Width="28" Height="28" CornerRadius="8" Background="{DynamicResource Brush.Primary}" Margin="8,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"/>
             <StackPanel Grid.Column="1" x:Name="LyricTextArea" VerticalAlignment="Center">
               <TextBlock x:Name="CurrentLyricText" Text="播放音乐后显示歌词"
                          Foreground="{DynamicResource Brush.Ink}" FontSize="{StaticResource FontSize.FloatLyric}"
@@ -121,20 +105,8 @@
                          FontSize="{StaticResource FontSize.Caption}" FontWeight="SemiBold"
                          Typography.NumeralAlignment="Tabular"
                          HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0" />
-              <StackPanel x:Name="ControlStrip" Orientation="Horizontal" Opacity="0"
-                          HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0">
-                <Button x:Name="LockButton" Style="{StaticResource LyricButton}"
-                        ToolTip="锁定歌词窗位置" Click="Lock_Click">
-                  <c:IconView x:Name="LockIcon" Width="15" Height="15" Data="{StaticResource Icon.Unlock}" />
-                </Button>
-                <Button x:Name="ExpandButton" Style="{StaticResource LyricButton}"
-                        ToolTip="显示下一句" Click="Expand_Click">
-                  <c:IconView x:Name="ExpandIcon" Width="15" Height="15" Data="{StaticResource Icon.Lines2}" />
-                </Button>
-                <Button x:Name="MoreButton" Style="{StaticResource LyricButton}" ToolTip="更多" Click="More_Click"><c:IconView Width="15" Height="15" Data="{StaticResource Icon.More}"/></Button>
-                <Button Style="{StaticResource LyricButton}" ToolTip="关闭悬浮歌词" Click="Close_Click">
-                  <c:IconView Width="15" Height="15" Data="{StaticResource Icon.Close}" />
-                </Button>
+              <StackPanel x:Name="ControlStrip" Orientation="Horizontal" Opacity="0" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0">
+                <Button x:Name="MoreButton" Style="{StaticResource Button.Icon}" Width="24" Height="24" Padding="0" Margin="0" ToolTip="更多" Click="More_Click"><c:IconView Width="15" Height="15" Data="{StaticResource Icon.More}"/></Button>
               </StackPanel>
             </Grid>
           </Grid>

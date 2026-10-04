@@ -6,6 +6,7 @@ public sealed class AppearanceSettings
     public string? CustomTint { get; set; }
     public double? GlassOpacity { get; set; }
     public bool BackgroundBlur { get; set; }
+    public bool QuietMode { get; set; }
     public bool ReduceMotion { get; set; }
     public bool ExperimentalBlur { get; set; }
     public int LyricFontSize { get; set; } = 18;
@@ -40,6 +41,7 @@ public sealed class AppearanceSettings
     public string? FloatingLyricsMonitor { get; set; }
     public string Title { get; set; } = "Miya Island";
     public string FontFamily { get; set; } = "Segoe UI";
+    public bool UseCustomTitleColor { get; set; }
     public string TitleColor { get; set; } = "#FFFFFFFF";
     public string IndicatorColor { get; set; } = "#FF8B7CFF";
     public bool BreathingEnabled { get; set; } = true;

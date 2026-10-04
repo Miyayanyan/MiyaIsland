@@ -46,7 +46,8 @@ public partial class SettingsWindow : Window
                 Toggle(panel,"启动时显示小岛",_settings.ShowIsland,v=>_settings.ShowIsland=v);
                 Toggle(panel,"启动时显示歌词",_settings.ShowLyrics,v=>_settings.ShowLyrics=v);
                 Toggle(panel,"自动收起",_settings.AutoCollapse,v=>_settings.AutoCollapse=v);
-                Choice(panel,"收起样式",new[]{"普通条","小胶囊","小圆"},_settings.RestStyle switch {"Pill"=>1,"Orb"=>2,_=>0},i=>_settings.RestStyle=new[]{"Normal","Pill","Orb"}[i]);
+                Toggle(panel,"安静模式",_settings.QuietMode,v=>{_settings.QuietMode=v;Dispatcher.BeginInvoke(new Action(Refresh));});
+                if(_settings.QuietMode)Row(panel,"收起样式",Label("安静模式中","Brush.Ink3"));else Choice(panel,"收起样式",new[]{"普通条","小胶囊","小圆"},_settings.RestStyle switch {"Pill"=>1,"Orb"=>2,_=>0},i=>_settings.RestStyle=new[]{"Normal","Pill","Orb"}[i]);
                 panel.Children.Add(ActionButton("重新居中",()=>((App)Application.Current).CenterIsland()));
                 panel.Children.Add(ActionButton("退出程序",()=>((App)Application.Current).ExitApplication(),"Button.Danger"));break;
             case 1:
@@ -60,7 +61,7 @@ public partial class SettingsWindow : Window
                 Choice(panel,"呼吸速度",new[]{"慢速","正常","快速"},_settings.BreathingSpeed=="慢速"?0:_settings.BreathingSpeed=="快速"?2:1,i=>_settings.BreathingSpeed=new[]{"慢速","正常","快速"}[i]);
                 var scale=new Slider {Minimum=70,Maximum=160,Value=_settings.ScalePercent,Width=180};
                 scale.ValueChanged+=(_,e)=>{_settings.ScalePercent=e.NewValue;Changed();};Row(panel,"小岛大小",scale);
-                BuildBlur(panel);break;
+                break;
             case 2: BuildAvatarGreeting(panel);break;
             case 3: BuildLyricSettings(panel);break;
             case 4:
@@ -115,7 +116,7 @@ public partial class SettingsWindow : Window
         var color=(Color)ColorConverter.ConvertFromString(indicator?_settings.IndicatorColor:_settings.TitleColor);
         picker.Color=System.Drawing.Color.FromArgb(color.A,color.R,color.G,color.B);
         if(picker.ShowDialog()!=System.Windows.Forms.DialogResult.OK)return;
-        var result=$"#FF{picker.Color.R:X2}{picker.Color.G:X2}{picker.Color.B:X2}";if(indicator)_settings.IndicatorColor=result;else _settings.TitleColor=result;Changed();
+        var result=$"#FF{picker.Color.R:X2}{picker.Color.G:X2}{picker.Color.B:X2}";if(indicator)_settings.IndicatorColor=result;else {_settings.TitleColor=result;_settings.UseCustomTitleColor=true;}Changed();
     }
     private void Window_Loaded(object sender,RoutedEventArgs e)
     {
