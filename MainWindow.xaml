@@ -108,17 +108,14 @@
           <Button Style="{StaticResource NavButton}" ToolTip="音乐" Click="MusicTab_Click">
             <c:IconView Width="18" Height="18" Data="{StaticResource Icon.Music}" />
           </Button>
-          <Button Style="{StaticResource NavButton}" ToolTip="提醒" Click="ReminderTab_Click">
-            <c:IconView Width="18" Height="18" Data="{StaticResource Icon.Bell}" />
+          <Button Style="{StaticResource NavButton}" ToolTip="任务" Click="ReminderTab_Click">
+            <c:IconView Width="18" Height="18" Data="{StaticResource Icon.Tasks}" />
           </Button>
           <Button Style="{StaticResource NavButton}" ToolTip="下载" Click="DownloadTab_Click">
             <c:IconView Width="18" Height="18" Data="{StaticResource Icon.Download}" />
           </Button>
           <Button Style="{StaticResource NavButton}" ToolTip="J-Space" Click="AiTab_Click">
             <c:IconView Width="18" Height="18" Data="{StaticResource Icon.Jspace}" />
-          </Button>
-          <Button Style="{StaticResource NavButton}" ToolTip="桌宠" Click="PetTab_Click">
-            <c:IconView Width="18" Height="18" Data="{StaticResource Icon.Crown}" />
           </Button>
           <Button Style="{StaticResource NavButton}" ToolTip="设置" Click="SettingsTab_Click">
             <c:IconView Width="18" Height="18" Data="{StaticResource Icon.Settings}" />
@@ -252,51 +249,6 @@
               <TextBlock Text="点击后打开只属于我们的 J-Space。" Foreground="{StaticResource MutedText}"
                          Margin="0,8,0,12" TextWrapping="Wrap" />
               <Button Style="{StaticResource Button.Primary}" Content="打开 J-Space" Height="36" Click="OpenJSpace_Click" />
-            </StackPanel>
-          </Grid>
-
-          <Grid x:Name="PetPanel" Visibility="Collapsed">
-            <Grid.RowDefinitions>
-              <RowDefinition Height="Auto" />
-              <RowDefinition Height="Auto" />
-              <RowDefinition Height="Auto" />
-              <RowDefinition Height="Auto" />
-              <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-            <TextBlock Text="桌面小伙伴" Foreground="White" FontSize="{StaticResource FontSize.Headline}" FontWeight="SemiBold" />
-            <TextBlock x:Name="PetPersonalityText" Grid.Row="1" Text="米娅兔兔 · 有点害羞"
-                       Foreground="{DynamicResource Brush.Lyric}" FontSize="{StaticResource FontSize.Title}" Margin="0,7,0,10" />
-            <Grid Grid.Row="2" Margin="0,0,0,7">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="48" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="42" />
-              </Grid.ColumnDefinitions>
-              <TextBlock Text="亲密度" Foreground="{StaticResource MutedText}" VerticalAlignment="Center" />
-              <ProgressBar x:Name="PetAffectionBar" Grid.Column="1" Maximum="100" Margin="8,0" />
-              <TextBlock Typography.NumeralAlignment="Tabular" x:Name="PetAffectionText" Grid.Column="2" Text="0" Foreground="White"
-                         HorizontalAlignment="Right" VerticalAlignment="Center" />
-            </Grid>
-            <Grid Grid.Row="3" Margin="0,0,0,12">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="48" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="42" />
-              </Grid.ColumnDefinitions>
-              <TextBlock Text="精力" Foreground="{StaticResource MutedText}" VerticalAlignment="Center" />
-              <ProgressBar x:Name="PetEnergyBar" Grid.Column="1" Maximum="100" Margin="8,0" />
-              <TextBlock Typography.NumeralAlignment="Tabular" x:Name="PetEnergyText" Grid.Column="2" Text="100" Foreground="White"
-                         HorizontalAlignment="Right" VerticalAlignment="Center" />
-            </Grid>
-            <StackPanel Grid.Row="4">
-              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                <Button x:Name="PetToggleButton" Content="召唤到桌面" Width="124" Click="PetToggle_Click" />
-                <Button x:Name="PetRecallButton" Content="叫回小岛旁" Width="124" Click="PetRecall_Click"
-                        IsEnabled="False" />
-              </StackPanel>
-              <TextBlock Text="拖动她可以自由摆放；轻点会聊天，播放音乐时会跳舞。"
-                         Foreground="{StaticResource MutedText}" TextWrapping="Wrap" TextAlignment="Center"
-                         Margin="8,10,8,0" />
             </StackPanel>
           </Grid>
 

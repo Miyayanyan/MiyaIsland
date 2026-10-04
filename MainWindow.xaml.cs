@@ -57,7 +57,6 @@ public partial class MainWindow : Window
     private readonly DownloadService _download = new();
     private readonly LyricService _lyrics = new();
     private readonly AppearanceSettingsService _appearanceService = new();
-    private readonly PetStateService _petStateService = new();
     private readonly ObservableCollection<Reminder> _reminders = [];
     private readonly DispatcherTimer _mediaTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly DispatcherTimer _reminderTimer = new() { Interval = TimeSpan.FromSeconds(10) };
@@ -73,8 +72,6 @@ public partial class MainWindow : Window
     private FloatingLyricsWindow? _floatingLyricsWindow;
     private string _floatingCurrentText = "播放音乐后显示歌词";
     private string _floatingNextText = string.Empty;
-    private readonly PetState _petState;
-    private PetWindow? _petWindow;
     private bool _lastMediaPlaying;
     private double _horizontalCenter = double.NaN;
 
@@ -82,13 +79,11 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         _appearance = _appearanceService.Load();
-        _petState = _petStateService.Load();
         FontFamilyCombo.ItemsSource = Fonts.SystemFontFamilies.OrderBy(font => font.Source).ToList();
         LoadAppearanceControls();
         ApplyAppearance(resizeWindow: true);
         UpdateIslandLockVisual();
         _appearanceReady = true;
-        UpdatePetPanel();
 
         ReminderList.ItemsSource = _reminders;
         foreach (var reminder in _reminderService.Load().OrderBy(r => r.DueAt))
@@ -283,7 +278,6 @@ public partial class MainWindow : Window
         {
             var snapshot = await _media.GetCurrentAsync();
             _lastMediaPlaying = snapshot.IsPlaying;
-            _petWindow?.SetMusicPlaying(snapshot.IsPlaying);
             SongTitle.Text = snapshot.Title;
             SongArtist.Text = snapshot.Artist;
             PlayIcon.Data = IconGeometry(snapshot.IsPlaying ? "Icon.Pause" : "Icon.Play");
@@ -532,7 +526,6 @@ public partial class MainWindow : Window
         DownloadPanel.Visibility = Visibility.Collapsed;
         AiPanel.Visibility = Visibility.Collapsed;
         SettingsPanel.Visibility = Visibility.Collapsed;
-        PetPanel.Visibility = Visibility.Collapsed;
         panel.Visibility = Visibility.Visible;
     }
 
@@ -540,65 +533,7 @@ public partial class MainWindow : Window
     private void ReminderTab_Click(object sender, RoutedEventArgs e) => ShowPanel(ReminderPanel);
     private void DownloadTab_Click(object sender, RoutedEventArgs e) => ShowPanel(DownloadPanel);
     private void AiTab_Click(object sender, RoutedEventArgs e) => ShowPanel(AiPanel);
-    private void PetTab_Click(object sender, RoutedEventArgs e)
-    {
-        UpdatePetPanel();
-        ShowPanel(PetPanel);
-    }
     private void SettingsTab_Click(object sender, RoutedEventArgs e) => ShowPanel(SettingsPanel);
-
-    private void PetToggle_Click(object sender, RoutedEventArgs e)
-    {
-        if (_petWindow is not null)
-        {
-            _petWindow.Close();
-            return;
-        }
-
-        ShowPet();
-    }
-
-    private void ShowPet()
-    {
-        var window = new PetWindow(_petState, _petStateService);
-        window.StateChanged += UpdatePetPanel;
-        window.Closed += (_, _) =>
-        {
-            _petWindow = null;
-            UpdatePetPanel();
-        };
-        _petWindow = window;
-        window.Show();
-        window.SetMusicPlaying(_lastMediaPlaying);
-        UpdatePetPanel();
-    }
-
-    private void PetRecall_Click(object sender, RoutedEventArgs e)
-    {
-        if (_petWindow is null)
-        {
-            ShowPet();
-        }
-
-        var scale = GetScale();
-        _petWindow?.RecallToIsland(
-            Left + (Width - IslandHost.ActualWidth * scale) / 2,
-            Top + CanvasMargin * scale,
-            IslandHost.ActualWidth * scale);
-        ShowCompact("小公主回来啦");
-    }
-
-    private void UpdatePetPanel()
-    {
-        if (PetPersonalityText is null) return;
-        PetPersonalityText.Text = $"{_petState.Name} · {_petState.Personality}";
-        PetAffectionBar.Value = _petState.Affection;
-        PetAffectionText.Text = _petState.Affection.ToString(CultureInfo.InvariantCulture);
-        PetEnergyBar.Value = _petState.Energy;
-        PetEnergyText.Text = _petState.Energy.ToString(CultureInfo.InvariantCulture);
-        PetToggleButton.Content = _petWindow is null ? "召唤到桌面" : "收回桌宠";
-        PetRecallButton.IsEnabled = _petWindow is not null;
-    }
 
     private void LoadAppearanceControls()
     {
@@ -918,7 +853,6 @@ public partial class MainWindow : Window
         _mediaTimer.Stop();
         _reminderTimer.Stop();
         _floatingLyricsWindow?.Close();
-        _petWindow?.Close();
         _volume.Dispose();
         base.OnClosed(e);
     }
