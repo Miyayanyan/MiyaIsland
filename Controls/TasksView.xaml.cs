@@ -38,7 +38,7 @@ public partial class TasksView : System.Windows.Controls.UserControl
         var check = new CheckBox { Style = (Style)FindResource("TaskCheck"), IsChecked = TaskPresentation.IsCompleted(task, DateTime.Now), VerticalAlignment = VerticalAlignment.Center };
         check.Click += (_, _) => { if (check.IsChecked == true) _scheduler!.Complete(task, DateTime.Now); else _scheduler!.Uncomplete(task); Commit(); };
         row.Children.Add(check);
-        var title = new TextBlock { Text = task.Title, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Foreground = Ink("Brush.Ink1"), ToolTip = task.Title };
+        var title = new TextBlock { Text = task.Title, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Foreground = Ink("Brush.Ink"), ToolTip = task.Title };
         Grid.SetColumn(title, 1); row.Children.Add(title);
         if (task.Remind is { } rule)
         {
@@ -46,7 +46,8 @@ public partial class TasksView : System.Windows.Controls.UserControl
             var badge = new Border { CornerRadius = new CornerRadius(6), Background = Ink("Brush.Well"), Padding = new Thickness(4, 2, 4, 2), Margin = new Thickness(4,0,2,0), VerticalAlignment = VerticalAlignment.Center };
             var contents = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
             contents.Children.Add(new IconView { Width = 11, Height = 11, Data = (Geometry)FindResource(rule.Repeat == RepeatKind.None ? "Icon.Bell" : "Icon.Repeat"), Foreground = Ink("Brush.Ink2"), Margin = new Thickness(0,0,3,0) });
-            var color = text.StartsWith("已过期") ? "Brush.Overdue" : text.StartsWith("今天") ? "Brush.Warning" : "Brush.Ink2";
+            var next = _scheduler!.NextOccurrence(task, DateTime.Now);
+            var color = text.StartsWith("已过期") ? "Brush.Overdue" : next?.Date == DateTime.Today && !TaskPresentation.IsCompleted(task,DateTime.Now) ? "Brush.Warning" : "Brush.Ink2";
             contents.Children.Add(new TextBlock { Text = text, FontSize = 11, Foreground = Ink(color), MaxWidth = 165, TextTrimming = TextTrimming.CharacterEllipsis });
             badge.Child = contents; Grid.SetColumn(badge, 2); row.Children.Add(badge);
         }
@@ -59,7 +60,8 @@ public partial class TasksView : System.Windows.Controls.UserControl
         {
             var input = new TextBox { Text = task.Title, VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(input,1); row.Children.Remove(title); row.Children.Add(input); input.Focus(); input.SelectAll();
-            void SaveTitle() { if (!string.IsNullOrWhiteSpace(input.Text)) task.Title = input.Text.Trim(); Commit(); }
+            var titleSaved = false;
+            void SaveTitle() { if (titleSaved) return; titleSaved = true; if (!string.IsNullOrWhiteSpace(input.Text)) task.Title = input.Text.Trim(); Commit(); }
             input.KeyDown += (_, e) => { if (e.Key == Key.Enter) { SaveTitle(); e.Handled = true; } };
             input.LostKeyboardFocus += (_, _) => SaveTitle();
             _editing = task; SetEditor(task.Remind); TimePopup.PlacementTarget = more; TimePopup.IsOpen = true;
@@ -101,5 +103,5 @@ public partial class TasksView : System.Windows.Controls.UserControl
         TimePopup.IsOpen = false;
     }
     private void Completed_Click(object sender, RoutedEventArgs e) => CompletedRows.Visibility = CompletedRows.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
-    private void Clear_Click(object sender, RoutedEventArgs e) { foreach (var task in _tasks.Where(t => t.Done).ToList()) _tasks.Remove(task); Commit(); }
+    private void Clear_Click(object sender, RoutedEventArgs e) { foreach (var task in _tasks.Where(t => TaskPresentation.IsCompleted(t, DateTime.Now)).ToList()) _tasks.Remove(task); Commit(); }
 }

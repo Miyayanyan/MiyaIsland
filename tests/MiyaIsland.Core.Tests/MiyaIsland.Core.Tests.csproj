@@ -14,6 +14,8 @@
     <Compile Include="..\..\Services\TaskPresentation.cs" Link="Services\TaskPresentation.cs" />
     <Compile Include="..\..\Services\LyricCursor.cs" Link="Services\LyricCursor.cs" />
     <Compile Include="..\..\Models\LyricLine.cs" Link="Models\LyricLine.cs" />
+    <Compile Include="..\..\Services\PositionPolicy.cs" Link="Services\PositionPolicy.cs" />
+    <Compile Include="..\..\Models\AppearanceSettings.cs" Link="Models\AppearanceSettings.cs" />
     <Compile Include="..\..\Models\TaskItem.cs" Link="Models\TaskItem.cs" />
     <Compile Include="..\..\Services\TaskStore.cs" Link="Services\TaskStore.cs" />
     <Compile Include="..\..\Services\ReminderScheduler.cs" Link="Services\ReminderScheduler.cs" />

@@ -45,9 +45,9 @@ public partial class App : Application
         if (_music is null) return;
         if (visible && _lyrics is null)
         {
-            _lyrics = new FloatingLyricsWindow(_appearance.FloatingLyricsLeft, _appearance.FloatingLyricsTop, _appearance.FloatingLyricsLocked, _music);
+            _lyrics = new FloatingLyricsWindow(_appearance.FloatingLyricsLeft, _appearance.FloatingLyricsTop, _appearance.FloatingLyricsLocked, _music, _appearance.FloatingLyricsMonitor);
             _lyrics.HideRequested += () => SetLyricsVisible(false);
-            _lyrics.PositionChangedByUser += (left, top) => { _appearance.FloatingLyricsLeft = left; _appearance.FloatingLyricsTop = top; SaveSettings(); };
+            _lyrics.PositionChangedByUser += (left, top) => { _appearance.FloatingLyricsLeft = left; _appearance.FloatingLyricsTop = top; _appearance.FloatingLyricsMonitor = WindowPosition.Screen(_lyrics).DeviceName; SaveSettings(); };
             _lyrics.LockChangedByUser += locked => { _appearance.FloatingLyricsLocked = locked; SaveSettings(); };
             UpdateLyricsFont(new System.Windows.Media.FontFamily(_appearance.FontFamily));
         }
@@ -75,14 +75,19 @@ public partial class App : Application
         try { using var temporary = System.Drawing.Icon.FromHandle(handle); _trayIcon = (System.Drawing.Icon)temporary.Clone(); }
         finally { DestroyIcon(handle); }
         _tray = new System.Windows.Forms.NotifyIcon { Icon = _trayIcon, Text = "Miya Island", Visible = true };
+        _tray.ContextMenuStrip = CreateTrayMenu();
+        _tray.DoubleClick += (_, _) => Dispatcher.Invoke(() => SetIslandVisible(true));
+    }
+    private System.Windows.Forms.ContextMenuStrip CreateTrayMenu()
+    {
         var menu = new System.Windows.Forms.ContextMenuStrip();
         var island = menu.Items.Add("隐藏灵动岛"); island.Click += (_, _) => Dispatcher.Invoke(() => SetIslandVisible(!_appearance.ShowIsland));
         var lyrics = menu.Items.Add("显示悬浮歌词"); lyrics.Click += (_, _) => Dispatcher.Invoke(() => SetLyricsVisible(!_appearance.ShowLyrics));
+        menu.Items.Add("截图").Click += async (_, _) => await _island!.TakeScreenshotAsync();
         menu.Items.Add("重新居中").Click += (_, _) => Dispatcher.Invoke(() => _island?.CenterAtTop());
         menu.Items.Add("退出").Click += (_, _) => Dispatcher.Invoke(Shutdown);
         menu.Opening += (_, _) => { island.Text = _appearance.ShowIsland ? "隐藏灵动岛" : "显示灵动岛"; lyrics.Text = _appearance.ShowLyrics ? "隐藏悬浮歌词" : "显示悬浮歌词"; };
-        _tray.ContextMenuStrip = menu;
-        _tray.DoubleClick += (_, _) => Dispatcher.Invoke(() => SetIslandVisible(true));
+        return menu;
     }
     [DllImport("user32.dll")] private static extern bool DestroyIcon(IntPtr handle);
     protected override void OnExit(ExitEventArgs e)

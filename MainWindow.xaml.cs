@@ -53,18 +53,28 @@ public partial class MainWindow : Window
 
     private readonly MusicSession _music;
     private readonly VolumeService _volume = new();
-    private readonly TaskStore _taskStore = new();
+    private readonly TaskStore _taskStore;
     private readonly List<TaskItem> _tasks = [];
     private readonly ReminderScheduler _scheduler;
     private readonly Queue<(TaskItem Task, DateTime Occurrence)> _reminderQueue = new();
     private (TaskItem Task, DateTime Occurrence)? _activeReminder;
-    private bool _reminderPreviousExpanded;
+    private bool _reminderWasHidden;
     private static readonly IslandShape RemindShape = new(380, 136, 26);
     private UIElement? _targetContent;
     private readonly Dictionary<UIElement, double> _layerOpacities = [];
     private readonly DownloadService _download = new();
     private readonly AppearanceSettingsService _appearanceService = new();
     private readonly DispatcherTimer _reminderTimer = new() { Interval = TimeSpan.FromSeconds(10) };
+    private bool _compact;
+    private bool _returnCompact;
+    private bool _reminderReturnCompact;
+    private Point? _compactPress;
+    private Point _dragOrigin;
+    private bool _compactDragging;
+    private bool _positionRestored;
+    private DispatcherTimer? _snapTimer;
+    private readonly DispatcherTimer _compactTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private IslandShape CompactShape => _appearance.CompactStyle == "Orb" ? new(32,32,16) : new(104,30,15);
     private bool _expanded;
     private bool _settingVolume = true;
     private string _currentTrackKey = string.Empty;
@@ -72,14 +82,16 @@ public partial class MainWindow : Window
     private string _currentTrackArtist = string.Empty;
     private AppearanceSettings _appearance;
     private bool _appearanceReady;
+    private DateTime _notificationUntil;
     private string _floatingCurrentText = "播放音乐后显示歌词";
     private string _floatingNextText = string.Empty;
     private bool _lastMediaPlaying;
     private double _horizontalCenter = double.NaN;
 
-    public MainWindow(MusicSession music, AppearanceSettings appearance)
+    public MainWindow(MusicSession music, AppearanceSettings appearance, string? dataDirectory = null, bool startTimers = true)
     {
         InitializeComponent();
+        _taskStore = new TaskStore(dataDirectory);
         _appearance = appearance;
         _music = music;
         _music.StateChanged += RenderMusic;
@@ -98,12 +110,17 @@ public partial class MainWindow : Window
         if (startup.OverdueCount > 0) ShowCompact($"有 {startup.OverdueCount} 件过期任务");
 
         _reminderTimer.Tick += (_, _) => CheckReminders();
+        if (startTimers) _reminderTimer.Start();
+        _compactTimer.Tick += (_, _) => UpdateCompactContent();
+        if (startTimers) _compactTimer.Start();
+        _compact = _appearance.StartCompact;
+        SnapIslandShape();
     }
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
         ApplyAppearance(resizeWindow: true);
-        CenterAtTop();
+        if (!_positionRestored) { RestorePosition(); _positionRestored = true; }
         RenderMusic(_music.State);
 
         _settingVolume = true;
@@ -111,7 +128,6 @@ public partial class MainWindow : Window
         VolumeSlider.Value = volume;
         VolumeText.Text = $"{volume:0}%";
         _settingVolume = false;
-        _reminderTimer.Start();
     }
 
     public double MorphProgress
@@ -127,9 +143,10 @@ public partial class MainWindow : Window
         // 画布顶部有阴影边距，让岛本身仍然距离屏幕顶部 8 DIP
         Top = area.Top + 8 - CanvasMargin * GetScale();
         _horizontalCenter = Left + Width / 2;
+        if (_positionRestored) SavePosition();
     }
 
-    private void Island_MouseEnter(object sender, MouseEventArgs e) => Expand();
+    private void Island_MouseEnter(object sender, MouseEventArgs e) { if (!_compact) Expand(); }
 
     private async void Island_MouseLeave(object sender, MouseEventArgs e)
     {
@@ -148,8 +165,10 @@ public partial class MainWindow : Window
             if (!_expanded) Expand();
             else if (!_appearance.IslandLocked && e.LeftButton == MouseButtonState.Pressed)
             {
+                _snapTimer?.Stop();
                 DragMove();
                 _horizontalCenter = Left + Width / 2;
+                SnapAfterDrag();
             }
         }
     }
@@ -182,6 +201,8 @@ public partial class MainWindow : Window
     private void Expand()
     {
         if (_expanded || _activeReminder is not null) return;
+        _returnCompact = _compact;
+        _compact = false;
         _expanded = true;
         MorphTo(ExpandedShape, expanding: true);
     }
@@ -190,7 +211,8 @@ public partial class MainWindow : Window
     {
         if (!_expanded || _activeReminder is not null) return;
         _expanded = false;
-        MorphTo(CollapsedShape, expanding: false);
+        _compact = _returnCompact;
+        MorphTo(_compact ? CompactShape : CollapsedShape, expanding: false);
     }
 
     // 窗口大小不变，只让岛变形。一个进度值同时驱动尺寸、圆角、阴影和内容透明度，
@@ -200,7 +222,7 @@ public partial class MainWindow : Window
         _shapeFrom = _currentShape;
         _shapeTo = target;
         _morphExpanding = expanding;
-        _morphMilliseconds = expanding ? ExpandMilliseconds : CollapseMilliseconds;
+        _morphMilliseconds = target == CompactShape || _shapeFrom == CompactShape ? 300 : expanding ? ExpandMilliseconds : CollapseMilliseconds;
         _targetContent = _activeReminder is not null ? ReminderContent : _expanded ? ExpandedContent : null;
         _layerOpacities[ExpandedContent] = ExpandedContent.Opacity;
         _layerOpacities[ReminderContent] = ReminderContent.Opacity;
@@ -214,7 +236,7 @@ public partial class MainWindow : Window
     {
         if (IslandHost is null) return;
         var progress = MorphProgress;
-        var eased = (_morphExpanding ? _expandEase : _collapseEase).Ease(progress);
+        var eased = (_morphMilliseconds == 300 || _morphExpanding ? _expandEase : _collapseEase).Ease(progress);
         SetIslandShape(new IslandShape(
             Lerp(_shapeFrom.Width, _shapeTo.Width, eased),
             Lerp(_shapeFrom.Height, _shapeTo.Height, eased),
@@ -261,12 +283,23 @@ public partial class MainWindow : Window
         var band = Math.Clamp(shape.Height * 0.2, 6, 22);
         GlassEdge.BorderThickness = new Thickness(Math.Max(2, band * 0.3));
         GlassEdgeBlur.Radius = band;
+        var compactness = Math.Clamp((CollapsedWidth - shape.Width) / (CollapsedWidth - CompactShape.Width), 0, 1);
+        var indicatorX = Lerp(12, _appearance.CompactStyle == "Orb" ? 11.5 : 11, compactness);
+        var indicatorY = Lerp(16.5, (CompactShape.Height - 9) / 2, compactness);
+        StatusIndicator.Margin = new Thickness(indicatorX, indicatorY,0,0);
+        StatusIndicator.Visibility = _activeReminder is null ? Visibility.Visible : Visibility.Hidden;
+        HeaderContent.Opacity = 1 - compactness;
+        HeaderContent.IsHitTestVisible = !_compact && _activeReminder is null;
+        HeaderContent.Visibility = _activeReminder is null ? Visibility.Visible : Visibility.Hidden;
+        CompactContent.Opacity = _appearance.CompactStyle == "Orb" ? 0 : compactness;
+        CompactModeButton.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
+        HeaderChevron.Visibility = _expanded ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void SnapIslandShape()
     {
         BeginAnimation(MorphProgressProperty, null);
-        SetIslandShape(_activeReminder is not null ? RemindShape : _expanded ? ExpandedShape : CollapsedShape);
+        SetIslandShape(_activeReminder is not null ? RemindShape : _expanded ? ExpandedShape : _compact ? CompactShape : CollapsedShape);
         ExpandedContent.Opacity = _expanded && _activeReminder is null ? 1 : 0;
         ReminderContent.Opacity = _activeReminder is not null ? 1 : 0;
         ReminderContent.IsHitTestVisible = _activeReminder is not null;
@@ -285,15 +318,21 @@ public partial class MainWindow : Window
         PlaybackTimeText.Text = $"{FormatTime(state.Position)} / {FormatTime(state.Duration)}";
         PreviousLyricText.Text = state.PreviousLine; CurrentLyricText.Text = state.CurrentLine; NextLyricText.Text = state.NextLine;
         _floatingCurrentText = state.CurrentLine; _floatingNextText = state.NextLine;
-        SetCompactMusicDisplay(!state.HasSession ? _appearance.Title : state.HasLyrics && state.CurrentLine != "♪" ? state.CurrentLine : $"♫  {state.Title}");
+        if (DateTime.Now >= _notificationUntil)
+            SetCompactMusicDisplay(!state.HasSession ? _appearance.Title : state.HasLyrics && state.CurrentLine != "♪" ? state.CurrentLine : $"♫  {state.Title}");
     }
 
     private void SetCompactMusicDisplay(string musicText)
     {
+        _renderingMusic = true;
+        try
+        {
         if (_appearance.ShowLyrics)
             ShowCompact(_appearance.Title);
         else if (!_expanded)
             ShowCompact(musicText);
+        }
+        finally { _renderingMusic = false; }
     }
 
     private void RestoreCompactMusicDisplay()
@@ -313,8 +352,10 @@ public partial class MainWindow : Window
 
     // 收起态文字左侧的独立图标位。旧代码在文字前拼 ♫ / ⏰ / ⇩ 字符，
     // 这里把它们换成矢量图标，调用处的文字保持不变。
+    private bool _renderingMusic;
     private void ShowCompact(string text)
     {
+        if (!_renderingMusic) _notificationUntil = DateTime.Now.AddSeconds(6);
         string? iconKey = null;
         foreach (var (prefix, key) in CompactPrefixes)
         {
@@ -392,7 +433,7 @@ public partial class MainWindow : Window
         MusicPanel.Visibility = Visibility.Collapsed;
         ReminderPanel.Visibility = Visibility.Collapsed;
         DownloadPanel.Visibility = Visibility.Collapsed;
-        AiPanel.Visibility = Visibility.Collapsed;
+        ScreenshotPanel.Visibility = Visibility.Collapsed;
         SettingsPanel.Visibility = Visibility.Collapsed;
         panel.Visibility = Visibility.Visible;
     }
@@ -400,7 +441,7 @@ public partial class MainWindow : Window
     private void MusicTab_Click(object sender, RoutedEventArgs e) => ShowPanel(MusicPanel);
     private void ReminderTab_Click(object sender, RoutedEventArgs e) => ShowPanel(ReminderPanel);
     private void DownloadTab_Click(object sender, RoutedEventArgs e) => ShowPanel(DownloadPanel);
-    private void AiTab_Click(object sender, RoutedEventArgs e) => ShowPanel(AiPanel);
+    private void ScreenshotTab_Click(object sender, RoutedEventArgs e) => ShowPanel(ScreenshotPanel);
     private void SettingsTab_Click(object sender, RoutedEventArgs e) => ShowPanel(SettingsPanel);
 
     private void LoadAppearanceControls()
@@ -422,6 +463,8 @@ public partial class MainWindow : Window
         ScaleSlider.Value = Math.Clamp(_appearance.ScalePercent, 70, 160);
         ScaleValueText.Text = $"{ScaleSlider.Value:0}%";
         AutoCollapseCheck.IsChecked = _appearance.AutoCollapse;
+        CompactStyleCombo.SelectedIndex = _appearance.CompactStyle == "Orb" ? 1 : 0;
+        StartCompactCheck.IsChecked = _appearance.StartCompact;
         UpdateColorButtonPreviews();
     }
 
@@ -435,6 +478,8 @@ public partial class MainWindow : Window
         _appearance.BreathingSpeed = (BreathingSpeedCombo.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content?.ToString() ?? "正常";
         _appearance.ScalePercent = Math.Clamp(ScaleSlider.Value, 70, 160);
         _appearance.AutoCollapse = AutoCollapseCheck.IsChecked == true;
+        _appearance.CompactStyle = CompactStyleCombo.SelectedIndex == 1 ? "Orb" : "Pill";
+        _appearance.StartCompact = StartCompactCheck.IsChecked == true;
     }
 
     private void ApplyAppearance(bool resizeWindow)
@@ -596,7 +641,9 @@ public partial class MainWindow : Window
     private void ResetAppearance_Click(object sender, RoutedEventArgs e)
     {
         _appearanceReady = false;
-        _appearance = new AppearanceSettings();
+        var defaults = new AppearanceSettings();
+        foreach (var property in typeof(AppearanceSettings).GetProperties())
+            if (property.Name is not ("ShowIsland" or "ShowLyrics" or "IslandLeft" or "IslandCenter" or "IslandTop" or "IslandMonitor" or "FloatingLyricsLeft" or "FloatingLyricsTop" or "FloatingLyricsMonitor")) property.SetValue(_appearance, property.GetValue(defaults));
         LoadAppearanceControls();
         UpdateIslandLockVisual();
         _appearanceReady = true;
@@ -619,12 +666,21 @@ public partial class MainWindow : Window
     private void ShowNextReminder()
     {
         if (_activeReminder is not null || _reminderQueue.Count == 0) return;
-        _reminderPreviousExpanded = _expanded;
+        while (_reminderQueue.Count > 0)
+        {
+            var candidate = _reminderQueue.Peek();
+            if (_tasks.Contains(candidate.Task) && !candidate.Task.Done &&
+                !(candidate.Task.LastCompletedFor is { } completed && completed >= candidate.Occurrence)) break;
+            _reminderQueue.Dequeue();
+        }
+        if (_reminderQueue.Count == 0) return;
+        _reminderReturnCompact = _compact || _returnCompact;
+        if (!IsVisible) _reminderWasHidden = true;
         _activeReminder = _reminderQueue.Dequeue();
         ReminderCardTitle.Text = _activeReminder.Value.Task.Title;
         ReminderCardTime.Text = TaskPresentation.Label(_activeReminder.Value.Task, DateTime.Now).Replace("已过期 · ", "");
         MorphTo(RemindShape, expanding: true);
-        if (!IsVisible) Show();
+        if (!IsVisible) ((App)Application.Current).SetIslandVisible(true);
     }
 
     private void ResolveReminder(string action, DateTime? snooze = null)
@@ -637,8 +693,11 @@ public partial class MainWindow : Window
         _activeReminder = null;
         ShowCompact($"{action}：{active.Task.Title}");
         _expanded = false;
-        MorphTo(CollapsedShape, expanding: false);
+        _compact = _reminderReturnCompact;
+        MorphTo(_compact ? CompactShape : CollapsedShape, expanding: false);
         ShowNextReminder();
+        if (_activeReminder is null && _reminderWasHidden)
+        { _reminderWasHidden = false; ((App)Application.Current).SetIslandVisible(false); }
     }
     private void CompleteReminder_Click(object sender, RoutedEventArgs e) => ResolveReminder("已完成");
     private void DismissReminder_Click(object sender, RoutedEventArgs e) => ResolveReminder("已忽略");
@@ -686,8 +745,18 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OpenJSpace_Click(object sender, RoutedEventArgs e) =>
-        Process.Start(new ProcessStartInfo("https://j-space-for-two.liumengyao441.chatgpt.site") { UseShellExecute = true });
+    public async Task TakeScreenshotAsync()
+    {
+        if (_activeReminder is null) Collapse();
+        await Task.Delay(300);
+        try { Process.Start(new ProcessStartInfo("ms-screenclip:") { UseShellExecute = true }); }
+        catch
+        {
+            try { Process.Start(new ProcessStartInfo("snippingtool.exe", "/clip") { UseShellExecute = true }); }
+            catch { ShowCompact("无法打开系统截图工具"); }
+        }
+    }
+    private async void Screenshot_Click(object sender, RoutedEventArgs e) => await TakeScreenshotAsync();
 
     private void CenterWindow_Click(object sender, RoutedEventArgs e) => CenterAtTop();
 
@@ -704,6 +773,7 @@ public partial class MainWindow : Window
         _music.StateChanged -= RenderMusic;
         _reminderTimer.Stop();
         _volume.Dispose();
+        _compactTimer.Stop(); _snapTimer?.Stop();
         base.OnClosed(e);
     }
 }

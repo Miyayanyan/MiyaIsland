@@ -4,6 +4,13 @@ public sealed class AppearanceSettings
 {
     public bool ShowIsland { get; set; } = true;
     public bool ShowLyrics { get; set; }
+    public string CompactStyle { get; set; } = "Pill";
+    public bool StartCompact { get; set; }
+    public double? IslandLeft { get; set; }
+    public double? IslandCenter { get; set; }
+    public double? IslandTop { get; set; }
+    public string? IslandMonitor { get; set; }
+    public string? FloatingLyricsMonitor { get; set; }
     public string Title { get; set; } = "Miya Island";
     public string FontFamily { get; set; } = "Segoe UI";
     public string TitleColor { get; set; } = "#FFFFFFFF";

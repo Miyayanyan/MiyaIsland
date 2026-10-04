@@ -19,6 +19,9 @@ public partial class FloatingLyricsWindow : Window
     private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromSeconds(20) };
     private readonly MiyaIsland.Services.MusicSession _music;
     public event Action? HideRequested;
+    private System.Windows.Threading.DispatcherTimer? _snapTimer;
+    private readonly string? _savedMonitor;
+    private bool _positionRestored;
     private bool _expanded;
     private string _currentText = string.Empty;
     private bool _isLocked;
@@ -26,12 +29,13 @@ public partial class FloatingLyricsWindow : Window
     public event Action<double, double>? PositionChangedByUser;
     public event Action<bool>? LockChangedByUser;
 
-    public FloatingLyricsWindow(double? savedLeft, double? savedTop, bool isLocked, MiyaIsland.Services.MusicSession music)
+    public FloatingLyricsWindow(double? savedLeft, double? savedTop, bool isLocked, MiyaIsland.Services.MusicSession music, string? savedMonitor = null)
     {
         InitializeComponent();
         _music = music;
         _music.StateChanged += RenderMusic;
         RenderMusic(_music.State);
+        _savedMonitor = savedMonitor;
         _savedLeft = savedLeft;
         _savedTop = savedTop;
         _isLocked = isLocked;
@@ -52,19 +56,14 @@ public partial class FloatingLyricsWindow : Window
         UpdateClock();
         UpdateLockVisual();
         _clockTimer.Start();
-        var area = SystemParameters.WorkArea;
-        if (_savedLeft is double left && _savedTop is double top &&
-            left < area.Right - 80 && left + LyricWidth > area.Left + 80 &&
-            top < area.Bottom - 30 && top + CollapsedHeight > area.Top + 30)
-        {
-            Left = left - CanvasMargin;
-            Top = top - CanvasMargin;
-        }
-        else
-        {
-            Left = area.Left + (area.Width - LyricWidth) / 2 - CanvasMargin;
-            Top = area.Bottom - CollapsedHeight - 70 - CanvasMargin;
-        }
+        if (_positionRestored) return;
+        _positionRestored = true;
+        var screen = System.Windows.Forms.Screen.AllScreens.FirstOrDefault(s => s.DeviceName == _savedMonitor);
+        var area = screen is null ? new MiyaIsland.Services.WorkArea(SystemParameters.WorkArea.Left, SystemParameters.WorkArea.Top, SystemParameters.WorkArea.Width, SystemParameters.WorkArea.Height) : MiyaIsland.Services.WindowPosition.Area(this, screen);
+        if ((_savedMonitor is null || screen is not null) && _savedLeft is double left && _savedTop is double top && MiyaIsland.Services.PositionPolicy.CanRestore(left,top,LyricWidth,CollapsedHeight,area))
+        { Left = left - CanvasMargin; Top = top - CanvasMargin; }
+        else { Left = area.Center-LyricWidth/2-CanvasMargin; Top = area.Bottom-CollapsedHeight-70-CanvasMargin; }
+
     }
 
     // 与小岛收起态使用同一个“标题字体”
@@ -110,8 +109,12 @@ public partial class FloatingLyricsWindow : Window
         if (_isLocked || e.LeftButton != MouseButtonState.Pressed) return;
         try
         {
+            _snapTimer?.Stop();
             DragMove();
-            PositionChangedByUser?.Invoke(Left + CanvasMargin, Top + CanvasMargin);
+            var area = MiyaIsland.Services.WindowPosition.Area(this, MiyaIsland.Services.WindowPosition.Screen(this));
+            var snapped = MiyaIsland.Services.PositionPolicy.Snap(Left+Width/2,Top+CanvasMargin,area,area.Bottom-CollapsedHeight-70,Keyboard.Modifiers.HasFlag(ModifierKeys.Alt));
+            _snapTimer = MiyaIsland.Services.WindowPosition.Slide(this,snapped.Center-Width/2,snapped.Top-CanvasMargin,
+                (left,top) => { Left=left; Top=top; }, () => PositionChangedByUser?.Invoke(Left+CanvasMargin,Top+CanvasMargin));
         }
         catch
         {
@@ -193,7 +196,7 @@ public partial class FloatingLyricsWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
-        _clockTimer.Stop();
+        _clockTimer.Stop(); _snapTimer?.Stop();
         _music.StateChanged -= RenderMusic;
         base.OnClosed(e);
     }
