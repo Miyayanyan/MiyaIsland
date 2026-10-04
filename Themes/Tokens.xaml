@@ -1,0 +1,68 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+  <!--
+    Miya Island v0.7 Design Tokens。
+    主岛、悬浮歌词和弹层都从这里取值。颜色用 DynamicResource 引用，
+    以后切换 Milk / Rose / Lavender / Midnight / Clear Glass 只需要替换这里的画刷。
+    当前数值 = Midnight（默认 preset，最接近 v0.6.1）。
+  -->
+
+  <!-- 字体：系统字体，不打包。Win10 没有 Segoe UI Variable 时自动回落到 Segoe UI。 -->
+  <FontFamily x:Key="Font.UI">Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI</FontFamily>
+  <FontFamily x:Key="Font.Display">Segoe UI Variable Display, Segoe UI, Microsoft YaHei UI</FontFamily>
+
+  <!-- 字号（DIP） -->
+  <sys:Double x:Key="FontSize.Micro">11</sys:Double>
+  <sys:Double x:Key="FontSize.Caption">12</sys:Double>
+  <sys:Double x:Key="FontSize.Body">13</sys:Double>
+  <sys:Double x:Key="FontSize.Title">14</sys:Double>
+  <sys:Double x:Key="FontSize.Lyric">15</sys:Double>
+  <sys:Double x:Key="FontSize.Headline">17</sys:Double>
+  <sys:Double x:Key="FontSize.FloatLyric">18</sys:Double>
+
+  <!-- 品牌色（不随 preset 变化） -->
+  <Color x:Key="Color.Accent">#FF8B7CFF</Color>
+  <Color x:Key="Color.PrimaryStart">#FF8B7CFF</Color>
+  <Color x:Key="Color.PrimaryEnd">#FFD884C0</Color>
+  <Color x:Key="Color.DangerStart">#FFD74F74</Color>
+  <Color x:Key="Color.DangerEnd">#FFE0466F</Color>
+  <SolidColorBrush x:Key="Brush.Accent" Color="{StaticResource Color.Accent}" />
+  <SolidColorBrush x:Key="Brush.Success" Color="#FF4FBF8E" />
+  <SolidColorBrush x:Key="Brush.Warning" Color="#FFF0B878" />
+  <SolidColorBrush x:Key="Brush.Overdue" Color="#FFFF8FAE" />
+  <LinearGradientBrush x:Key="Brush.Primary" StartPoint="0,0" EndPoint="1,1">
+    <GradientStop Offset="0" Color="{StaticResource Color.PrimaryStart}" />
+    <GradientStop Offset="1" Color="{StaticResource Color.PrimaryEnd}" />
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="Brush.Danger" StartPoint="0,0" EndPoint="1,1">
+    <GradientStop Offset="0" Color="{StaticResource Color.DangerStart}" />
+    <GradientStop Offset="1" Color="{StaticResource Color.DangerEnd}" />
+  </LinearGradientBrush>
+
+  <!-- 随 preset 变化的颜色（Midnight） -->
+  <SolidColorBrush x:Key="Brush.IslandBase" Color="#F20B0B0E" />
+  <SolidColorBrush x:Key="Brush.IslandBorder" Color="#FF292930" />
+  <SolidColorBrush x:Key="Brush.Ink" Color="#FFFFFFFF" />
+  <SolidColorBrush x:Key="Brush.Ink2" Color="#ADFFFFFF" />
+  <SolidColorBrush x:Key="Brush.Ink3" Color="#70FFFFFF" />
+  <SolidColorBrush x:Key="Brush.Lyric" Color="#FFC7BEFF" />
+  <SolidColorBrush x:Key="Brush.Control" Color="#14FFFFFF" />
+  <SolidColorBrush x:Key="Brush.ControlHover" Color="#21FFFFFF" />
+  <SolidColorBrush x:Key="Brush.ControlPressed" Color="#0DFFFFFF" />
+  <SolidColorBrush x:Key="Brush.Well" Color="#0FFFFFFF" />
+  <SolidColorBrush x:Key="Brush.Separator" Color="#1AFFFFFF" />
+  <SolidColorBrush x:Key="Brush.Lens" Color="#24FFFFFF" />
+
+  <!-- 圆角 -->
+  <CornerRadius x:Key="Radius.XL">26</CornerRadius>
+  <CornerRadius x:Key="Radius.L">24</CornerRadius>
+  <CornerRadius x:Key="Radius.M">14</CornerRadius>
+  <CornerRadius x:Key="Radius.S">10</CornerRadius>
+  <CornerRadius x:Key="Radius.XS">6</CornerRadius>
+
+  <!-- v0.6.1 已在 XAML 中使用的键，保留同名以免改动范围扩大 -->
+  <SolidColorBrush x:Key="IslandBackground" Color="#F20B0B0E" />
+  <SolidColorBrush x:Key="MutedText" Color="#FFA7A7AE" />
+  <SolidColorBrush x:Key="Accent" Color="{StaticResource Color.Accent}" />
+</ResourceDictionary>

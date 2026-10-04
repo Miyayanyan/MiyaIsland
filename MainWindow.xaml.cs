@@ -150,7 +150,7 @@ public partial class MainWindow : Window
     private void UpdateIslandLockVisual()
     {
         if (IslandLockButton is null) return;
-        IslandLockButton.Content = _appearance.IslandLocked ? "🔒" : "🔓";
+        IslandLockIcon.Data = IconGeometry(_appearance.IslandLocked ? "Icon.Lock" : "Icon.Unlock");
         IslandLockButton.ToolTip = _appearance.IslandLocked ? "解锁灵动岛位置" : "锁定灵动岛位置";
     }
 
@@ -203,7 +203,7 @@ public partial class MainWindow : Window
             _petWindow?.SetMusicPlaying(snapshot.IsPlaying);
             SongTitle.Text = snapshot.Title;
             SongArtist.Text = snapshot.Artist;
-            PlayButton.Content = snapshot.IsPlaying ? "Ⅱ" : "▶";
+            PlayIcon.Data = IconGeometry(snapshot.IsPlaying ? "Icon.Pause" : "Icon.Play");
             PlaybackTimeText.Text = $"{FormatTime(snapshot.Position)} / {FormatTime(snapshot.Duration)}";
 
             if (!snapshot.HasSession)
@@ -317,6 +317,8 @@ public partial class MainWindow : Window
         _floatingNextText = next;
         _floatingLyricsWindow?.UpdateLyrics(current, next);
     }
+
+    private Geometry IconGeometry(string key) => (Geometry)FindResource(key);
 
     private static string FormatTime(TimeSpan time) =>
         time.TotalHours >= 1 ? time.ToString(@"h\:mm\:ss") : time.ToString(@"m\:ss");

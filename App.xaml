@@ -4,32 +4,36 @@
              StartupUri="MainWindow.xaml"
              ShutdownMode="OnMainWindowClose">
   <Application.Resources>
-    <SolidColorBrush x:Key="IslandBackground" Color="#F20B0B0E" />
-    <SolidColorBrush x:Key="MutedText" Color="#FFA7A7AE" />
-    <SolidColorBrush x:Key="Accent" Color="#FF8B7CFF" />
-    <Style TargetType="Button">
-      <Setter Property="Foreground" Value="White" />
-      <Setter Property="Background" Value="#FF26262C" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Padding" Value="10,6" />
-      <Setter Property="Margin" Value="3" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Border Background="{TemplateBinding Background}" CornerRadius="10" Padding="{TemplateBinding Padding}">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </Border>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <Style TargetType="TextBox">
-      <Setter Property="Foreground" Value="White" />
-      <Setter Property="Background" Value="#FF202025" />
-      <Setter Property="BorderBrush" Value="#FF383840" />
-      <Setter Property="CaretBrush" Value="White" />
-      <Setter Property="Padding" Value="8,6" />
-    </Style>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Themes/Tokens.xaml" />
+        <ResourceDictionary Source="Themes/Icons.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+
+      <Style TargetType="Button">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Ink}" />
+        <Setter Property="Background" Value="{DynamicResource Brush.Control}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="10,6" />
+        <Setter Property="Margin" Value="3" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border Background="{TemplateBinding Background}" CornerRadius="10" Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+      <Style TargetType="TextBox">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Ink}" />
+        <Setter Property="Background" Value="{DynamicResource Brush.Control}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Separator}" />
+        <Setter Property="CaretBrush" Value="{DynamicResource Brush.Ink}" />
+        <Setter Property="Padding" Value="8,6" />
+      </Style>
+    </ResourceDictionary>
   </Application.Resources>
 </Application>
