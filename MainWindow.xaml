@@ -69,6 +69,7 @@
         <c:IconView x:Name="CompactDueIcon" Foreground="{DynamicResource Brush.Ink2}" Width="12" Height="12" Data="{StaticResource Icon.Bell}" Margin="0,0,4,0" Visibility="Collapsed"/>
         <TextBlock x:Name="CompactClock" FontSize="11" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource Brush.Ink}" VerticalAlignment="Center"/>
       </StackPanel>
+        <c:AvatarView x:Name="IslandAvatar" Width="26" Height="26" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed"/>
         <Ellipse x:Name="StatusIndicator" Width="9" Height="9" Fill="{StaticResource Accent}"
                  VerticalAlignment="Top" HorizontalAlignment="Left" Margin="12,16.5,0,0" RenderTransformOrigin="0.5,0.5">
           <Ellipse.RenderTransform>
@@ -90,7 +91,7 @@
       <Grid x:Name="ReminderContent" Width="356" Height="112" Margin="0,12,0,0" HorizontalAlignment="Center" VerticalAlignment="Top" Opacity="0" IsHitTestVisible="False">
         <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-          <Border Width="30" Height="30" CornerRadius="15" Background="{DynamicResource Brush.Lens}" BorderBrush="{DynamicResource Brush.LensBorder}" BorderThickness="1" VerticalAlignment="Top"><c:IconView Width="16" Height="16" Data="{StaticResource Icon.Bell}" Foreground="{DynamicResource Brush.Ink}"/></Border>
+          <Border x:Name="ReminderBell" Width="30" Height="30" CornerRadius="15" Background="{DynamicResource Brush.Lens}" BorderBrush="{DynamicResource Brush.LensBorder}" BorderThickness="1" VerticalAlignment="Top"><c:IconView Width="16" Height="16" Data="{StaticResource Icon.Bell}" Foreground="{DynamicResource Brush.Ink}"/></Border>
           <StackPanel Grid.Column="1"><TextBlock x:Name="ReminderCardTitle" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Ink}" TextTrimming="CharacterEllipsis"/><TextBlock x:Name="ReminderCardTime" FontSize="12" Foreground="{DynamicResource Brush.Ink2}" Margin="0,6,0,0"/></StackPanel>
         </Grid>
         <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right"><Button Content="忽略" Style="{StaticResource Button.Ghost}" Click="DismissReminder_Click"/><Button Content="延后 ▾" Click="SnoozeReminder_Click"/><Button Content="完成" Style="{StaticResource Button.Primary}" Click="CompleteReminder_Click"/></StackPanel>

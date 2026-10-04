@@ -288,7 +288,7 @@ public partial class MainWindow : Window
         var indicatorX = Lerp(_expanded ? 18 : 15, _appearance.RestStyle == "Orb" ? 11.5 : 11, compactness);
         var indicatorY = Lerp(_expanded ? 19.5 : 16.5, (CompactShape.Height - 9) / 2, compactness);
         StatusIndicator.Margin = new Thickness(indicatorX, indicatorY,0,0);
-        StatusIndicator.Visibility = _activeReminder is null ? Visibility.Visible : Visibility.Hidden;
+        StatusIndicator.Visibility = !_appearance.AvatarEnabled && _activeReminder is null ? Visibility.Visible : Visibility.Hidden;
         HeaderContent.Opacity = 1 - compactness;
         HeaderContent.IsHitTestVisible = !_compact && _activeReminder is null;
         HeaderContent.Visibility = _activeReminder is null ? Visibility.Visible : Visibility.Hidden;
@@ -301,6 +301,7 @@ public partial class MainWindow : Window
         CompactIcon.Visibility = _expanded ? Visibility.Collapsed : CompactIcon.Visibility;
         CompactText.Foreground = _expanded ? (Brush)FindResource("Brush.Ink2") : BrushFromHex(_appearance.TitleColor, Colors.White);
         if (_expanded) CompactText.Text = "Miya Island";
+        UpdateAvatarGeometry();
     }
 
     private void SnapIslandShape()
@@ -515,6 +516,8 @@ public partial class MainWindow : Window
         IslandScaleTransform.ScaleX = scale;
         IslandScaleTransform.ScaleY = scale;
         StartBreathingAnimation();
+        IslandAvatar.Configure(new AvatarService().LoadCurrent(), _appearance, StatusIndicator);
+        UpdateAvatarGeometry();
         UpdateColorButtonPreviews();
 
         if (!resizeWindow) return;

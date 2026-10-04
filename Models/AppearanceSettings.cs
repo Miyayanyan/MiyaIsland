@@ -2,6 +2,8 @@ namespace MiyaIsland.Models;
 
 public sealed class AppearanceSettings
 {
+    public bool AvatarEnabled { get; set; }
+    public string BreathingStyle { get; set; } = "Ring";
     public double? SettingsLeft { get; set; }
     public double? SettingsTop { get; set; }
     public string DefaultReminderTime { get; set; } = "09:00";
