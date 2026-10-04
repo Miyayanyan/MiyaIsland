@@ -17,6 +17,8 @@
     <Compile Include="..\..\Models\GreetingContext.cs" Link="Models\GreetingContext.cs" />
     <Compile Include="..\..\Services\GreetingService.cs" Link="Services\GreetingService.cs" />
     <None Include="..\..\Assets\greetings.zh-CN.json" Link="Assets\greetings.zh-CN.json" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="..\..\Services\AutostartService.cs" Link="Services\AutostartService.cs" />
   </ItemGroup>
 </Project>
+
 
