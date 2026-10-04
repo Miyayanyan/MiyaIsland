@@ -14,6 +14,7 @@ public partial class App : Application
     private AppearanceSettings _appearance = new();
     private MusicSession? _music;
     private MainWindow? _island;
+    private SettingsWindow? _settingsWindow;
     private FloatingLyricsWindow? _lyrics;
     private System.Windows.Forms.NotifyIcon? _tray;
     private System.Drawing.Icon? _trayIcon;
@@ -25,13 +26,14 @@ public partial class App : Application
         base.OnStartup(e);
         _appearance = _settings.Load();
         // 上次把小岛和歌词都隐藏了的话，启动时仍显示小岛，避免看起来像没打开
-        if (!_appearance.ShowIsland && !_appearance.ShowLyrics) _appearance.ShowIsland = true;
+        if (!e.Args.Contains("--autostart", StringComparer.OrdinalIgnoreCase) && !_appearance.ShowIsland && !_appearance.ShowLyrics) _appearance.ShowIsland = true;
         _music = new MusicSession();
         _island = new MainWindow(_music, _appearance);
         MainWindow = _island;
         CreateTray();
         if (_appearance.ShowIsland) _island.Show();
         if (_appearance.ShowLyrics) SetLyricsVisible(true);
+        _island.BeginStartupGreeting();
         await _music.StartAsync();
     }
 
@@ -48,7 +50,8 @@ public partial class App : Application
         if (_music is null) return;
         if (visible && _lyrics is null)
         {
-            _lyrics = new FloatingLyricsWindow(_appearance.FloatingLyricsLeft, _appearance.FloatingLyricsTop, _appearance.FloatingLyricsLocked, _music, _appearance.FloatingLyricsMonitor);
+            _lyrics = new FloatingLyricsWindow(_appearance.FloatingLyricsLeft, _appearance.FloatingLyricsTop, _appearance.FloatingLyricsLocked, _music, _appearance.FloatingLyricsMonitor, _appearance);
+            _lyrics.PreferencesChanged += () => { ApplySharedSettings(); _settingsWindow?.Refresh(); };
             _lyrics.HideRequested += () => SetLyricsVisible(false);
             _lyrics.PositionChangedByUser += (left, top) => { _appearance.FloatingLyricsLeft = left; _appearance.FloatingLyricsTop = top; _appearance.FloatingLyricsMonitor = WindowPosition.Screen(_lyrics).DeviceName; SaveSettings(); };
             _lyrics.LockChangedByUser += locked => { _appearance.FloatingLyricsLocked = locked; SaveSettings(); };
@@ -60,6 +63,18 @@ public partial class App : Application
         SaveSettings();
     }
     public void UpdateLyricsFont(System.Windows.Media.FontFamily font) => _lyrics?.SetLyricFont(font);
+
+    public void ShowSettings()
+    {
+        if (_settingsWindow is null)
+        { _settingsWindow = new SettingsWindow(_appearance, ApplySharedSettings); _settingsWindow.Closed += (_, _) => _settingsWindow = null; }
+        _settingsWindow.Show(); _settingsWindow.Activate();
+    }
+    public void ApplySharedSettings() { _island?.RefreshAppearance(); ApplyLyricsSettings(); SaveSettings(); }
+    public void SettingsChangedFromIsland() { _settingsWindow?.Refresh(); ApplyLyricsSettings(); }
+    public GreetingContext CreateGreetingContext() => _island?.GreetingContext() ?? new GreetingContext();
+    public void CenterIsland() => _island?.CenterAtTop();
+    partial void ApplyLyricsSettings();
 
     private void CreateTray()
     {
@@ -87,6 +102,7 @@ public partial class App : Application
         var island = menu.Items.Add("隐藏灵动岛"); island.Click += (_, _) => Dispatcher.Invoke(() => SetIslandVisible(!_appearance.ShowIsland));
         var lyrics = menu.Items.Add("显示悬浮歌词"); lyrics.Click += (_, _) => Dispatcher.Invoke(() => SetLyricsVisible(!_appearance.ShowLyrics));
         menu.Items.Add("截图").Click += async (_, _) => await _island!.TakeScreenshotAsync();
+        menu.Items.Add("设置").Click += (_, _) => Dispatcher.Invoke(ShowSettings);
         menu.Items.Add("重新居中").Click += (_, _) => Dispatcher.Invoke(() => _island?.CenterAtTop());
         menu.Items.Add("退出").Click += (_, _) => Dispatcher.Invoke(ExitApplication);
         menu.Opening += (_, _) => { island.Text = _appearance.ShowIsland ? "隐藏灵动岛" : "显示灵动岛"; lyrics.Text = _appearance.ShowLyrics ? "隐藏悬浮歌词" : "显示悬浮歌词"; };
@@ -97,7 +113,7 @@ public partial class App : Application
     {
         IsExiting = true;
         _music?.Dispose();
-        _island?.Close(); _lyrics?.Close();
+        _settingsWindow?.Close(); _island?.Close(); _lyrics?.Close();
         if (_tray is not null) { _tray.Visible = false; _tray.ContextMenuStrip?.Dispose(); _tray.Dispose(); }
         _trayIcon?.Dispose();
         base.OnExit(e);

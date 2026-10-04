@@ -2,6 +2,26 @@ namespace MiyaIsland.Models;
 
 public sealed class AppearanceSettings
 {
+    public bool ExperimentalBlur { get; set; }
+    public int LyricFontSize { get; set; } = 18;
+    public bool LyricShowNext { get; set; }
+    public bool LyricShowClock { get; set; } = true;
+    public string LyricAlignment { get; set; } = "Center";
+    public bool LyricShowCover { get; set; } = true;
+    public string Nickname { get; set; } = "";
+    public bool GreetingEnabled { get; set; } = true;
+    public GreetingSource GreetingSource { get; set; }
+    public List<string> CustomGreetings { get; set; } = [];
+    public DateTime? LastGreetingAt { get; set; }
+    public List<string> RecentGreetings { get; set; } = [];
+    public DateTime? LastLaunchAt { get; set; }
+    public bool IsFirstRun { get; set; } = true;
+    public bool AvatarEnabled { get; set; }
+    public string BreathingStyle { get; set; } = "Ring";
+    public double? SettingsLeft { get; set; }
+    public double? SettingsTop { get; set; }
+    public string DefaultReminderTime { get; set; } = "09:00";
+    public int CompletedRetentionDays { get; set; } = 30;
     public bool ShowIsland { get; set; } = true;
     public bool ShowLyrics { get; set; }
     public string RestStyle { get; set; } = "Normal";

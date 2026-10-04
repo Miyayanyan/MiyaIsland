@@ -5,6 +5,7 @@ namespace MiyaIsland.Services;
 
 public sealed record MusicState
 {
+    public System.Windows.Media.Imaging.BitmapSource? Cover { get; init; }
     public bool HasSession { get; init; }
     public string Title { get; init; } = "没有正在播放的音乐";
     public string Artist { get; init; } = "打开音乐软件后会显示在这里";
@@ -49,7 +50,7 @@ public sealed class MusicSession : IDisposable
             if (_disposed) return;
             var key = snapshot.HasSession ? _lyrics.MakeTrackKey(snapshot.Title, snapshot.Artist) : "";
             var changed = !string.Equals(key, State.TrackKey, StringComparison.Ordinal);
-            State = State with { HasSession = snapshot.HasSession, Title = snapshot.Title, Artist = snapshot.Artist,
+            State = State with { Cover = snapshot.Cover, HasSession = snapshot.HasSession, Title = snapshot.Title, Artist = snapshot.Artist,
                 IsPlaying = snapshot.IsPlaying, Position = snapshot.Position, Duration = snapshot.Duration, TrackKey = key };
             if (!snapshot.HasSession)
             {

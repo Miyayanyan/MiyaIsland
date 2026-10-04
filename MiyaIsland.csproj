@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>MiyaIsland</AssemblyName>
     <RootNamespace>MiyaIsland</RootNamespace>
-    <Version>0.6.1</Version>
+    <Version>0.7.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
 
@@ -24,5 +24,6 @@
 
   <ItemGroup>
     <Resource Include="Assets\noise.png" />
+    <Resource Include="Assets\DefaultAvatar.png" />
   </ItemGroup>
 </Project>
