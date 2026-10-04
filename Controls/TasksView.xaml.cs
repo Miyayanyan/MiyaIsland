@@ -65,7 +65,7 @@ public partial class TasksView : System.Windows.Controls.UserControl
             void SaveTitle() { if (titleSaved) return; titleSaved = true; if (!string.IsNullOrWhiteSpace(input.Text)) task.Title = input.Text.Trim(); Commit(); }
             input.KeyDown += (_, e) => { if (e.Key == Key.Enter) { SaveTitle(); e.Handled = true; } };
             input.LostKeyboardFocus += (_, _) => SaveTitle();
-            _editing = task; SetEditor(task.Remind); TimePopup.PlacementTarget = more; TimePopup.IsOpen = true;
+            _editing = task; SetEditor(task.Remind); TimePopup.PlacementTarget = TimeButton; TimePopup.IsOpen = true;
         };
         var delete = new MenuItem { Header = "删除" }; delete.Click += (_, _) => { _tasks.Remove(task); Commit(); };
         menu.Items.Add(edit); menu.Items.Add(delete); more.Click += (_, _) => { menu.PlacementTarget = more; menu.IsOpen = true; };
