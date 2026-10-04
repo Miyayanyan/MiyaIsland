@@ -95,7 +95,7 @@
                 ToolTip="锁定灵动岛位置" Click="IslandLock_Click">
           <c:IconView x:Name="IslandLockIcon" Width="15" Height="15" Data="{StaticResource Icon.Unlock}" />
         </Button>
-        <Button x:Name="CompactModeButton" Grid.Column="3" Style="{StaticResource Button.Icon}" Width="28" Height="28" Padding="0" ToolTip="Compact" Click="CompactMode_Click" Visibility="Collapsed"><c:IconView Width="14" Height="14" Data="{StaticResource Icon.Minimize}"/></Button>
+        <Button x:Name="CompactModeButton" Grid.Column="3" Style="{StaticResource Button.Icon}" Width="28" Height="28" Padding="0" ToolTip="立即收起" Click="CompactMode_Click" Visibility="Collapsed"><c:IconView Width="14" Height="14" Data="{StaticResource Icon.Minimize}"/></Button>
         <c:IconView x:Name="HeaderChevron" Grid.Column="3" Width="14" Height="14" Data="{StaticResource Icon.ChevronDown}"
                     Foreground="{StaticResource MutedText}" VerticalAlignment="Center" />
       </Grid>
@@ -237,9 +237,8 @@
               <StackPanel Margin="0,0,5,0">
                 <TextBlock Text="个性化设置" Foreground="White" FontSize="{StaticResource FontSize.Headline}" FontWeight="SemiBold" />
 
-                <TextBlock Text="Compact 样式" Foreground="{DynamicResource Brush.Ink2}" Margin="2,10,0,4"/>
-                <ComboBox x:Name="CompactStyleCombo" SelectionChanged="AppearanceControl_Changed"><ComboBoxItem Content="小胶囊"/><ComboBoxItem Content="小圆"/></ComboBox>
-                <CheckBox x:Name="StartCompactCheck" Content="启动时为 Compact" Style="{StaticResource ToggleSwitch}" Margin="2,8" Checked="AppearanceControl_Changed" Unchecked="AppearanceControl_Changed"/>
+                <TextBlock Text="收起样式" Foreground="{DynamicResource Brush.Ink2}" Margin="2,10,0,4"/>
+                <ComboBox x:Name="RestStyleCombo" SelectionChanged="AppearanceControl_Changed"><ComboBoxItem Content="普通条"/><ComboBoxItem Content="小胶囊"/><ComboBoxItem Content="小圆"/></ComboBox>
                 <Button Content="隐藏灵动岛" Style="{StaticResource Button.Ghost}" HorizontalAlignment="Left" Click="HideIsland_Click"/>
                 <TextBlock Text="顶栏名称（待机时显示）" Foreground="{StaticResource MutedText}" Margin="2,10,0,4" />
                 <TextBox x:Name="TitleInput" c:Placeholder.Text="Miya Island" TextChanged="AppearanceControl_Changed" />

@@ -11,6 +11,8 @@
     <PackageReference Include="xunit" Version="2.9.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" PrivateAssets="all" />
     <Using Include="Xunit" />
+    <Compile Include="..\..\Services\AppearanceSettingsMigration.cs" Link="Services\AppearanceSettingsMigration.cs" />
+    <Compile Include="..\..\Services\AppearanceSettingsService.cs" Link="Services\AppearanceSettingsService.cs" />
     <Compile Include="..\..\Services\TaskPresentation.cs" Link="Services\TaskPresentation.cs" />
     <Compile Include="..\..\Services\LyricCursor.cs" Link="Services\LyricCursor.cs" />
     <Compile Include="..\..\Models\LyricLine.cs" Link="Models\LyricLine.cs" />

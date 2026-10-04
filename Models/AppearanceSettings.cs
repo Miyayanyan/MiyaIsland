@@ -4,6 +4,8 @@ public sealed class AppearanceSettings
 {
     public bool ShowIsland { get; set; } = true;
     public bool ShowLyrics { get; set; }
+    public string RestStyle { get; set; } = "Normal";
+    // Legacy fields retained for reading older settings only.
     public string CompactStyle { get; set; } = "Pill";
     public bool StartCompact { get; set; }
     public double? IslandLeft { get; set; }

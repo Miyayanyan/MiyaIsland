@@ -66,15 +66,13 @@ public partial class MainWindow : Window
     private readonly AppearanceSettingsService _appearanceService = new();
     private readonly DispatcherTimer _reminderTimer = new() { Interval = TimeSpan.FromSeconds(10) };
     private bool _compact;
-    private bool _returnCompact;
-    private bool _reminderReturnCompact;
     private Point? _compactPress;
     private Point _dragOrigin;
     private bool _compactDragging;
     private bool _positionRestored;
     private DispatcherTimer? _snapTimer;
     private readonly DispatcherTimer _compactTimer = new() { Interval = TimeSpan.FromSeconds(1) };
-    private IslandShape CompactShape => _appearance.CompactStyle == "Orb" ? new(32,32,16) : new(104,30,15);
+    private IslandShape CompactShape => _appearance.RestStyle == "Orb" ? new(32,32,16) : new(104,30,15);
     private bool _expanded;
     private bool _settingVolume = true;
     private string _currentTrackKey = string.Empty;
@@ -113,7 +111,7 @@ public partial class MainWindow : Window
         if (startTimers) _reminderTimer.Start();
         _compactTimer.Tick += (_, _) => UpdateCompactContent();
         if (startTimers) _compactTimer.Start();
-        _compact = _appearance.StartCompact;
+        _compact = _appearance.RestStyle != "Normal";
         SnapIslandShape();
     }
 
@@ -201,7 +199,6 @@ public partial class MainWindow : Window
     private void Expand()
     {
         if (_expanded || _activeReminder is not null) return;
-        _returnCompact = _compact;
         _compact = false;
         _expanded = true;
         MorphTo(ExpandedShape, expanding: true);
@@ -209,9 +206,9 @@ public partial class MainWindow : Window
 
     private void Collapse()
     {
-        if (!_expanded || _activeReminder is not null) return;
+        if (_activeReminder is not null) return;
         _expanded = false;
-        _compact = _returnCompact;
+        _compact = _appearance.RestStyle != "Normal";
         MorphTo(_compact ? CompactShape : CollapsedShape, expanding: false);
     }
 
@@ -284,14 +281,14 @@ public partial class MainWindow : Window
         GlassEdge.BorderThickness = new Thickness(Math.Max(2, band * 0.3));
         GlassEdgeBlur.Radius = band;
         var compactness = Math.Clamp((CollapsedWidth - shape.Width) / (CollapsedWidth - CompactShape.Width), 0, 1);
-        var indicatorX = Lerp(12, _appearance.CompactStyle == "Orb" ? 11.5 : 11, compactness);
+        var indicatorX = Lerp(12, _appearance.RestStyle == "Orb" ? 11.5 : 11, compactness);
         var indicatorY = Lerp(16.5, (CompactShape.Height - 9) / 2, compactness);
         StatusIndicator.Margin = new Thickness(indicatorX, indicatorY,0,0);
         StatusIndicator.Visibility = _activeReminder is null ? Visibility.Visible : Visibility.Hidden;
         HeaderContent.Opacity = 1 - compactness;
         HeaderContent.IsHitTestVisible = !_compact && _activeReminder is null;
         HeaderContent.Visibility = _activeReminder is null ? Visibility.Visible : Visibility.Hidden;
-        CompactContent.Opacity = _appearance.CompactStyle == "Orb" ? 0 : compactness;
+        CompactContent.Opacity = _appearance.RestStyle == "Orb" ? 0 : compactness;
         CompactModeButton.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
         HeaderChevron.Visibility = _expanded ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -299,6 +296,7 @@ public partial class MainWindow : Window
     private void SnapIslandShape()
     {
         BeginAnimation(MorphProgressProperty, null);
+        if (!_expanded && _activeReminder is null) _compact = _appearance.RestStyle != "Normal";
         SetIslandShape(_activeReminder is not null ? RemindShape : _expanded ? ExpandedShape : _compact ? CompactShape : CollapsedShape);
         ExpandedContent.Opacity = _expanded && _activeReminder is null ? 1 : 0;
         ReminderContent.Opacity = _activeReminder is not null ? 1 : 0;
@@ -463,8 +461,7 @@ public partial class MainWindow : Window
         ScaleSlider.Value = Math.Clamp(_appearance.ScalePercent, 70, 160);
         ScaleValueText.Text = $"{ScaleSlider.Value:0}%";
         AutoCollapseCheck.IsChecked = _appearance.AutoCollapse;
-        CompactStyleCombo.SelectedIndex = _appearance.CompactStyle == "Orb" ? 1 : 0;
-        StartCompactCheck.IsChecked = _appearance.StartCompact;
+        RestStyleCombo.SelectedIndex = _appearance.RestStyle switch { "Pill" => 1, "Orb" => 2, _ => 0 };
         UpdateColorButtonPreviews();
     }
 
@@ -478,8 +475,7 @@ public partial class MainWindow : Window
         _appearance.BreathingSpeed = (BreathingSpeedCombo.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content?.ToString() ?? "正常";
         _appearance.ScalePercent = Math.Clamp(ScaleSlider.Value, 70, 160);
         _appearance.AutoCollapse = AutoCollapseCheck.IsChecked == true;
-        _appearance.CompactStyle = CompactStyleCombo.SelectedIndex == 1 ? "Orb" : "Pill";
-        _appearance.StartCompact = StartCompactCheck.IsChecked == true;
+        _appearance.RestStyle = RestStyleCombo.SelectedIndex switch { 1 => "Pill", 2 => "Orb", _ => "Normal" };
     }
 
     private void ApplyAppearance(bool resizeWindow)
@@ -612,8 +608,11 @@ public partial class MainWindow : Window
     private void AppearanceControl_Changed(object sender, RoutedEventArgs e)
     {
         if (!_appearanceReady) return;
+        var oldRestStyle = _appearance.RestStyle;
         ReadAppearanceControls();
         ApplyAndSaveAppearance(resizeWindow: false);
+        if (oldRestStyle != _appearance.RestStyle && !_expanded && _activeReminder is null)
+            Collapse();
     }
 
     private void ScaleSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -674,7 +673,6 @@ public partial class MainWindow : Window
             _reminderQueue.Dequeue();
         }
         if (_reminderQueue.Count == 0) return;
-        _reminderReturnCompact = _compact || _returnCompact;
         if (!IsVisible) _reminderWasHidden = true;
         _activeReminder = _reminderQueue.Dequeue();
         ReminderCardTitle.Text = _activeReminder.Value.Task.Title;
@@ -696,7 +694,7 @@ public partial class MainWindow : Window
         _activeReminder = null;
         ShowCompact($"{action}：{active.Task.Title}");
         _expanded = false;
-        _compact = _reminderReturnCompact;
+        _compact = _appearance.RestStyle != "Normal";
         MorphTo(_compact ? CompactShape : CollapsedShape, expanding: false);
         ShowNextReminder();
         if (_activeReminder is null && _reminderWasHidden)

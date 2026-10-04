@@ -12,8 +12,7 @@ public partial class MainWindow
     private void HideIsland_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).SetIslandVisible(false);
     private void CompactMode_Click(object sender, RoutedEventArgs e)
     {
-        _expanded = false; _compact = true; _returnCompact = true;
-        UpdateCompactContent(); MorphTo(CompactShape, true);
+        Collapse();
     }
     private void UpdateCompactContent()
     {
