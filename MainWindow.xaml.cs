@@ -94,6 +94,7 @@ public partial class MainWindow : Window
         _appearanceService = new AppearanceSettingsService(dataDirectory);
         _taskStore = new TaskStore(dataDirectory);
         InitializeAutoCollapse();
+        _greetingExpiry.Tick += (_, _) => { _greetingExpiry.Stop(); if (_greetingVisible) Collapse(); };
         _appearance = appearance;
         _music = music;
         _music.StateChanged += RenderMusic;
@@ -118,6 +119,7 @@ public partial class MainWindow : Window
         _compactTimer.Tick += (_, _) => UpdateCompactContent();
         if (startTimers) _compactTimer.Start();
         _compact = _appearance.RestStyle != "Normal";
+        UpdateCompactContent(); UpdateNavigation(MusicPanel);
         SnapIslandShape();
     }
 
@@ -455,6 +457,7 @@ public partial class MainWindow : Window
     public void RefreshAppearance()
     {
         TasksPanel.DefaultReminderTime = _appearance.DefaultReminderTime;
+        if (TaskRetention.Prune(_tasks, DateTime.Now, _appearance.CompletedRetentionDays) > 0) { _taskStore.Save(_tasks); TasksPanel.Refresh(); }
         _appearanceReady = false; LoadAppearanceControls(); _appearanceReady = true;
         var previous = _currentShape;
         ApplyAppearance(resizeWindow: true);

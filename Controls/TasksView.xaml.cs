@@ -40,16 +40,17 @@ public partial class TasksView : System.Windows.Controls.UserControl
     private Grid Row(TaskItem task)
     {
         var row = new Grid { Height = 36 };
-        foreach (var width in new[] { new GridLength(24), new GridLength(1, GridUnitType.Star), GridLength.Auto, new GridLength(28) }) row.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+        foreach (var width in new[] { new GridLength(22), new GridLength(1, GridUnitType.Star), GridLength.Auto, new GridLength(24) }) row.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+        var separator = new Border { BorderBrush = Ink("Brush.Separator"), BorderThickness = new Thickness(0,0,0,1), IsHitTestVisible = false }; Grid.SetColumnSpan(separator,4); row.Children.Add(separator);
         var check = new CheckBox { Style = (Style)FindResource("TaskCheck"), IsChecked = TaskPresentation.IsCompleted(task, DateTime.Now), VerticalAlignment = VerticalAlignment.Center };
         check.Click += (_, _) => { if (check.IsChecked == true) _scheduler!.Complete(task, DateTime.Now); else _scheduler!.Uncomplete(task); Commit(); };
         row.Children.Add(check);
-        var title = new TextBlock { Text = task.Title, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Foreground = Ink("Brush.Ink"), ToolTip = task.Title };
+        var title = new TextBlock { Text = task.Title, FontSize = 13, Margin = new Thickness(8,0,8,0), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Foreground = Ink("Brush.Ink"), ToolTip = task.Title };
         Grid.SetColumn(title, 1); row.Children.Add(title);
         if (task.Remind is { } rule)
         {
             var text = TaskPresentation.Label(task, DateTime.Now);
-            var badge = new Border { CornerRadius = new CornerRadius(6), Background = Ink("Brush.Well"), Padding = new Thickness(4, 2, 4, 2), Margin = new Thickness(4,0,2,0), VerticalAlignment = VerticalAlignment.Center };
+            var badge = new Border { CornerRadius = new CornerRadius(6), Background = Ink("Brush.Well"), Padding = new Thickness(6, 1, 6, 1), Margin = new Thickness(0,0,8,0), VerticalAlignment = VerticalAlignment.Center };
             var contents = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
             contents.Children.Add(new IconView { Width = 11, Height = 11, Data = (Geometry)FindResource(rule.Repeat == RepeatKind.None ? "Icon.Bell" : "Icon.Repeat"), Foreground = Ink("Brush.Ink2"), Margin = new Thickness(0,0,3,0) });
             var next = _scheduler!.NextOccurrence(task, DateTime.Now);
@@ -57,7 +58,7 @@ public partial class TasksView : System.Windows.Controls.UserControl
             contents.Children.Add(new TextBlock { Text = text, FontSize = 11, Foreground = Ink(color), MaxWidth = 165, TextTrimming = TextTrimming.CharacterEllipsis });
             badge.Child = contents; Grid.SetColumn(badge, 2); row.Children.Add(badge);
         }
-        var more = new Button { Style = (Style)FindResource("Button.Icon"), Width = 24, Height = 24, Opacity = 0, Content = new IconView { Width = 14, Height = 14, Data = (Geometry)FindResource("Icon.More") }, ToolTip = "更多" };
+        var more = new Button { Style = (Style)FindResource("Button.Icon"), Width = 24, Height = 24, Opacity = 0, Content = new IconView { Width = 15, Height = 15, Data = (Geometry)FindResource("Icon.More") }, ToolTip = "更多" };
         Grid.SetColumn(more, 3); row.Children.Add(more);
         row.MouseEnter += (_, _) => more.Opacity = 1; row.MouseLeave += (_, _) => more.Opacity = more.IsKeyboardFocusWithin ? 1 : 0;
         more.GotKeyboardFocus += (_, _) => more.Opacity = 1;
@@ -76,7 +77,7 @@ public partial class TasksView : System.Windows.Controls.UserControl
     }
     private void BeginTitleEdit(Grid row, TextBlock title, TaskItem task, bool focus)
     {
-        var input = new TextBox { Text = _titleDrafts.GetValueOrDefault(task.Id,task.Title), VerticalAlignment = VerticalAlignment.Center };
+        var input = new TextBox { Text = _titleDrafts.GetValueOrDefault(task.Id,task.Title), VerticalAlignment = VerticalAlignment.Center, FontSize = 13, Margin = new Thickness(8,0,8,0) };
         _titleDrafts[task.Id] = input.Text;
         input.TextChanged += (_, _) => _titleDrafts[task.Id] = input.Text;
         Grid.SetColumn(input,1);row.Children.Remove(title);row.Children.Add(input);

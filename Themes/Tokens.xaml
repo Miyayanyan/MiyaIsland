@@ -74,6 +74,7 @@
     <GradientStop Offset="0.6" Color="#00FFFFFF" />
   </RadialGradientBrush>
 
+  <SolidColorBrush x:Key="Brush.CropMask" Color="#99000000" />
   <SolidColorBrush x:Key="Brush.SettingsBase" Color="#D1100F16" />
 
   <!-- 圆角 -->

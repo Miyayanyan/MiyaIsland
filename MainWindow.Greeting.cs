@@ -36,7 +36,7 @@ public partial class MainWindow
             if(!IsVisible || _activeReminder is not null || _expanded)return;
             var greeting=_greetings.TryGetStartupGreeting(context);if(greeting is not null)ShowGreeting(greeting);
         };
-        _greetingExpiry.Tick+=(_,_)=>{_greetingExpiry.Stop();if(_greetingVisible)Collapse();};_greetingDelay.Start();
+        _greetingDelay.Start();
     }
     private void ShowGreeting(GreetingResult greeting)
     {

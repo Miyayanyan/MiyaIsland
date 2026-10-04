@@ -9,7 +9,7 @@ public sealed class AvatarService
     public BitmapImage LoadCurrent()
     {
         try {var path=Path.Combine(_directory,"avatar.png");if(File.Exists(path))return LoadFile(path);}
-        catch(Exception ex) when(ex is IOException or InvalidOperationException or NotSupportedException or ArgumentException){System.Diagnostics.Trace.TraceWarning(ex.Message);}
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException or InvalidOperationException or NotSupportedException or ArgumentException){System.Diagnostics.Trace.TraceWarning(ex.Message);}
         var image=new BitmapImage();image.BeginInit();image.CacheOption=BitmapCacheOption.OnLoad;image.UriSource=new Uri("pack://application:,,,/MiyaIsland;component/Assets/DefaultAvatar.png");image.EndInit();image.Freeze();return image;
     }
     public static BitmapImage LoadFile(string path)

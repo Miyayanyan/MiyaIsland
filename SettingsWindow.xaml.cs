@@ -66,7 +66,7 @@ public partial class SettingsWindow : Window
                 Choice(panel,"已完成保留天数",new[]{"7 天","30 天","90 天","永久"},_settings.CompletedRetentionDays switch{7=>0,90=>2,0=>3,_=>1},i=>_settings.CompletedRetentionDays=new[]{7,30,90,0}[i]);break;
             case 5:
                 panel.Children.Add(ActionButton("打开数据文件夹",()=>{var directory=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MiyaIsland");System.IO.Directory.CreateDirectory(directory);Process.Start(new ProcessStartInfo(directory){UseShellExecute=true});}));
-                panel.Children.Add(ActionButton("恢复所有默认",()=>{var defaults=new AppearanceSettings();foreach(var property in typeof(AppearanceSettings).GetProperties())property.SetValue(_settings,property.GetValue(defaults));Changed();Refresh();}));
+                panel.Children.Add(ActionButton("恢复所有默认",ResetAll));
                 panel.Children.Add(Label("版本 "+typeof(App).Assembly.GetName().Version,"Brush.Ink3"));break;
         }
         _loading = false;
@@ -96,6 +96,17 @@ public partial class SettingsWindow : Window
     private Button ActionButton(string label,Action action,string style="Button.Glass")
     {var button=new Button {Content=label,Style=(Style)FindResource(style),Margin=new Thickness(0,6,0,0)};button.Click+=(_,_)=>action();return button;}
     private void Changed(){if(!_loading)_apply();}
+    private void ResetAll()
+    {
+        try
+        {
+            new AutostartService().Disable();new AvatarService().ResetToDefault();
+            var defaults=new AppearanceSettings();
+            foreach(var property in typeof(AppearanceSettings).GetProperties())property.SetValue(_settings,property.GetValue(defaults));
+            Changed();((App)Application.Current).CenterIsland();Refresh();
+        }
+        catch(Exception ex){MessageBox.Show(this,"恢复默认失败："+ex.Message,"设置");Refresh();}
+    }
     private void PickColor(bool indicator)
     {
         using var picker=new System.Windows.Forms.ColorDialog {FullOpen=true};
@@ -110,7 +121,7 @@ public partial class SettingsWindow : Window
         if(_settings.SettingsLeft is double left && _settings.SettingsTop is double top && System.Windows.Forms.Screen.AllScreens.Any(s=>PositionPolicy.CanRestore(left,top,Width,Height,WindowPosition.Area(this,s)))){Left=left;Top=top;}
         else {Left=area.Left+(area.Width-Width)/2;Top=area.Top+(area.Height-Height)/2;}
     }
-    private void Header_MouseDown(object sender,MouseButtonEventArgs e){if(e.OriginalSource is TextBlock && e.LeftButton==MouseButtonState.Pressed)DragMove();}
+    private void Header_MouseDown(object sender,MouseButtonEventArgs e){if(e.LeftButton==MouseButtonState.Pressed && e.OriginalSource is not Button)DragMove();}
     private void Close_Click(object sender,RoutedEventArgs e)=>Close();
     partial void BuildAvatarGreeting(StackPanel panel);
     partial void BuildAutostart(StackPanel panel);

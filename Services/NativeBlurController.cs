@@ -35,11 +35,11 @@ public sealed class NativeBlurController
     {
         var policy=new AccentPolicy {State=state,Flags=2,GradientColor=0x68160f10};
         var pointer=Marshal.AllocHGlobal(Marshal.SizeOf<AccentPolicy>());
-        try{Marshal.StructureToPtr(policy,pointer,false);var data=new AttributeData {Attribute=19,Data=pointer,Size=Marshal.SizeOf<AccentPolicy>()};return SetWindowCompositionAttribute(_handle,ref data)!=0;}
+        try{Marshal.StructureToPtr(policy,pointer,false);var data=new AttributeData {Attribute=19,Data=pointer,Size=new IntPtr(Marshal.SizeOf<AccentPolicy>())};return SetWindowCompositionAttribute(_handle,ref data)!=0;}
         finally{Marshal.FreeHGlobal(pointer);}
     }
     [StructLayout(LayoutKind.Sequential)]private struct AccentPolicy{public int State,Flags;public uint GradientColor;public int Animation;}
-    [StructLayout(LayoutKind.Sequential)]private struct AttributeData{public int Attribute;public IntPtr Data;public int Size;}
+    [StructLayout(LayoutKind.Sequential)]private struct AttributeData{public int Attribute;public IntPtr Data;public IntPtr Size;}
     [DllImport("user32.dll")]private static extern int SetWindowCompositionAttribute(IntPtr hwnd,ref AttributeData data);
     [DllImport("gdi32.dll")]private static extern IntPtr CreateRoundRectRgn(int left,int top,int right,int bottom,int width,int height);
     [DllImport("user32.dll")]private static extern int SetWindowRgn(IntPtr hwnd,IntPtr region,bool redraw);

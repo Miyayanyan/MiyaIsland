@@ -16,7 +16,7 @@ public partial class FloatingLyricsWindow
     {
         _expanded=_preferences.LyricShowNext;
         var size=_preferences.LyricFontSize is 16 or 18 or 22?_preferences.LyricFontSize:18;
-        CurrentLyricText.FontSize=size+(_expanded?2:0);NextLyricText.FontSize=size-2;
+        CurrentLyricText.FontSize=size+(_expanded?2:0);NextLyricText.FontSize=size-4;
         NextLyricText.Visibility=_expanded?Visibility.Visible:Visibility.Collapsed;
         ClockText.Visibility=_preferences.LyricShowClock?Visibility.Visible:Visibility.Hidden;
         CurrentLyricText.HorizontalAlignment=NextLyricText.HorizontalAlignment=HorizontalAlignment.Stretch;

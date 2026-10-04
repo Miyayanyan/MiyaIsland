@@ -70,7 +70,7 @@ public partial class App : Application
         { _settingsWindow = new SettingsWindow(_appearance, ApplySharedSettings); _settingsWindow.Closed += (_, _) => _settingsWindow = null; }
         _settingsWindow.Show(); _settingsWindow.Activate();
     }
-    public void ApplySharedSettings() { _island?.RefreshAppearance(); SaveSettings(); ApplyLyricsSettings(); }
+    public void ApplySharedSettings() { _island?.RefreshAppearance(); ApplyLyricsSettings(); SaveSettings(); }
     public void SettingsChangedFromIsland() { _settingsWindow?.Refresh(); ApplyLyricsSettings(); }
     public GreetingContext CreateGreetingContext() => _island?.GreetingContext() ?? new GreetingContext();
     public void CenterIsland() => _island?.CenterAtTop();

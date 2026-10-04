@@ -14,6 +14,18 @@ public static class AppearanceSettingsMigration
                 ? settings.CompactStyle : "Normal";
         if (settings.RestStyle is not ("Normal" or "Pill" or "Orb"))
             settings.RestStyle = "Normal";
+        if (string.IsNullOrWhiteSpace(settings.Title)) settings.Title = "Miya Island";
+        if (string.IsNullOrWhiteSpace(settings.FontFamily)) settings.FontFamily = "Segoe UI";
+        settings.Nickname = (settings.Nickname ?? "").Trim();
+        if (settings.Nickname.Length > 12) settings.Nickname = settings.Nickname[..12];
+        settings.CustomGreetings = (settings.CustomGreetings ?? []).Where(line => !string.IsNullOrWhiteSpace(line))
+            .Take(50).Select(line => line.Length > 40 ? line[..40] : line).ToList();
+        settings.RecentGreetings = (settings.RecentGreetings ?? []).Where(line => line is not null).TakeLast(8).ToList();
+        if (settings.LyricFontSize is not (16 or 18 or 22)) settings.LyricFontSize = 18;
+        if (settings.LyricAlignment is not ("Center" or "Left")) settings.LyricAlignment = "Center";
+        if (settings.BreathingStyle is not ("Ring" or "Badge")) settings.BreathingStyle = "Ring";
+        if (!TimeOnly.TryParseExact(settings.DefaultReminderTime, "HH:mm", out _)) settings.DefaultReminderTime = "09:00";
+        settings.CompletedRetentionDays = Math.Clamp(settings.CompletedRetentionDays, 0, 3650);
         return settings;
     }
 }
