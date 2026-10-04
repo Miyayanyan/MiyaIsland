@@ -74,7 +74,7 @@
           <!-- 与主岛相同的玻璃层 -->
           <Border CornerRadius="{Binding CornerRadius, ElementName=LyricBorder}" Opacity="0.08" IsHitTestVisible="False">
             <Border.Background>
-              <ImageBrush ImageSource="pack://application:,,,/Assets/noise.png" TileMode="Tile" Stretch="None"
+              <ImageBrush ImageSource="pack://application:,,,/MiyaIsland;component/Assets/noise.png" TileMode="Tile" Stretch="None"
                           Viewport="0,0,128,128" ViewportUnits="Absolute" />
             </Border.Background>
           </Border>

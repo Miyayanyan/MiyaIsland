@@ -243,6 +243,7 @@
     <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
     <Setter Property="Template" Value="{StaticResource Button.GlassTemplate}" />
   </Style>
+  <Style x:Key="Button.Glass" TargetType="{x:Type Button}" BasedOn="{StaticResource {x:Type Button}}" />
   <Style x:Key="Button.Primary" TargetType="{x:Type Button}" BasedOn="{StaticResource {x:Type Button}}">
     <Setter Property="Background" Value="{DynamicResource Brush.Primary}" />
     <Setter Property="Foreground" Value="{DynamicResource Brush.ControlWhite}" />

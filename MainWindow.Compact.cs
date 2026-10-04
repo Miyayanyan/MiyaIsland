@@ -1,0 +1,81 @@
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media.Animation;
+using MiyaIsland.Services;
+using MouseEventArgs = System.Windows.Input.MouseEventArgs;
+
+namespace MiyaIsland;
+
+public partial class MainWindow
+{
+    private bool? _equalizerPlaying;
+    private void HideIsland_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).SetIslandVisible(false);
+    private void CompactMode_Click(object sender, RoutedEventArgs e)
+    {
+        _expanded = false; _compact = true; _returnCompact = true;
+        UpdateCompactContent(); MorphTo(CompactShape, true);
+    }
+    private void UpdateCompactContent()
+    {
+        var count = _scheduler.GetSummary(DateTime.Now).OverdueCount + _reminderQueue.Count + (_activeReminder is null ? 0 : 1);
+        CompactDueIcon.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Equalizer.Visibility = count == 0 && _lastMediaPlaying ? Visibility.Visible : Visibility.Collapsed;
+        CompactClock.Text = count > 0 ? count.ToString() : DateTime.Now.ToString("HH:mm");
+        if (_equalizerPlaying == _lastMediaPlaying) return;
+        _equalizerPlaying = _lastMediaPlaying;
+        if (_lastMediaPlaying)
+            foreach (var (bar, height) in new[] { (Bar1, 11d), (Bar2, 5d), (Bar3, 12d) })
+                bar.BeginAnimation(HeightProperty, new DoubleAnimation(4, height, TimeSpan.FromMilliseconds(450 + height*20)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
+        else foreach (var bar in new[] { Bar1, Bar2, Bar3 }) bar.BeginAnimation(HeightProperty, null);
+    }
+    private void Compact_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!_compact || _activeReminder is not null) return;
+        _snapTimer?.Stop();
+        _compactPress = PointToScreen(e.GetPosition(this)); _dragOrigin = new Point(Left,Top); _compactDragging = false;
+        IslandHost.CaptureMouse(); e.Handled = true;
+    }
+    private void Compact_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (_compactPress is not { } origin || e.LeftButton != MouseButtonState.Pressed) return;
+        var delta = PointToScreen(e.GetPosition(this)) - origin;
+        var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(this);
+        delta = new Vector(delta.X / dpi.DpiScaleX, delta.Y / dpi.DpiScaleY);
+        if (delta.Length > 4) _compactDragging = true;
+        if (_compactDragging && !_appearance.IslandLocked)
+        { Left = _dragOrigin.X+delta.X; Top = _dragOrigin.Y+delta.Y; _horizontalCenter = Left+Width/2; }
+        e.Handled = true;
+    }
+    private void Compact_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_compactPress is null) return;
+        _compactPress = null; IslandHost.ReleaseMouseCapture();
+        if (!_compactDragging) Expand();
+        else if (!_appearance.IslandLocked) SnapAfterDrag();
+        e.Handled = true;
+    }
+    private void RestorePosition()
+    {
+        var screen = System.Windows.Forms.Screen.AllScreens.FirstOrDefault(s => s.DeviceName == _appearance.IslandMonitor);
+        if (screen is not null && _appearance.IslandLeft is { } left && _appearance.IslandTop is { } top &&
+            PositionPolicy.CanRestore(left,top,_currentShape.Width*GetScale(),_currentShape.Height*GetScale(),WindowPosition.Area(this,screen)))
+        { _horizontalCenter = _appearance.IslandCenter ?? left + _currentShape.Width*GetScale()/2; Left = _horizontalCenter - Width/2; Top = top - CanvasMargin*GetScale(); }
+        else CenterAtTop();
+    }
+    private void SavePosition()
+    {
+        _appearance.IslandLeft = _horizontalCenter - _currentShape.Width*GetScale()/2;
+        _appearance.IslandCenter = _horizontalCenter;
+        _appearance.IslandTop = Top + CanvasMargin*GetScale();
+        _appearance.IslandMonitor = WindowPosition.Screen(this).DeviceName;
+        try { _appearanceService.Save(_appearance); } catch (Exception ex) { System.Diagnostics.Trace.TraceWarning(ex.Message); }
+    }
+    private void SnapAfterDrag()
+    {
+        var area = WindowPosition.Area(this, WindowPosition.Screen(this));
+        var snapped = PositionPolicy.Snap(_horizontalCenter, Top+CanvasMargin*GetScale(), area, area.Top+8, Keyboard.Modifiers.HasFlag(ModifierKeys.Alt));
+        _snapTimer?.Stop();
+        _snapTimer = WindowPosition.Slide(this, snapped.Center-Width/2, snapped.Top-CanvasMargin*GetScale(),
+            (left,top) => { _horizontalCenter = left+Width/2; Left = _horizontalCenter-Width/2; Top = top; }, SavePosition);
+    }
+}

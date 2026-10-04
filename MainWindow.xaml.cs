@@ -51,74 +51,83 @@ public partial class MainWindow : Window
     private double _contentOpacityFrom;
     private double _appliedScale = 1;
 
-    private readonly MediaService _media = new();
+    private readonly MusicSession _music;
     private readonly VolumeService _volume = new();
-    private readonly ReminderService _reminderService = new();
+    private readonly TaskStore _taskStore;
+    private readonly List<TaskItem> _tasks = [];
+    private readonly ReminderScheduler _scheduler;
+    private readonly Queue<(TaskItem Task, DateTime Occurrence)> _reminderQueue = new();
+    private (TaskItem Task, DateTime Occurrence)? _activeReminder;
+    private bool _reminderWasHidden;
+    private static readonly IslandShape RemindShape = new(380, 136, 26);
+    private UIElement? _targetContent;
+    private readonly Dictionary<UIElement, double> _layerOpacities = [];
     private readonly DownloadService _download = new();
-    private readonly LyricService _lyrics = new();
     private readonly AppearanceSettingsService _appearanceService = new();
-    private readonly PetStateService _petStateService = new();
-    private readonly ObservableCollection<Reminder> _reminders = [];
-    private readonly DispatcherTimer _mediaTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly DispatcherTimer _reminderTimer = new() { Interval = TimeSpan.FromSeconds(10) };
+    private bool _compact;
+    private bool _returnCompact;
+    private bool _reminderReturnCompact;
+    private Point? _compactPress;
+    private Point _dragOrigin;
+    private bool _compactDragging;
+    private bool _positionRestored;
+    private DispatcherTimer? _snapTimer;
+    private readonly DispatcherTimer _compactTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private IslandShape CompactShape => _appearance.CompactStyle == "Orb" ? new(32,32,16) : new(104,30,15);
     private bool _expanded;
     private bool _settingVolume = true;
-    private bool _refreshingMedia;
     private string _currentTrackKey = string.Empty;
     private string _currentTrackTitle = string.Empty;
     private string _currentTrackArtist = string.Empty;
-    private IReadOnlyList<LyricLine> _lyricLines = [];
     private AppearanceSettings _appearance;
     private bool _appearanceReady;
-    private FloatingLyricsWindow? _floatingLyricsWindow;
+    private DateTime _notificationUntil;
     private string _floatingCurrentText = "播放音乐后显示歌词";
     private string _floatingNextText = string.Empty;
-    private readonly PetState _petState;
-    private PetWindow? _petWindow;
     private bool _lastMediaPlaying;
     private double _horizontalCenter = double.NaN;
 
-    public MainWindow()
+    public MainWindow(MusicSession music, AppearanceSettings appearance, string? dataDirectory = null, bool startTimers = true)
     {
         InitializeComponent();
-        _appearance = _appearanceService.Load();
-        _petState = _petStateService.Load();
+        _taskStore = new TaskStore(dataDirectory);
+        _appearance = appearance;
+        _music = music;
+        _music.StateChanged += RenderMusic;
         FontFamilyCombo.ItemsSource = Fonts.SystemFontFamilies.OrderBy(font => font.Source).ToList();
         LoadAppearanceControls();
         ApplyAppearance(resizeWindow: true);
         UpdateIslandLockVisual();
         _appearanceReady = true;
-        UpdatePetPanel();
 
-        ReminderList.ItemsSource = _reminders;
-        foreach (var reminder in _reminderService.Load().OrderBy(r => r.DueAt))
-            _reminders.Add(reminder);
+        _tasks.AddRange(_taskStore.Load());
+        _scheduler = new ReminderScheduler(_tasks);
+        var startup = _scheduler.CatchUpOnStartup(DateTime.Now);
+        _taskStore.Save(_tasks);
+        TasksPanel.Attach(_tasks, _scheduler);
+        TasksPanel.Changed += () => _taskStore.Save(_tasks);
+        if (startup.OverdueCount > 0) ShowCompact($"有 {startup.OverdueCount} 件过期任务");
 
-        _mediaTimer.Tick += async (_, _) => await RefreshMediaAsync();
         _reminderTimer.Tick += (_, _) => CheckReminders();
+        if (startTimers) _reminderTimer.Start();
+        _compactTimer.Tick += (_, _) => UpdateCompactContent();
+        if (startTimers) _compactTimer.Start();
+        _compact = _appearance.StartCompact;
+        SnapIslandShape();
     }
 
-    private async void Window_Loaded(object sender, RoutedEventArgs e)
+    private void Window_Loaded(object sender, RoutedEventArgs e)
     {
         ApplyAppearance(resizeWindow: true);
-        CenterAtTop();
-        try
-        {
-            await _media.InitializeAsync();
-            await RefreshMediaAsync();
-            _mediaTimer.Start();
-        }
-        catch
-        {
-            ShowCompact("音乐服务暂不可用");
-        }
+        if (!_positionRestored) { RestorePosition(); _positionRestored = true; }
+        RenderMusic(_music.State);
 
         _settingVolume = true;
         var volume = _volume.GetVolume() * 100;
         VolumeSlider.Value = volume;
         VolumeText.Text = $"{volume:0}%";
         _settingVolume = false;
-        _reminderTimer.Start();
     }
 
     public double MorphProgress
@@ -127,22 +136,23 @@ public partial class MainWindow : Window
         set => SetValue(MorphProgressProperty, value);
     }
 
-    private void CenterAtTop()
+    public void CenterAtTop()
     {
         var area = SystemParameters.WorkArea;
         Left = area.Left + (area.Width - Width) / 2;
         // 画布顶部有阴影边距，让岛本身仍然距离屏幕顶部 8 DIP
         Top = area.Top + 8 - CanvasMargin * GetScale();
         _horizontalCenter = Left + Width / 2;
+        if (_positionRestored) SavePosition();
     }
 
-    private void Island_MouseEnter(object sender, MouseEventArgs e) => Expand();
+    private void Island_MouseEnter(object sender, MouseEventArgs e) { if (!_compact) Expand(); }
 
     private async void Island_MouseLeave(object sender, MouseEventArgs e)
     {
         if (AutoCollapseCheck.IsChecked != true) return;
         await Task.Delay(350);
-        if (!IslandHost.IsMouseOver) Collapse();
+        if (!IslandHost.IsMouseOver && _activeReminder is null && !TasksPanel.IsEditorOpen) Collapse();
     }
 
     private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -155,8 +165,10 @@ public partial class MainWindow : Window
             if (!_expanded) Expand();
             else if (!_appearance.IslandLocked && e.LeftButton == MouseButtonState.Pressed)
             {
+                _snapTimer?.Stop();
                 DragMove();
                 _horizontalCenter = Left + Width / 2;
+                SnapAfterDrag();
             }
         }
     }
@@ -188,16 +200,19 @@ public partial class MainWindow : Window
 
     private void Expand()
     {
-        if (_expanded) return;
+        if (_expanded || _activeReminder is not null) return;
+        _returnCompact = _compact;
+        _compact = false;
         _expanded = true;
         MorphTo(ExpandedShape, expanding: true);
     }
 
     private void Collapse()
     {
-        if (!_expanded) return;
+        if (!_expanded || _activeReminder is not null) return;
         _expanded = false;
-        MorphTo(CollapsedShape, expanding: false);
+        _compact = _returnCompact;
+        MorphTo(_compact ? CompactShape : CollapsedShape, expanding: false);
     }
 
     // 窗口大小不变，只让岛变形。一个进度值同时驱动尺寸、圆角、阴影和内容透明度，
@@ -207,8 +222,11 @@ public partial class MainWindow : Window
         _shapeFrom = _currentShape;
         _shapeTo = target;
         _morphExpanding = expanding;
-        _morphMilliseconds = expanding ? ExpandMilliseconds : CollapseMilliseconds;
-        _contentOpacityFrom = ExpandedContent.Opacity;
+        _morphMilliseconds = target == CompactShape || _shapeFrom == CompactShape ? 300 : expanding ? ExpandMilliseconds : CollapseMilliseconds;
+        _targetContent = _activeReminder is not null ? ReminderContent : _expanded ? ExpandedContent : null;
+        _layerOpacities[ExpandedContent] = ExpandedContent.Opacity;
+        _layerOpacities[ReminderContent] = ReminderContent.Opacity;
+        _contentOpacityFrom = _targetContent?.Opacity ?? 0;
         BeginAnimation(MorphProgressProperty, null);
         MorphProgress = 0;
         BeginAnimation(MorphProgressProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(_morphMilliseconds)));
@@ -218,7 +236,7 @@ public partial class MainWindow : Window
     {
         if (IslandHost is null) return;
         var progress = MorphProgress;
-        var eased = (_morphExpanding ? _expandEase : _collapseEase).Ease(progress);
+        var eased = (_morphMilliseconds == 300 || _morphExpanding ? _expandEase : _collapseEase).Ease(progress);
         SetIslandShape(new IslandShape(
             Lerp(_shapeFrom.Width, _shapeTo.Width, eased),
             Lerp(_shapeFrom.Height, _shapeTo.Height, eased),
@@ -238,8 +256,11 @@ public partial class MainWindow : Window
             opacity = Lerp(_contentOpacityFrom, 0, Math.Clamp(elapsed / 100, 0, 1));
             ExpandedContentShift.Y = 0;
         }
-        ExpandedContent.Opacity = opacity;
-        ExpandedContent.IsHitTestVisible = _morphExpanding;
+        foreach (var layer in new UIElement[] { ExpandedContent, ReminderContent })
+        {
+            layer.Opacity = layer == _targetContent ? opacity : Lerp(_layerOpacities.GetValueOrDefault(layer), 0, Math.Clamp(elapsed / 100, 0, 1));
+            layer.IsHitTestVisible = layer == _targetContent;
+        }
     }
 
     private void SetIslandShape(IslandShape shape)
@@ -262,123 +283,56 @@ public partial class MainWindow : Window
         var band = Math.Clamp(shape.Height * 0.2, 6, 22);
         GlassEdge.BorderThickness = new Thickness(Math.Max(2, band * 0.3));
         GlassEdgeBlur.Radius = band;
+        var compactness = Math.Clamp((CollapsedWidth - shape.Width) / (CollapsedWidth - CompactShape.Width), 0, 1);
+        var indicatorX = Lerp(12, _appearance.CompactStyle == "Orb" ? 11.5 : 11, compactness);
+        var indicatorY = Lerp(16.5, (CompactShape.Height - 9) / 2, compactness);
+        StatusIndicator.Margin = new Thickness(indicatorX, indicatorY,0,0);
+        StatusIndicator.Visibility = _activeReminder is null ? Visibility.Visible : Visibility.Hidden;
+        HeaderContent.Opacity = 1 - compactness;
+        HeaderContent.IsHitTestVisible = !_compact && _activeReminder is null;
+        HeaderContent.Visibility = _activeReminder is null ? Visibility.Visible : Visibility.Hidden;
+        CompactContent.Opacity = _appearance.CompactStyle == "Orb" ? 0 : compactness;
+        CompactModeButton.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
+        HeaderChevron.Visibility = _expanded ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void SnapIslandShape()
     {
         BeginAnimation(MorphProgressProperty, null);
-        SetIslandShape(_expanded ? ExpandedShape : CollapsedShape);
-        ExpandedContent.Opacity = _expanded ? 1 : 0;
+        SetIslandShape(_activeReminder is not null ? RemindShape : _expanded ? ExpandedShape : _compact ? CompactShape : CollapsedShape);
+        ExpandedContent.Opacity = _expanded && _activeReminder is null ? 1 : 0;
+        ReminderContent.Opacity = _activeReminder is not null ? 1 : 0;
+        ReminderContent.IsHitTestVisible = _activeReminder is not null;
         ExpandedContentShift.Y = 0;
         ExpandedContent.IsHitTestVisible = _expanded;
     }
 
     private static double Lerp(double from, double to, double t) => from + (to - from) * t;
 
-    private async Task RefreshMediaAsync()
+    private void RenderMusic(MusicState state)
     {
-        if (_refreshingMedia) return;
-        _refreshingMedia = true;
-        try
-        {
-            var snapshot = await _media.GetCurrentAsync();
-            _lastMediaPlaying = snapshot.IsPlaying;
-            _petWindow?.SetMusicPlaying(snapshot.IsPlaying);
-            SongTitle.Text = snapshot.Title;
-            SongArtist.Text = snapshot.Artist;
-            PlayIcon.Data = IconGeometry(snapshot.IsPlaying ? "Icon.Pause" : "Icon.Play");
-            PlaybackTimeText.Text = $"{FormatTime(snapshot.Position)} / {FormatTime(snapshot.Duration)}";
-
-            if (!snapshot.HasSession)
-            {
-                ShowCompact(_appearance.Title);
-                PreviousLyricText.Text = string.Empty;
-                CurrentLyricText.Text = "播放音乐后自动匹配歌词";
-                NextLyricText.Text = string.Empty;
-                UpdateFloatingLyrics("没有正在播放的音乐", "打开 Spotify 后会自动显示歌词");
-                _currentTrackKey = string.Empty;
-                _lyricLines = [];
-                return;
-            }
-
-            var trackKey = _lyrics.MakeTrackKey(snapshot.Title, snapshot.Artist);
-            if (!string.Equals(trackKey, _currentTrackKey, StringComparison.Ordinal))
-            {
-                _currentTrackKey = trackKey;
-                _currentTrackTitle = snapshot.Title;
-                _currentTrackArtist = snapshot.Artist;
-                _lyricLines = [];
-                PreviousLyricText.Text = string.Empty;
-                CurrentLyricText.Text = "正在匹配歌词…";
-                NextLyricText.Text = string.Empty;
-                SetCompactMusicDisplay($"♫  {snapshot.Title}");
-                UpdateFloatingLyrics("正在匹配歌词…", snapshot.Title);
-                try
-                {
-                    _lyricLines = await _lyrics.GetLyricsAsync(
-                        snapshot.Title,
-                        snapshot.Artist,
-                        snapshot.Duration);
-                    if (_lyricLines.Count == 0)
-                    {
-                        CurrentLyricText.Text = "暂未找到同步歌词，可导入 LRC";
-                        UpdateFloatingLyrics("暂未找到同步歌词", "可以在小岛中导入 LRC");
-                    }
-                }
-                catch
-                {
-                    CurrentLyricText.Text = "歌词获取失败，可稍后重试或导入 LRC";
-                    UpdateFloatingLyrics("歌词获取失败", "可稍后重试或导入 LRC");
-                }
-            }
-
-            UpdateLyrics(snapshot.Position, snapshot.Title);
-        }
-        finally
-        {
-            _refreshingMedia = false;
-        }
-    }
-
-    private void UpdateLyrics(TimeSpan position, string fallbackTitle)
-    {
-        if (_lyricLines.Count == 0)
-        {
-            SetCompactMusicDisplay($"♫  {fallbackTitle}");
-            UpdateFloatingLyrics(CurrentLyricText.Text, string.Empty);
-            return;
-        }
-
-        var index = -1;
-        for (var i = 0; i < _lyricLines.Count; i++)
-        {
-            if (_lyricLines[i].Time > position) break;
-            index = i;
-        }
-
-        if (index < 0)
-        {
-            PreviousLyricText.Text = string.Empty;
-            CurrentLyricText.Text = "♪";
-            NextLyricText.Text = _lyricLines[0].Text;
-            SetCompactMusicDisplay($"♫  {fallbackTitle}");
-            UpdateFloatingLyrics("♪", _lyricLines[0].Text);
-            return;
-        }
-
-        PreviousLyricText.Text = index > 0 ? _lyricLines[index - 1].Text : string.Empty;
-        CurrentLyricText.Text = _lyricLines[index].Text;
-        NextLyricText.Text = index + 1 < _lyricLines.Count ? _lyricLines[index + 1].Text : string.Empty;
-        SetCompactMusicDisplay(_lyricLines[index].Text);
-        UpdateFloatingLyrics(CurrentLyricText.Text, NextLyricText.Text);
+        _lastMediaPlaying = state.IsPlaying;
+        _currentTrackKey = state.TrackKey; _currentTrackTitle = state.Title; _currentTrackArtist = state.Artist;
+        SongTitle.Text = state.Title; SongArtist.Text = state.Artist;
+        PlayIcon.Data = IconGeometry(state.IsPlaying ? "Icon.Pause" : "Icon.Play");
+        PlaybackTimeText.Text = $"{FormatTime(state.Position)} / {FormatTime(state.Duration)}";
+        PreviousLyricText.Text = state.PreviousLine; CurrentLyricText.Text = state.CurrentLine; NextLyricText.Text = state.NextLine;
+        _floatingCurrentText = state.CurrentLine; _floatingNextText = state.NextLine;
+        if (DateTime.Now >= _notificationUntil)
+            SetCompactMusicDisplay(!state.HasSession ? _appearance.Title : state.HasLyrics && state.CurrentLine != "♪" ? state.CurrentLine : $"♫  {state.Title}");
     }
 
     private void SetCompactMusicDisplay(string musicText)
     {
-        if (_floatingLyricsWindow is not null)
+        _renderingMusic = true;
+        try
+        {
+        if (_appearance.ShowLyrics)
             ShowCompact(_appearance.Title);
         else if (!_expanded)
             ShowCompact(musicText);
+        }
+        finally { _renderingMusic = false; }
     }
 
     private void RestoreCompactMusicDisplay()
@@ -389,24 +343,19 @@ public partial class MainWindow : Window
             return;
         }
 
-        ShowCompact(_lyricLines.Count > 0 && !string.IsNullOrWhiteSpace(_floatingCurrentText)
+        ShowCompact(_music.State.HasLyrics && !string.IsNullOrWhiteSpace(_floatingCurrentText)
             ? _floatingCurrentText
             : $"♫  {_currentTrackTitle}");
-    }
-
-    private void UpdateFloatingLyrics(string current, string next)
-    {
-        _floatingCurrentText = current;
-        _floatingNextText = next;
-        _floatingLyricsWindow?.UpdateLyrics(current, next);
     }
 
     private Geometry IconGeometry(string key) => (Geometry)FindResource(key);
 
     // 收起态文字左侧的独立图标位。旧代码在文字前拼 ♫ / ⏰ / ⇩ 字符，
     // 这里把它们换成矢量图标，调用处的文字保持不变。
+    private bool _renderingMusic;
     private void ShowCompact(string text)
     {
+        if (!_renderingMusic) _notificationUntil = DateTime.Now.AddSeconds(6);
         string? iconKey = null;
         foreach (var (prefix, key) in CompactPrefixes)
         {
@@ -436,9 +385,9 @@ public partial class MainWindow : Window
     private static string FormatTime(TimeSpan time) =>
         time.TotalHours >= 1 ? time.ToString(@"h\:mm\:ss") : time.ToString(@"m\:ss");
 
-    private async void Previous_Click(object sender, RoutedEventArgs e) { await _media.PreviousAsync(); await RefreshMediaAsync(); }
-    private async void Play_Click(object sender, RoutedEventArgs e) { await _media.ToggleAsync(); await RefreshMediaAsync(); }
-    private async void Next_Click(object sender, RoutedEventArgs e) { await _media.NextAsync(); await RefreshMediaAsync(); }
+    private async void Previous_Click(object sender, RoutedEventArgs e) { await _music.PreviousAsync(); }
+    private async void Play_Click(object sender, RoutedEventArgs e) { await _music.TogglePlayAsync(); }
+    private async void Next_Click(object sender, RoutedEventArgs e) { await _music.NextAsync(); }
 
     private async void ImportLyrics_Click(object sender, RoutedEventArgs e)
     {
@@ -457,18 +406,7 @@ public partial class MainWindow : Window
 
         try
         {
-            var imported = await _lyrics.ImportAsync(
-                _currentTrackTitle,
-                _currentTrackArtist,
-                dialog.FileName);
-            if (imported.Count == 0)
-            {
-                CurrentLyricText.Text = "文件里没有识别到时间标签";
-                return;
-            }
-
-            _lyricLines = imported;
-            CurrentLyricText.Text = $"已导入 {_lyricLines.Count} 行同步歌词";
+            await _music.ImportLyricsAsync(dialog.FileName);
             ShowCompact("歌词导入成功");
         }
         catch (Exception ex)
@@ -477,47 +415,12 @@ public partial class MainWindow : Window
         }
     }
 
-    private void FloatingLyrics_Click(object sender, RoutedEventArgs e)
+    private void FloatingLyrics_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).SetLyricsVisible(!_appearance.ShowLyrics);
+    public void UpdateLyricsVisibility()
     {
-        if (_floatingLyricsWindow is not null)
-        {
-            _floatingLyricsWindow.Close();
-            return;
-        }
-
-        var window = new FloatingLyricsWindow(
-            _appearance.FloatingLyricsLeft,
-            _appearance.FloatingLyricsTop,
-            _appearance.FloatingLyricsLocked)
-        {
-            Owner = this
-        };
-        window.PositionChangedByUser += (left, top) =>
-        {
-            _appearance.FloatingLyricsLeft = left;
-            _appearance.FloatingLyricsTop = top;
-            try { _appearanceService.Save(_appearance); } catch { }
-        };
-        window.LockChangedByUser += isLocked =>
-        {
-            _appearance.FloatingLyricsLocked = isLocked;
-            try { _appearanceService.Save(_appearance); } catch { }
-        };
-        window.Closed += (_, _) =>
-        {
-            _floatingLyricsWindow = null;
-            FloatingLyricsButton.Content = "悬浮歌词";
-            RestoreCompactMusicDisplay();
-        };
-
-        _floatingLyricsWindow = window;
-        FloatingLyricsButton.Content = "关闭悬浮";
-        ShowCompact(_appearance.Title);
-        window.SetLyricFont(CompactText.FontFamily);
-        window.UpdateLyrics(_floatingCurrentText, _floatingNextText);
-        window.Show();
+        FloatingLyricsButton.Content = _appearance.ShowLyrics ? "关闭悬浮" : "悬浮歌词";
+        RenderMusic(_music.State);
     }
-
     private void VolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (VolumeText is null) return;
@@ -530,75 +433,16 @@ public partial class MainWindow : Window
         MusicPanel.Visibility = Visibility.Collapsed;
         ReminderPanel.Visibility = Visibility.Collapsed;
         DownloadPanel.Visibility = Visibility.Collapsed;
-        AiPanel.Visibility = Visibility.Collapsed;
+        ScreenshotPanel.Visibility = Visibility.Collapsed;
         SettingsPanel.Visibility = Visibility.Collapsed;
-        PetPanel.Visibility = Visibility.Collapsed;
         panel.Visibility = Visibility.Visible;
     }
 
     private void MusicTab_Click(object sender, RoutedEventArgs e) => ShowPanel(MusicPanel);
     private void ReminderTab_Click(object sender, RoutedEventArgs e) => ShowPanel(ReminderPanel);
     private void DownloadTab_Click(object sender, RoutedEventArgs e) => ShowPanel(DownloadPanel);
-    private void AiTab_Click(object sender, RoutedEventArgs e) => ShowPanel(AiPanel);
-    private void PetTab_Click(object sender, RoutedEventArgs e)
-    {
-        UpdatePetPanel();
-        ShowPanel(PetPanel);
-    }
+    private void ScreenshotTab_Click(object sender, RoutedEventArgs e) => ShowPanel(ScreenshotPanel);
     private void SettingsTab_Click(object sender, RoutedEventArgs e) => ShowPanel(SettingsPanel);
-
-    private void PetToggle_Click(object sender, RoutedEventArgs e)
-    {
-        if (_petWindow is not null)
-        {
-            _petWindow.Close();
-            return;
-        }
-
-        ShowPet();
-    }
-
-    private void ShowPet()
-    {
-        var window = new PetWindow(_petState, _petStateService);
-        window.StateChanged += UpdatePetPanel;
-        window.Closed += (_, _) =>
-        {
-            _petWindow = null;
-            UpdatePetPanel();
-        };
-        _petWindow = window;
-        window.Show();
-        window.SetMusicPlaying(_lastMediaPlaying);
-        UpdatePetPanel();
-    }
-
-    private void PetRecall_Click(object sender, RoutedEventArgs e)
-    {
-        if (_petWindow is null)
-        {
-            ShowPet();
-        }
-
-        var scale = GetScale();
-        _petWindow?.RecallToIsland(
-            Left + (Width - IslandHost.ActualWidth * scale) / 2,
-            Top + CanvasMargin * scale,
-            IslandHost.ActualWidth * scale);
-        ShowCompact("小公主回来啦");
-    }
-
-    private void UpdatePetPanel()
-    {
-        if (PetPersonalityText is null) return;
-        PetPersonalityText.Text = $"{_petState.Name} · {_petState.Personality}";
-        PetAffectionBar.Value = _petState.Affection;
-        PetAffectionText.Text = _petState.Affection.ToString(CultureInfo.InvariantCulture);
-        PetEnergyBar.Value = _petState.Energy;
-        PetEnergyText.Text = _petState.Energy.ToString(CultureInfo.InvariantCulture);
-        PetToggleButton.Content = _petWindow is null ? "召唤到桌面" : "收回桌宠";
-        PetRecallButton.IsEnabled = _petWindow is not null;
-    }
 
     private void LoadAppearanceControls()
     {
@@ -619,6 +463,8 @@ public partial class MainWindow : Window
         ScaleSlider.Value = Math.Clamp(_appearance.ScalePercent, 70, 160);
         ScaleValueText.Text = $"{ScaleSlider.Value:0}%";
         AutoCollapseCheck.IsChecked = _appearance.AutoCollapse;
+        CompactStyleCombo.SelectedIndex = _appearance.CompactStyle == "Orb" ? 1 : 0;
+        StartCompactCheck.IsChecked = _appearance.StartCompact;
         UpdateColorButtonPreviews();
     }
 
@@ -632,15 +478,17 @@ public partial class MainWindow : Window
         _appearance.BreathingSpeed = (BreathingSpeedCombo.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content?.ToString() ?? "正常";
         _appearance.ScalePercent = Math.Clamp(ScaleSlider.Value, 70, 160);
         _appearance.AutoCollapse = AutoCollapseCheck.IsChecked == true;
+        _appearance.CompactStyle = CompactStyleCombo.SelectedIndex == 1 ? "Orb" : "Pill";
+        _appearance.StartCompact = StartCompactCheck.IsChecked == true;
     }
 
     private void ApplyAppearance(bool resizeWindow)
     {
         var fontName = string.IsNullOrWhiteSpace(_appearance.FontFamily) ? "Segoe UI" : _appearance.FontFamily;
         CompactText.FontFamily = new FontFamily(fontName);
-        _floatingLyricsWindow?.SetLyricFont(CompactText.FontFamily);
+        ((App)Application.Current).UpdateLyricsFont(CompactText.FontFamily);
         CompactText.Foreground = BrushFromHex(_appearance.TitleColor, Colors.White);
-        if (_floatingLyricsWindow is not null)
+        if (_appearance.ShowLyrics)
             ShowCompact(_appearance.Title);
         StatusIndicator.Fill = BrushFromHex(_appearance.IndicatorColor, Color.FromRgb(139, 124, 255));
 
@@ -793,7 +641,9 @@ public partial class MainWindow : Window
     private void ResetAppearance_Click(object sender, RoutedEventArgs e)
     {
         _appearanceReady = false;
-        _appearance = new AppearanceSettings();
+        var defaults = new AppearanceSettings();
+        foreach (var property in typeof(AppearanceSettings).GetProperties())
+            if (property.Name is not ("ShowIsland" or "ShowLyrics" or "IslandLeft" or "IslandCenter" or "IslandTop" or "IslandMonitor" or "FloatingLyricsLeft" or "FloatingLyricsTop" or "FloatingLyricsMonitor")) property.SetValue(_appearance, property.GetValue(defaults));
         LoadAppearanceControls();
         UpdateIslandLockVisual();
         _appearanceReady = true;
@@ -801,77 +651,69 @@ public partial class MainWindow : Window
         ShowCompact("已恢复默认外观");
     }
 
-    private void AddReminder_Click(object sender, RoutedEventArgs e)
-    {
-        var title = ReminderTitleInput.Text.Trim();
-        if (string.IsNullOrWhiteSpace(title))
-        {
-            ShowCompact("先写提醒内容呀");
-            return;
-        }
-
-        if (!TryParseFriendlyDate(ReminderTimeInput.Text.Trim(), out var dueAt))
-        {
-            ShowCompact("时间格式不对，试试：明天 09:00");
-            return;
-        }
-
-        _reminders.Add(new Reminder { Title = title, DueAt = dueAt });
-        SortAndSaveReminders();
-        ReminderTitleInput.Clear();
-        ShowCompact($"已添加：{title}");
-    }
-
-    private static bool TryParseFriendlyDate(string value, out DateTime result)
-    {
-        value = value.Trim();
-        if (value.StartsWith("明天", StringComparison.Ordinal))
-        {
-            var timeText = value[2..].Trim();
-            if (TimeSpan.TryParse(timeText, CultureInfo.CurrentCulture, out var time))
-            {
-                result = DateTime.Today.AddDays(1).Add(time);
-                return true;
-            }
-        }
-        if (value.StartsWith("今天", StringComparison.Ordinal))
-        {
-            var timeText = value[2..].Trim();
-            if (TimeSpan.TryParse(timeText, CultureInfo.CurrentCulture, out var time))
-            {
-                result = DateTime.Today.Add(time);
-                return true;
-            }
-        }
-        return DateTime.TryParse(value, CultureInfo.CurrentCulture, DateTimeStyles.AssumeLocal, out result);
-    }
-
-    private void ReminderList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
-    {
-        if (ReminderList.SelectedItem is not Reminder reminder) return;
-        _reminders.Remove(reminder);
-        _reminderService.Save(_reminders);
-        ShowCompact("提醒已删除");
-    }
-
-    private void SortAndSaveReminders()
-    {
-        var sorted = _reminders.OrderBy(r => r.DueAt).ToList();
-        _reminders.Clear();
-        foreach (var reminder in sorted) _reminders.Add(reminder);
-        _reminderService.Save(_reminders);
-    }
-
     private void CheckReminders()
     {
-        var due = _reminders.FirstOrDefault(r => !r.Completed && !r.Notified && r.DueAt <= DateTime.Now);
-        if (due is null) return;
-        due.Notified = true;
-        _reminderService.Save(_reminders);
-        ShowCompact($"⏰ {due.Title}");
-        ShowPanel(ReminderPanel);
-        Expand();
-        Activate();
+        foreach (var due in _scheduler.GetDue(DateTime.Now))
+        {
+            _scheduler.MarkFired(due.Task, due.Occurrence);
+            _reminderQueue.Enqueue(due);
+        }
+        _taskStore.Save(_tasks);
+        TasksPanel.Refresh();
+        ShowNextReminder();
+    }
+
+    private void ShowNextReminder()
+    {
+        if (_activeReminder is not null || _reminderQueue.Count == 0) return;
+        while (_reminderQueue.Count > 0)
+        {
+            var candidate = _reminderQueue.Peek();
+            if (_tasks.Contains(candidate.Task) && !candidate.Task.Done &&
+                !(candidate.Task.LastCompletedFor is { } completed && completed >= candidate.Occurrence)) break;
+            _reminderQueue.Dequeue();
+        }
+        if (_reminderQueue.Count == 0) return;
+        _reminderReturnCompact = _compact || _returnCompact;
+        if (!IsVisible) _reminderWasHidden = true;
+        _activeReminder = _reminderQueue.Dequeue();
+        ReminderCardTitle.Text = _activeReminder.Value.Task.Title;
+        var at = _activeReminder.Value.Occurrence;
+        var day = at.Date == DateTime.Today ? "今天" : at.Date == DateTime.Today.AddDays(-1) ? "昨天" : at.ToString("MM-dd");
+        var repeat = _activeReminder.Value.Task.Remind?.Repeat;
+        ReminderCardTime.Text = $"{day} {at:HH:mm}" + (repeat == RepeatKind.Daily ? " · 每天重复" : repeat == RepeatKind.Weekly ? " · 每周重复" : "");
+        MorphTo(RemindShape, expanding: true);
+        if (!IsVisible) ((App)Application.Current).SetIslandVisible(true);
+    }
+
+    private void ResolveReminder(string action, DateTime? snooze = null)
+    {
+        if (_activeReminder is not { } active) return;
+        if (action == "已完成") _scheduler.Complete(active.Task, DateTime.Now);
+        else if (snooze.HasValue) _scheduler.Snooze(active.Task, snooze.Value);
+        else _scheduler.Dismiss(active.Task, active.Occurrence);
+        _taskStore.Save(_tasks); TasksPanel.Refresh();
+        _activeReminder = null;
+        ShowCompact($"{action}：{active.Task.Title}");
+        _expanded = false;
+        _compact = _reminderReturnCompact;
+        MorphTo(_compact ? CompactShape : CollapsedShape, expanding: false);
+        ShowNextReminder();
+        if (_activeReminder is null && _reminderWasHidden)
+        { _reminderWasHidden = false; ((App)Application.Current).SetIslandVisible(false); }
+    }
+    private void CompleteReminder_Click(object sender, RoutedEventArgs e) => ResolveReminder("已完成");
+    private void DismissReminder_Click(object sender, RoutedEventArgs e) => ResolveReminder("已忽略");
+    private void SnoozeReminder_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new System.Windows.Controls.ContextMenu();
+        foreach (var (title, delay) in new[] { ("10 分钟", TimeSpan.FromMinutes(10)), ("30 分钟", TimeSpan.FromMinutes(30)), ("1 小时", TimeSpan.FromHours(1)), ("明天同一时间", TimeSpan.FromDays(1)) })
+        {
+            var item = new System.Windows.Controls.MenuItem { Header = title };
+            item.Click += (_, _) => ResolveReminder("已延后", DateTime.Now + delay);
+            menu.Items.Add(item);
+        }
+        menu.PlacementTarget = (UIElement)sender; menu.IsOpen = true;
     }
 
     private async void StartDownload_Click(object sender, RoutedEventArgs e)
@@ -906,20 +748,35 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OpenJSpace_Click(object sender, RoutedEventArgs e) =>
-        Process.Start(new ProcessStartInfo("https://j-space-for-two.liumengyao441.chatgpt.site") { UseShellExecute = true });
+    public async Task TakeScreenshotAsync()
+    {
+        if (_activeReminder is null) Collapse();
+        await Task.Delay(300);
+        try { Process.Start(new ProcessStartInfo("ms-screenclip:") { UseShellExecute = true }); }
+        catch
+        {
+            try { Process.Start(new ProcessStartInfo("snippingtool.exe", "/clip") { UseShellExecute = true }); }
+            catch { ShowCompact("无法打开系统截图工具"); }
+        }
+    }
+    private async void Screenshot_Click(object sender, RoutedEventArgs e) => await TakeScreenshotAsync();
 
     private void CenterWindow_Click(object sender, RoutedEventArgs e) => CenterAtTop();
 
-    private void Exit_Click(object sender, RoutedEventArgs e) => Close();
+    private void Exit_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).ExitApplication();
+
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        if (Application.Current is App app && !app.IsExiting) { e.Cancel = true; app.SetIslandVisible(false); }
+        base.OnClosing(e);
+    }
 
     protected override void OnClosed(EventArgs e)
     {
-        _mediaTimer.Stop();
+        _music.StateChanged -= RenderMusic;
         _reminderTimer.Stop();
-        _floatingLyricsWindow?.Close();
-        _petWindow?.Close();
         _volume.Dispose();
+        _compactTimer.Stop(); _snapTimer?.Stop();
         base.OnClosed(e);
     }
 }

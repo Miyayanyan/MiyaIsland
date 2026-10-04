@@ -23,7 +23,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Resource Include="Assets\MiyaPet.png" />
     <Resource Include="Assets\noise.png" />
   </ItemGroup>
 </Project>
