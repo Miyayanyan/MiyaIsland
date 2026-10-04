@@ -113,7 +113,7 @@ public partial class FloatingLyricsWindow : Window
 
     private void UpdateLockVisual()
     {
-        LockButton.Content = _isLocked ? "🔒" : "🔓";
+        LockIcon.Data = IconGeometry(_isLocked ? "Icon.Lock" : "Icon.Unlock");
         LockButton.ToolTip = _isLocked ? "解锁歌词窗位置" : "锁定歌词窗位置";
         LyricBorder.Cursor = _isLocked ? Cursors.Arrow : Cursors.SizeAll;
         ClockText.Cursor = _isLocked ? Cursors.Arrow : Cursors.SizeAll;
@@ -125,7 +125,7 @@ public partial class FloatingLyricsWindow : Window
         NextLyricText.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
         CurrentLyricText.TextTrimming = _expanded ? TextTrimming.None : TextTrimming.CharacterEllipsis;
         CurrentLyricText.TextWrapping = _expanded ? TextWrapping.Wrap : TextWrapping.NoWrap;
-        ExpandButton.Content = _expanded ? "⌃" : "⌄";
+        ExpandIcon.Data = IconGeometry(_expanded ? "Icon.ChevronUp" : "Icon.ChevronDown");
         ExpandButton.ToolTip = _expanded ? "收起" : "展开下一句";
         BeginAnimation(HeightProperty, new DoubleAnimation(
             _expanded ? ExpandedHeight : CollapsedHeight,
@@ -134,6 +134,8 @@ public partial class FloatingLyricsWindow : Window
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         });
     }
+
+    private Geometry IconGeometry(string key) => (Geometry)FindResource(key);
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
 
