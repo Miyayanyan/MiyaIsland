@@ -41,6 +41,7 @@
 
       <Border x:Name="IslandBorder" CornerRadius="21" Background="Transparent">
         <Grid>
+          <Grid x:Name="BackdropLayer" Visibility="Collapsed" IsHitTestVisible="False" ClipToBounds="True"><Image x:Name="BackdropImage" Width="478" Height="400" HorizontalAlignment="Left" VerticalAlignment="Top" Stretch="Fill"/><Border Background="{DynamicResource Brush.IslandBase}"/></Grid>
           <!-- L2 颗粒 -->
           <Border CornerRadius="{Binding CornerRadius, ElementName=IslandBorder}" Opacity="0.08" IsHitTestVisible="False">
             <Border.Background>

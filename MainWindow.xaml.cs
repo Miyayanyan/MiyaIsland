@@ -305,6 +305,7 @@ public partial class MainWindow : Window
         CompactText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty,_expanded?"Brush.Ink2":"Brush.Ink");
         UpdateHeaderText();
         UpdateAvatarGeometry();
+        UpdateBlur();
     }
 
     private void SnapIslandShape()

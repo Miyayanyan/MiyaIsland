@@ -44,7 +44,7 @@ public partial class FloatingLyricsWindow : Window
         _isLocked = isLocked;
         _clockTimer.Tick += (_, _) => UpdateClock();
         // 按圆角裁剪玻璃层，模糊的边缘光晕不会溢出到四角
-        LyricBorder.SizeChanged += (_, _) => UpdateClip();
+        LyricBorder.SizeChanged += (_, _) => { UpdateClip(); ApplyBlur(); };
     }
 
     private void UpdateClip()
@@ -188,6 +188,7 @@ public partial class FloatingLyricsWindow : Window
     {
         _clockTimer.Stop(); _snapTimer?.Stop();
         _music.StateChanged -= RenderMusic;
+        if(_morePopup is not null)_morePopup.IsOpen=false;
         base.OnClosed(e);
     }
 }

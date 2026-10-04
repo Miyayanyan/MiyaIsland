@@ -21,6 +21,7 @@ public partial class SettingsWindow : Window
     public SettingsWindow(AppearanceSettings settings, Action apply)
     {
         InitializeComponent(); _settings = settings; _apply = apply;
+        ApplyBackdrop();
         foreach (var (name, index) in new[] { ("常规",0), ("外观",1), ("头像与问候",2), ("悬浮歌词",3), ("任务",4), ("高级",5) })
         {
             var button = ActionButton(name, () => ShowPage(index));
