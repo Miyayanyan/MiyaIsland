@@ -80,6 +80,9 @@
   <CornerRadius x:Key="Radius.M">14</CornerRadius>
   <CornerRadius x:Key="Radius.S">10</CornerRadius>
   <CornerRadius x:Key="Radius.XS">6</CornerRadius>
+  <!-- 按钮用圆角矩形（播放键“透镜”除外，仍为圆形）；焦点环在按钮外 4 DIP，圆角相应加大 -->
+  <CornerRadius x:Key="Radius.Button">8</CornerRadius>
+  <CornerRadius x:Key="Radius.ButtonFocus">12</CornerRadius>
 
   <!-- v0.6.1 已在 XAML 中使用的键，保留同名以免改动范围扩大 -->
   <SolidColorBrush x:Key="IslandBackground" Color="#F20B0B0E" />

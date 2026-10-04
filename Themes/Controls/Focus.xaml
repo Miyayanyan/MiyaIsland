@@ -26,7 +26,7 @@
           <ControlTemplate.Triggers>
             <!-- 只读取被装饰控件的样式类型，不把它挂载到焦点视觉树。 -->
             <DataTrigger Binding="{Binding AdornedElement.Style.TargetType, RelativeSource={RelativeSource AncestorType={x:Type Adorner}}}" Value="{x:Type Button}">
-              <Setter TargetName="Ring" Property="CornerRadius" Value="{StaticResource Radius.ControlPill}" />
+              <Setter TargetName="Ring" Property="CornerRadius" Value="{StaticResource Radius.ButtonFocus}" />
             </DataTrigger>
             <DataTrigger Binding="{Binding AdornedElement.Style.TargetType, RelativeSource={RelativeSource AncestorType={x:Type Adorner}}}" Value="{x:Type ScrollBar}">
               <Setter TargetName="Ring" Property="CornerRadius" Value="{StaticResource Radius.ControlPill}" />

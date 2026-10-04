@@ -8,12 +8,12 @@
   <ControlTemplate x:Key="Button.GlassTemplate" TargetType="{x:Type Button}">
     <Grid x:Name="Root" SnapsToDevicePixels="True">
 
-      <Border x:Name="BackgroundLayer" Background="{DynamicResource Brush.ControlTransparent}" CornerRadius="{StaticResource Radius.ControlPill}" RenderTransformOrigin=".5,.5">
+      <Border x:Name="BackgroundLayer" Background="{DynamicResource Brush.ControlTransparent}" CornerRadius="{StaticResource Radius.Button}" RenderTransformOrigin=".5,.5">
         <Border.RenderTransform><ScaleTransform x:Name="BackgroundScale" /></Border.RenderTransform>
         <Grid>
-          <Border x:Name="NormalSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.ControlPill}" />
-          <Border x:Name="HoverSurface" Background="{DynamicResource Brush.ControlHover}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.ControlPill}" Opacity="0" />
-          <Border BorderBrush="{DynamicResource Brush.ControlWhite}" BorderThickness="1" CornerRadius="{StaticResource Radius.ControlPill}" Opacity=".14" IsHitTestVisible="False">
+          <Border x:Name="NormalSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.Button}" />
+          <Border x:Name="HoverSurface" Background="{DynamicResource Brush.ControlHover}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.Button}" Opacity="0" />
+          <Border BorderBrush="{DynamicResource Brush.ControlWhite}" BorderThickness="1" CornerRadius="{StaticResource Radius.Button}" Opacity=".14" IsHitTestVisible="False">
             <Border.OpacityMask><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
               <GradientStop Offset="0" Color="{DynamicResource Color.ControlWhite}" />
               <GradientStop Offset=".5" Color="{DynamicResource Color.ControlTransparent}" />
@@ -53,12 +53,12 @@
   <ControlTemplate x:Key="Button.AccentTemplate" TargetType="{x:Type Button}">
     <Grid x:Name="Root" SnapsToDevicePixels="True">
 
-      <Border x:Name="BackgroundLayer" Background="{DynamicResource Brush.ControlTransparent}" CornerRadius="{StaticResource Radius.ControlPill}" RenderTransformOrigin=".5,.5">
+      <Border x:Name="BackgroundLayer" Background="{DynamicResource Brush.ControlTransparent}" CornerRadius="{StaticResource Radius.Button}" RenderTransformOrigin=".5,.5">
         <Border.RenderTransform><ScaleTransform x:Name="BackgroundScale" /></Border.RenderTransform>
         <Grid>
-          <Border x:Name="NormalSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.ControlPill}" />
-          <Border x:Name="HoverSurface" Background="{DynamicResource Brush.ControlWhite}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.ControlPill}" Opacity="0" />
-          <Border BorderBrush="{DynamicResource Brush.ControlWhite}" BorderThickness="1" CornerRadius="{StaticResource Radius.ControlPill}" Opacity=".35" IsHitTestVisible="False">
+          <Border x:Name="NormalSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.Button}" />
+          <Border x:Name="HoverSurface" Background="{DynamicResource Brush.ControlWhite}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.Button}" Opacity="0" />
+          <Border BorderBrush="{DynamicResource Brush.ControlWhite}" BorderThickness="1" CornerRadius="{StaticResource Radius.Button}" Opacity=".35" IsHitTestVisible="False">
             <Border.OpacityMask><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
               <GradientStop Offset="0" Color="{DynamicResource Color.ControlWhite}" />
               <GradientStop Offset=".5" Color="{DynamicResource Color.ControlTransparent}" />
@@ -98,12 +98,12 @@
   <ControlTemplate x:Key="Button.GhostTemplate" TargetType="{x:Type Button}">
     <Grid x:Name="Root" SnapsToDevicePixels="True">
 
-      <Border x:Name="BackgroundLayer" Background="{DynamicResource Brush.ControlTransparent}" CornerRadius="{StaticResource Radius.ControlPill}" RenderTransformOrigin=".5,.5">
+      <Border x:Name="BackgroundLayer" Background="{DynamicResource Brush.ControlTransparent}" CornerRadius="{StaticResource Radius.Button}" RenderTransformOrigin=".5,.5">
         <Border.RenderTransform><ScaleTransform x:Name="BackgroundScale" /></Border.RenderTransform>
         <Grid>
-          <Border x:Name="NormalSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.ControlPill}" />
-          <Border x:Name="HoverSurface" Background="{DynamicResource Brush.Control}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.ControlPill}" Opacity="0" />
-          <Border BorderBrush="{DynamicResource Brush.ControlWhite}" BorderThickness="1" CornerRadius="{StaticResource Radius.ControlPill}" Opacity="0" IsHitTestVisible="False">
+          <Border x:Name="NormalSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.Button}" />
+          <Border x:Name="HoverSurface" Background="{DynamicResource Brush.Control}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.Button}" Opacity="0" />
+          <Border BorderBrush="{DynamicResource Brush.ControlWhite}" BorderThickness="1" CornerRadius="{StaticResource Radius.Button}" Opacity="0" IsHitTestVisible="False">
             <Border.OpacityMask><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
               <GradientStop Offset="0" Color="{DynamicResource Color.ControlWhite}" />
               <GradientStop Offset=".5" Color="{DynamicResource Color.ControlTransparent}" />
@@ -143,12 +143,12 @@
   <ControlTemplate x:Key="Button.IconTemplate" TargetType="{x:Type Button}">
     <Grid x:Name="Root" SnapsToDevicePixels="True">
 
-      <Border x:Name="BackgroundLayer" Background="{DynamicResource Brush.ControlTransparent}" CornerRadius="{StaticResource Radius.ControlPill}" RenderTransformOrigin=".5,.5">
+      <Border x:Name="BackgroundLayer" Background="{DynamicResource Brush.ControlTransparent}" CornerRadius="{StaticResource Radius.Button}" RenderTransformOrigin=".5,.5">
         <Border.RenderTransform><ScaleTransform x:Name="BackgroundScale" /></Border.RenderTransform>
         <Grid>
-          <Border x:Name="NormalSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.ControlPill}" />
-          <Border x:Name="HoverSurface" Background="{DynamicResource Brush.ControlHover}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.ControlPill}" Opacity="0" />
-          <Border BorderBrush="{DynamicResource Brush.ControlWhite}" BorderThickness="1" CornerRadius="{StaticResource Radius.ControlPill}" Opacity="0" IsHitTestVisible="False">
+          <Border x:Name="NormalSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.Button}" />
+          <Border x:Name="HoverSurface" Background="{DynamicResource Brush.ControlHover}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.Button}" Opacity="0" />
+          <Border BorderBrush="{DynamicResource Brush.ControlWhite}" BorderThickness="1" CornerRadius="{StaticResource Radius.Button}" Opacity="0" IsHitTestVisible="False">
             <Border.OpacityMask><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
               <GradientStop Offset="0" Color="{DynamicResource Color.ControlWhite}" />
               <GradientStop Offset=".5" Color="{DynamicResource Color.ControlTransparent}" />
