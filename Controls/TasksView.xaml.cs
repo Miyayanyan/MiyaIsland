@@ -19,6 +19,7 @@ public partial class TasksView : System.Windows.Controls.UserControl
     private TaskReminder? _selection;
     private TaskItem? _editing;
     public event Action? Changed;
+    public string DefaultReminderTime { get; set; } = "09:00";
     public bool IsEditorOpen => TimePopup.IsOpen;
     public TasksView() { InitializeComponent(); }
     public void Attach(IList<TaskItem> tasks, ReminderScheduler scheduler) { _tasks = tasks; _scheduler = scheduler; Refresh(); }
@@ -79,7 +80,7 @@ public partial class TasksView : System.Windows.Controls.UserControl
     private void SetEditor(TaskReminder? rule)
     {
         Preset.SelectedIndex = rule is null ? 0 : 3;
-        DateInput.Text = rule?.Date ?? DateTime.Today.ToString("yyyy-MM-dd"); TimeInput.Text = rule?.Time ?? "09:00";
+        DateInput.Text = rule?.Date ?? DateTime.Today.ToString("yyyy-MM-dd"); TimeInput.Text = rule?.Time ?? DefaultReminderTime;
         RepeatNone.IsChecked = rule?.Repeat is null or RepeatKind.None; RepeatDaily.IsChecked = rule?.Repeat == RepeatKind.Daily; RepeatWeekly.IsChecked = rule?.Repeat == RepeatKind.Weekly;
         foreach (ToggleButton day in Weekdays.Children) day.IsChecked = rule?.Weekdays.Contains((DayOfWeek)int.Parse((string)day.Tag)) == true;
         ErrorText.Text = string.Empty;

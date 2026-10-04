@@ -2,6 +2,10 @@ namespace MiyaIsland.Models;
 
 public sealed class AppearanceSettings
 {
+    public double? SettingsLeft { get; set; }
+    public double? SettingsTop { get; set; }
+    public string DefaultReminderTime { get; set; } = "09:00";
+    public int CompletedRetentionDays { get; set; } = 30;
     public bool ShowIsland { get; set; } = true;
     public bool ShowLyrics { get; set; }
     public string RestStyle { get; set; } = "Normal";

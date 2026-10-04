@@ -29,7 +29,7 @@
 
     <Grid x:Name="IslandHost" Width="210" Height="42" Margin="0,24,0,0"
           HorizontalAlignment="Center" VerticalAlignment="Top"
-          MouseEnter="Island_MouseEnter" MouseLeave="Island_MouseLeave" PreviewMouseLeftButtonDown="Compact_MouseDown" PreviewMouseMove="Compact_MouseMove" PreviewMouseLeftButtonUp="Compact_MouseUp">
+          MouseRightButtonUp="Island_RightClick" MouseEnter="Island_MouseEnter" MouseLeave="Island_MouseLeave" PreviewMouseLeftButtonDown="Compact_MouseDown" PreviewMouseMove="Compact_MouseMove" PreviewMouseLeftButtonUp="Compact_MouseUp">
       <!-- L0 投影板 + L1 底色：Effect 只加在这里，不包住任何文字 -->
       <Border x:Name="ShadowPlate" CornerRadius="21" IsHitTestVisible="False"
               Background="{DynamicResource Brush.IslandBase}">
@@ -190,7 +190,7 @@
                   <TextBlock Text="收起样式" Foreground="{DynamicResource Brush.Ink}" VerticalAlignment="Center"/>
                   <ComboBox x:Name="RestStyleCombo" Grid.Column="1" SelectionChanged="AppearanceControl_Changed"><ComboBoxItem Content="普通条"/><ComboBoxItem Content="小胶囊"/><ComboBoxItem Content="小圆"/></ComboBox>
                 </Grid></Border>
-                <Expander x:Name="LegacyAppearanceControls" Header="更多外观设置" Foreground="{DynamicResource Brush.Ink2}" Margin="0,6">
+                <Expander x:Name="LegacyAppearanceControls" Visibility="Collapsed" Header="更多外观设置" Foreground="{DynamicResource Brush.Ink2}" Margin="0,6">
                   <StackPanel>
                     <TextBlock Text="待机标题" Foreground="{DynamicResource Brush.Ink2}"/><TextBox x:Name="TitleInput" c:Placeholder.Text="Miya Island" TextChanged="AppearanceControl_Changed"/>
                     <TextBlock Text="标题字体" Foreground="{DynamicResource Brush.Ink2}" Margin="0,6,0,0"/><ComboBox x:Name="FontFamilyCombo" ItemTemplate="{StaticResource FontFamilyItemTemplate}" SelectionChanged="AppearanceControl_Changed"/>
@@ -198,7 +198,7 @@
                   </StackPanel>
                 </Expander>
                 <Grid Margin="0,6,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                  <Button Content="重新居中" Height="28" Margin="0" Click="CenterWindow_Click"/>
+                  <StackPanel Orientation="Horizontal"><Button Content="完整设置" Style="{StaticResource Button.Primary}" Height="28" Margin="0,0,6,0" Click="FullSettings_Click"/><Button Content="重新居中" Height="28" Margin="0" Click="CenterWindow_Click"/></StackPanel>
                   <Button Grid.Column="2" Style="{StaticResource Button.Danger}" Height="28" Margin="0" Content="退出" Click="Exit_Click"/>
                 </Grid>
               </StackPanel>

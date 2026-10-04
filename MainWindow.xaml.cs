@@ -63,7 +63,7 @@ public partial class MainWindow : Window
     private UIElement? _targetContent;
     private readonly Dictionary<UIElement, double> _layerOpacities = [];
     private readonly DownloadService _download = new();
-    private readonly AppearanceSettingsService _appearanceService = new();
+    private readonly AppearanceSettingsService _appearanceService;
     private readonly DispatcherTimer _reminderTimer = new() { Interval = TimeSpan.FromSeconds(10) };
     private bool _compact;
     private Point? _compactPress;
@@ -89,6 +89,7 @@ public partial class MainWindow : Window
     public MainWindow(MusicSession music, AppearanceSettings appearance, string? dataDirectory = null, bool startTimers = true)
     {
         InitializeComponent();
+        _appearanceService = new AppearanceSettingsService(dataDirectory);
         _taskStore = new TaskStore(dataDirectory);
         _appearance = appearance;
         _music = music;
@@ -100,9 +101,11 @@ public partial class MainWindow : Window
         _appearanceReady = true;
 
         _tasks.AddRange(_taskStore.Load());
+        TaskRetention.Prune(_tasks, DateTime.Now, _appearance.CompletedRetentionDays);
         _scheduler = new ReminderScheduler(_tasks);
         var startup = _scheduler.CatchUpOnStartup(DateTime.Now);
         _taskStore.Save(_tasks);
+        TasksPanel.DefaultReminderTime = _appearance.DefaultReminderTime;
         TasksPanel.Attach(_tasks, _scheduler);
         TasksPanel.Changed += () => _taskStore.Save(_tasks);
         if (startup.OverdueCount > 0) ShowCompact($"有 {startup.OverdueCount} 件过期任务");
@@ -185,7 +188,7 @@ public partial class MainWindow : Window
     {
         _appearance.IslandLocked = !_appearance.IslandLocked;
         UpdateIslandLockVisual();
-        try { _appearanceService.Save(_appearance); } catch { }
+        try { _appearanceService.Save(_appearance); ((App)Application.Current).SettingsChangedFromIsland(); } catch { }
         ShowCompact(_appearance.IslandLocked ? "灵动岛位置已锁定" : "灵动岛位置已解锁");
     }
 
@@ -450,6 +453,18 @@ public partial class MainWindow : Window
     private void ScreenshotTab_Click(object sender, RoutedEventArgs e) => ShowPanel(ScreenshotPanel);
     private void SettingsTab_Click(object sender, RoutedEventArgs e) => ShowPanel(SettingsPanel);
 
+    public void RefreshAppearance()
+    {
+        TasksPanel.DefaultReminderTime = _appearance.DefaultReminderTime;
+        _appearanceReady = false; LoadAppearanceControls(); _appearanceReady = true;
+        var previous = _currentShape;
+        ApplyAppearance(resizeWindow: true);
+        if (!_expanded && _activeReminder is null && previous != _currentShape)
+        { SetIslandShape(previous); Collapse(); }
+    }
+    private void FullSettings_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).ShowSettings();
+    private void Island_RightClick(object sender, MouseButtonEventArgs e) { ((App)Application.Current).ShowSettings(); e.Handled = true; }
+
     private void LoadAppearanceControls()
     {
         TitleInput.Text = string.IsNullOrWhiteSpace(_appearance.Title) ? "Miya Island" : _appearance.Title;
@@ -635,7 +650,7 @@ public partial class MainWindow : Window
     private void ApplyAndSaveAppearance(bool resizeWindow)
     {
         ApplyAppearance(resizeWindow);
-        try { _appearanceService.Save(_appearance); } catch { }
+        try { _appearanceService.Save(_appearance); ((App)Application.Current).SettingsChangedFromIsland(); } catch { }
     }
 
     private void SaveAppearance_Click(object sender, RoutedEventArgs e)

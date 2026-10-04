@@ -14,6 +14,7 @@ public partial class App : Application
     private AppearanceSettings _appearance = new();
     private MusicSession? _music;
     private MainWindow? _island;
+    private SettingsWindow? _settingsWindow;
     private FloatingLyricsWindow? _lyrics;
     private System.Windows.Forms.NotifyIcon? _tray;
     private System.Drawing.Icon? _trayIcon;
@@ -61,6 +62,17 @@ public partial class App : Application
     }
     public void UpdateLyricsFont(System.Windows.Media.FontFamily font) => _lyrics?.SetLyricFont(font);
 
+    public void ShowSettings()
+    {
+        if (_settingsWindow is null)
+        { _settingsWindow = new SettingsWindow(_appearance, ApplySharedSettings); _settingsWindow.Closed += (_, _) => _settingsWindow = null; }
+        _settingsWindow.Show(); _settingsWindow.Activate();
+    }
+    public void ApplySharedSettings() { _island?.RefreshAppearance(); SaveSettings(); ApplyLyricsSettings(); }
+    public void SettingsChangedFromIsland() { _settingsWindow?.Refresh(); ApplyLyricsSettings(); }
+    public void CenterIsland() => _island?.CenterAtTop();
+    partial void ApplyLyricsSettings();
+
     private void CreateTray()
     {
         // Render WPF artwork, then clone the icon before releasing the native bitmap handle.
@@ -87,6 +99,7 @@ public partial class App : Application
         var island = menu.Items.Add("隐藏灵动岛"); island.Click += (_, _) => Dispatcher.Invoke(() => SetIslandVisible(!_appearance.ShowIsland));
         var lyrics = menu.Items.Add("显示悬浮歌词"); lyrics.Click += (_, _) => Dispatcher.Invoke(() => SetLyricsVisible(!_appearance.ShowLyrics));
         menu.Items.Add("截图").Click += async (_, _) => await _island!.TakeScreenshotAsync();
+        menu.Items.Add("设置").Click += (_, _) => Dispatcher.Invoke(ShowSettings);
         menu.Items.Add("重新居中").Click += (_, _) => Dispatcher.Invoke(() => _island?.CenterAtTop());
         menu.Items.Add("退出").Click += (_, _) => Dispatcher.Invoke(ExitApplication);
         menu.Opening += (_, _) => { island.Text = _appearance.ShowIsland ? "隐藏灵动岛" : "显示灵动岛"; lyrics.Text = _appearance.ShowLyrics ? "隐藏悬浮歌词" : "显示悬浮歌词"; };
@@ -97,7 +110,7 @@ public partial class App : Application
     {
         IsExiting = true;
         _music?.Dispose();
-        _island?.Close(); _lyrics?.Close();
+        _settingsWindow?.Close(); _island?.Close(); _lyrics?.Close();
         if (_tray is not null) { _tray.Visible = false; _tray.ContextMenuStrip?.Dispose(); _tray.Dispose(); }
         _trayIcon?.Dispose();
         base.OnExit(e);

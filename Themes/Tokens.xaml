@@ -74,6 +74,8 @@
     <GradientStop Offset="0.6" Color="#00FFFFFF" />
   </RadialGradientBrush>
 
+  <SolidColorBrush x:Key="Brush.SettingsBase" Color="#D1100F16" />
+
   <!-- 圆角 -->
   <CornerRadius x:Key="Radius.XL">26</CornerRadius>
   <CornerRadius x:Key="Radius.L">24</CornerRadius>
