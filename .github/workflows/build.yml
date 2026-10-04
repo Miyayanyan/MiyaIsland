@@ -13,7 +13,9 @@ concurrency:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -28,3 +30,30 @@ jobs:
         if: hashFiles('tests/**/*.csproj') != ''
         shell: pwsh
         run: Get-ChildItem tests -Recurse -Filter *.csproj | ForEach-Object { dotnet test $_.FullName -c Release -nologo; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
+
+      # 只为 Claude 的开发分支生成可直接双击运行的预览版，放在固定的 Release 页面上
+      - name: Publish preview exe
+        if: github.event_name == 'push' && startsWith(github.ref_name, 'claude/')
+        run: dotnet publish MiyaIsland.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish -nologo
+
+      - name: Update preview release
+        if: github.event_name == 'push' && startsWith(github.ref_name, 'claude/')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Copy-Item publish/MiyaIsland.exe MiyaIsland-v0.7-preview.exe
+          $short = "${{ github.sha }}".Substring(0, 7)
+          $time = (Get-Date).ToUniversalTime().AddHours(8).ToString("yyyy-MM-dd HH:mm")
+          $notes = @"
+          测试用预览版，不是正式版本。
+
+          - 代码版本：$short（$time，北京时间）
+          - 用法：下载下面的 MiyaIsland-v0.7-preview.exe，先退出正在运行的旧版小岛，再双击打开。
+          - 如果 Windows 提示“已保护你的电脑”，点“更多信息”→“仍要运行”。
+          - 设置和提醒数据与旧版共用，不会丢。
+
+          最新提交：${{ github.event.head_commit.message }}
+          "@
+          gh release delete v0.7-preview --cleanup-tag --yes 2>$null
+          gh release create v0.7-preview MiyaIsland-v0.7-preview.exe --prerelease --target ${{ github.sha }} --title "Miya Island v0.7 预览版（测试用）" --notes $notes
