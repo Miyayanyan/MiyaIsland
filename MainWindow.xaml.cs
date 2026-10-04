@@ -25,7 +25,7 @@ public partial class MainWindow : Window
     private const double CollapsedWidth = 210;
     private const double CollapsedHeight = 42;
     private const double ExpandedWidth = 430;
-    private const double ExpandedHeight = 360;
+    private const double ExpandedHeight = 352;
     private const double ExpandedRadius = 26;
     // 固定画布四周的阴影边距（未缩放的 DIP）
     private const double CanvasMargin = 24;
@@ -193,6 +193,7 @@ public partial class MainWindow : Window
     {
         if (IslandLockButton is null) return;
         IslandLockIcon.Data = IconGeometry(_appearance.IslandLocked ? "Icon.Lock" : "Icon.Unlock");
+        RestLockIcon.Visibility = !_expanded && _appearance.IslandLocked ? Visibility.Visible : Visibility.Collapsed;
         IslandLockButton.ToolTip = _appearance.IslandLocked ? "解锁灵动岛位置" : "锁定灵动岛位置";
     }
 
@@ -281,8 +282,8 @@ public partial class MainWindow : Window
         GlassEdge.BorderThickness = new Thickness(Math.Max(2, band * 0.3));
         GlassEdgeBlur.Radius = band;
         var compactness = Math.Clamp((CollapsedWidth - shape.Width) / (CollapsedWidth - CompactShape.Width), 0, 1);
-        var indicatorX = Lerp(12, _appearance.RestStyle == "Orb" ? 11.5 : 11, compactness);
-        var indicatorY = Lerp(16.5, (CompactShape.Height - 9) / 2, compactness);
+        var indicatorX = Lerp(_expanded ? 18 : 15, _appearance.RestStyle == "Orb" ? 11.5 : 11, compactness);
+        var indicatorY = Lerp(_expanded ? 19.5 : 16.5, (CompactShape.Height - 9) / 2, compactness);
         StatusIndicator.Margin = new Thickness(indicatorX, indicatorY,0,0);
         StatusIndicator.Visibility = _activeReminder is null ? Visibility.Visible : Visibility.Hidden;
         HeaderContent.Opacity = 1 - compactness;
@@ -290,7 +291,13 @@ public partial class MainWindow : Window
         HeaderContent.Visibility = _activeReminder is null ? Visibility.Visible : Visibility.Hidden;
         CompactContent.Opacity = _appearance.RestStyle == "Orb" ? 0 : compactness;
         CompactModeButton.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
-        HeaderChevron.Visibility = _expanded ? Visibility.Collapsed : Visibility.Visible;
+        HeaderContent.Height = _expanded ? 30 : 42;
+        HeaderContent.Margin = _expanded ? new Thickness(18,12,14,0) : new Thickness(15,0,9,0);
+        IslandLockButton.Visibility = HeaderCollapseButton.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
+        RestLockIcon.Visibility = !_expanded && _appearance.IslandLocked ? Visibility.Visible : Visibility.Collapsed;
+        CompactIcon.Visibility = _expanded ? Visibility.Collapsed : CompactIcon.Visibility;
+        CompactText.Foreground = _expanded ? (Brush)FindResource("Brush.Ink2") : BrushFromHex(_appearance.TitleColor, Colors.White);
+        if (_expanded) CompactText.Text = "Miya Island";
     }
 
     private void SnapIslandShape()
@@ -434,6 +441,7 @@ public partial class MainWindow : Window
         ScreenshotPanel.Visibility = Visibility.Collapsed;
         SettingsPanel.Visibility = Visibility.Collapsed;
         panel.Visibility = Visibility.Visible;
+        UpdateNavigation(panel);
     }
 
     private void MusicTab_Click(object sender, RoutedEventArgs e) => ShowPanel(MusicPanel);
@@ -731,7 +739,8 @@ public partial class MainWindow : Window
         var progress = new Progress<DownloadProgressInfo>(info =>
         {
             DownloadProgress.Value = info.Percent;
-            DownloadStatus.Text = $"{info.FileName} · {info.Status}";
+            DownloadStatus.Text = info.FileName;
+            DownloadDetail.Text = info.Status;
             ShowCompact($"⇩ {info.FileName} · {info.Status}");
         });
 

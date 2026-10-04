@@ -23,7 +23,7 @@ public partial class MainWindow
         if (_equalizerPlaying == _lastMediaPlaying) return;
         _equalizerPlaying = _lastMediaPlaying;
         if (_lastMediaPlaying)
-            foreach (var (bar, height) in new[] { (Bar1, 11d), (Bar2, 5d), (Bar3, 12d) })
+            foreach (var (bar, height) in new[] { (Bar1, 5d), (Bar2, 11d), (Bar3, 7d) })
                 bar.BeginAnimation(HeightProperty, new DoubleAnimation(4, height, TimeSpan.FromMilliseconds(450 + height*20)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
         else foreach (var bar in new[] { Bar1, Bar2, Bar3 }) bar.BeginAnimation(HeightProperty, null);
     }
