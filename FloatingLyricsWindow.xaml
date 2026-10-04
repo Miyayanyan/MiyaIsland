@@ -92,13 +92,15 @@
                   BorderThickness="1.2" BorderBrush="{DynamicResource Brush.GlassRimBottomRight}" />
 
           <!-- 内容：左 20 内边距；歌词在 “左边距 ~ 右侧位” 之间居中；右侧位宽 96，平时是时钟，悬停时是按钮 -->
-          <Grid Margin="20,0,0,0">
+          <Grid Margin="8,0,0,0">
             <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="96" />
+              <ColumnDefinition Width="104" />
             </Grid.ColumnDefinitions>
 
-            <StackPanel x:Name="LyricTextArea" VerticalAlignment="Center">
+            <Border x:Name="AlbumCover" Width="28" Height="28" CornerRadius="8" Background="{DynamicResource Brush.Primary}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+            <StackPanel Grid.Column="1" x:Name="LyricTextArea" VerticalAlignment="Center">
               <TextBlock x:Name="CurrentLyricText" Text="播放音乐后显示歌词"
                          Foreground="{DynamicResource Brush.Ink}" FontSize="{StaticResource FontSize.FloatLyric}"
                          FontWeight="SemiBold" HorizontalAlignment="Center" TextAlignment="Center"
@@ -113,7 +115,7 @@
                          Margin="0,2,0,0" Visibility="Collapsed" />
             </StackPanel>
 
-            <Grid Grid.Column="1">
+            <Grid Grid.Column="2">
               <TextBlock x:Name="ClockText" Text="下午 6:59" Foreground="{DynamicResource Brush.Ink2}"
                          FontSize="{StaticResource FontSize.Caption}" FontWeight="SemiBold"
                          Typography.NumeralAlignment="Tabular"
@@ -128,6 +130,7 @@
                         ToolTip="显示下一句" Click="Expand_Click">
                   <c:IconView x:Name="ExpandIcon" Width="15" Height="15" Data="{StaticResource Icon.Lines2}" />
                 </Button>
+                <Button x:Name="MoreButton" Style="{StaticResource LyricButton}" ToolTip="更多" Click="More_Click"><c:IconView Width="15" Height="15" Data="{StaticResource Icon.More}"/></Button>
                 <Button Style="{StaticResource LyricButton}" ToolTip="关闭悬浮歌词" Click="Close_Click">
                   <c:IconView Width="15" Height="15" Data="{StaticResource Icon.Close}" />
                 </Button>

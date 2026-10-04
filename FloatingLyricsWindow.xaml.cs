@@ -29,9 +29,11 @@ public partial class FloatingLyricsWindow : Window
     public event Action<double, double>? PositionChangedByUser;
     public event Action<bool>? LockChangedByUser;
 
-    public FloatingLyricsWindow(double? savedLeft, double? savedTop, bool isLocked, MiyaIsland.Services.MusicSession music, string? savedMonitor = null)
+    public FloatingLyricsWindow(double? savedLeft, double? savedTop, bool isLocked, MiyaIsland.Services.MusicSession music, string? savedMonitor = null, MiyaIsland.Models.AppearanceSettings? preferences = null)
     {
         InitializeComponent();
+        _preferences = preferences ?? new MiyaIsland.Models.AppearanceSettings();
+        ApplyPreferences();
         _music = music;
         _music.StateChanged += RenderMusic;
         RenderMusic(_music.State);
@@ -150,22 +152,8 @@ public partial class FloatingLyricsWindow : Window
 
     private void ToggleExpanded()
     {
-        _expanded = !_expanded;
-        NextLyricText.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
-        CurrentLyricText.FontSize = (double)FindResource(_expanded ? "FontSize.FloatLyricDouble" : "FontSize.FloatLyric");
-        ExpandButton.ToolTip = _expanded ? "只显示当前句" : "显示下一句";
-
-        // 窗口大小不变，只让胶囊变高；圆角 22 → 24，边缘光晕随高度变化（GlassPolicy）
-        var height = _expanded ? ExpandedHeight : CollapsedHeight;
-        var radius = new CornerRadius(_expanded ? 24 : 22);
-        LyricBorder.CornerRadius = radius;
-        ShadowPlate.CornerRadius = radius;
-        UpdateClip();
-        GlassEdgeBlur.Radius = Math.Clamp(height * 0.2, 6, 22);
-        LyricHost.BeginAnimation(HeightProperty, new DoubleAnimation(height, TimeSpan.FromMilliseconds(240))
-        {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-        });
+        _preferences.LyricShowNext = !_preferences.LyricShowNext;
+        ApplyPreferences(); PreferencesChanged?.Invoke();
     }
 
     private Geometry IconGeometry(string key) => (Geometry)FindResource(key);
@@ -186,6 +174,7 @@ public partial class FloatingLyricsWindow : Window
             _ => state.NextLine
         };
         UpdateLyrics(current, next);
+        SetCover(state.Cover);
     }
     private void Close_Click(object sender, RoutedEventArgs e) => HideRequested?.Invoke();
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)

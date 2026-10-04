@@ -2,6 +2,11 @@ namespace MiyaIsland.Models;
 
 public sealed class AppearanceSettings
 {
+    public int LyricFontSize { get; set; } = 18;
+    public bool LyricShowNext { get; set; }
+    public bool LyricShowClock { get; set; } = true;
+    public string LyricAlignment { get; set; } = "Center";
+    public bool LyricShowCover { get; set; } = true;
     public string Nickname { get; set; } = "";
     public bool GreetingEnabled { get; set; } = true;
     public GreetingSource GreetingSource { get; set; }
