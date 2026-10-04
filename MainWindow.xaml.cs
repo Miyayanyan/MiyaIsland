@@ -163,14 +163,49 @@ public partial class MainWindow : Window
         if (e.ClickCount == 1)
         {
             if (!_expanded) Expand();
-            else if (!_appearance.IslandLocked && e.LeftButton == MouseButtonState.Pressed)
-            {
-                _snapTimer?.Stop();
-                DragMove();
-                _horizontalCenter = Left + Width / 2;
-                SnapAfterDrag();
-            }
+            else DragExpandedIsland(e);
         }
+    }
+
+    // 展开后，面板里的空白处也能拖动；按钮、输入框、滑块、下拉框、列表项和滚动条照常响应。
+    private void ExpandedContent_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!_expanded || e.ClickCount != 1 || IsInteractive(e.OriginalSource as DependencyObject)) return;
+        DragExpandedIsland(e);
+    }
+
+    private void DragExpandedIsland(MouseButtonEventArgs e)
+    {
+        if (_appearance.IslandLocked || e.LeftButton != MouseButtonState.Pressed) return;
+        e.Handled = true;
+        try
+        {
+            _snapTimer?.Stop();
+            DragMove();
+            _horizontalCenter = Left + Width / 2;
+            SnapAfterDrag();
+        }
+        catch (InvalidOperationException)
+        {
+            // 鼠标在拖动开始前就已松开，忽略即可。
+        }
+    }
+
+    private bool IsInteractive(DependencyObject? element)
+    {
+        while (element is not null)
+        {
+            if (element is System.Windows.Controls.Primitives.ButtonBase or System.Windows.Controls.Primitives.TextBoxBase
+                or System.Windows.Controls.PasswordBox or System.Windows.Controls.Slider or System.Windows.Controls.ComboBox
+                or System.Windows.Controls.ListBoxItem or System.Windows.Controls.Primitives.ScrollBar
+                or System.Windows.Controls.Primitives.Thumb or System.Windows.Documents.Hyperlink)
+                return true;
+            if (element == ExpandedContent) return false;
+            element = element is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(element)
+                : LogicalTreeHelper.GetParent(element);
+        }
+        return false;
     }
 
     private static T? FindVisualParent<T>(DependencyObject? element) where T : DependencyObject

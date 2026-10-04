@@ -80,7 +80,7 @@
             <ScaleTransform x:Name="IndicatorScaleTransform" ScaleX="1" ScaleY="1" />
           </Ellipse.RenderTransform>
         </Ellipse>
-      <Grid x:Name="HeaderContent" VerticalAlignment="Top" Height="42" Margin="12,0" MouseLeftButtonDown="Header_MouseLeftButtonDown">
+      <Grid x:Name="HeaderContent" VerticalAlignment="Top" Height="42" Margin="12,0" Background="Transparent" MouseLeftButtonDown="Header_MouseLeftButtonDown">
         <Grid.ColumnDefinitions><ColumnDefinition Width="9"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <DockPanel Grid.Column="1" Margin="9,0,7,0">
           <c:IconView x:Name="RestLockIcon" DockPanel.Dock="Right" Width="12" Height="12" Margin="4,0,0,0" Foreground="{DynamicResource Brush.Ink3}" Data="{StaticResource Icon.Lock}" Visibility="Collapsed"/>
@@ -105,7 +105,8 @@
       </Grid>
       <!-- 展开内容按最终尺寸排版，变形过程中只被裁剪，不会重排 -->
       <Grid x:Name="ExpandedContent" Width="402" Height="286" Margin="0,52,0,0" Opacity="0"
-            HorizontalAlignment="Center" VerticalAlignment="Top">
+            HorizontalAlignment="Center" VerticalAlignment="Top"
+            Background="Transparent" MouseLeftButtonDown="ExpandedContent_MouseLeftButtonDown">
         <Grid.RenderTransform>
           <TranslateTransform x:Name="ExpandedContentShift" />
         </Grid.RenderTransform>
