@@ -513,6 +513,7 @@ public partial class MainWindow : Window
         _floatingLyricsWindow = window;
         FloatingLyricsButton.Content = "关闭悬浮";
         ShowCompact(_appearance.Title);
+        window.SetLyricFont(CompactText.FontFamily);
         window.UpdateLyrics(_floatingCurrentText, _floatingNextText);
         window.Show();
     }
@@ -637,6 +638,7 @@ public partial class MainWindow : Window
     {
         var fontName = string.IsNullOrWhiteSpace(_appearance.FontFamily) ? "Segoe UI" : _appearance.FontFamily;
         CompactText.FontFamily = new FontFamily(fontName);
+        _floatingLyricsWindow?.SetLyricFont(CompactText.FontFamily);
         CompactText.Foreground = BrushFromHex(_appearance.TitleColor, Colors.White);
         if (_floatingLyricsWindow is not null)
             ShowCompact(_appearance.Title);

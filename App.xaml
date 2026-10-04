@@ -8,31 +8,12 @@
       <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="Themes/Tokens.xaml" />
         <ResourceDictionary Source="Themes/Icons.xaml" />
+        <ResourceDictionary Source="Themes/Controls.xaml" />
       </ResourceDictionary.MergedDictionaries>
 
-      <Style TargetType="Button">
-        <Setter Property="Foreground" Value="{DynamicResource Brush.Ink}" />
-        <Setter Property="Background" Value="{DynamicResource Brush.Control}" />
-        <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Padding" Value="10,6" />
+      <!-- 在 GPT 的玻璃按钮样式上补一个 3 DIP 外边距，沿用 v0.6.1 的按钮间距 -->
+      <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Margin" Value="3" />
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="Template">
-          <Setter.Value>
-            <ControlTemplate TargetType="Button">
-              <Border Background="{TemplateBinding Background}" CornerRadius="10" Padding="{TemplateBinding Padding}">
-                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-              </Border>
-            </ControlTemplate>
-          </Setter.Value>
-        </Setter>
-      </Style>
-      <Style TargetType="TextBox">
-        <Setter Property="Foreground" Value="{DynamicResource Brush.Ink}" />
-        <Setter Property="Background" Value="{DynamicResource Brush.Control}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Separator}" />
-        <Setter Property="CaretBrush" Value="{DynamicResource Brush.Ink}" />
-        <Setter Property="Padding" Value="8,6" />
       </Style>
     </ResourceDictionary>
   </Application.Resources>

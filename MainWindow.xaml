@@ -10,10 +10,10 @@
         TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="Grayscale"
         Loaded="Window_Loaded">
   <Window.Resources>
-    <Style x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+    <Style x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource Button.Icon}">
       <Setter Property="Width" Value="42" />
       <Setter Property="Height" Value="32" />
-      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="3,0" />
     </Style>
   </Window.Resources>
 
@@ -84,7 +84,7 @@
                      FontSize="{StaticResource FontSize.Body}" FontWeight="SemiBold" VerticalAlignment="Center"
                      TextTrimming="CharacterEllipsis" />
         </DockPanel>
-        <Button x:Name="IslandLockButton" Grid.Column="2" Style="{StaticResource NavButton}"
+        <Button x:Name="IslandLockButton" Grid.Column="2" Style="{StaticResource Button.Icon}"
                 Width="28" Height="28" Padding="0"
                 ToolTip="锁定灵动岛位置" Click="IslandLock_Click">
           <c:IconView x:Name="IslandLockIcon" Width="15" Height="15" Data="{StaticResource Icon.Unlock}" />
@@ -139,13 +139,13 @@
             <TextBlock x:Name="SongArtist" Grid.Row="1" Text="打开音乐软件后会显示在这里"
                        Foreground="{StaticResource MutedText}" Margin="0,3,0,8" TextTrimming="CharacterEllipsis" />
             <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center">
-              <Button ToolTip="上一首" Click="Previous_Click">
+              <Button Style="{StaticResource Button.Icon}" Width="36" Height="36" Margin="8,0" ToolTip="上一首" Click="Previous_Click">
                 <c:IconView Width="16" Height="16" Data="{StaticResource Icon.Prev}" />
               </Button>
-              <Button x:Name="PlayButton" Width="64" ToolTip="播放 / 暂停" Click="Play_Click">
+              <Button x:Name="PlayButton" Style="{StaticResource Button.Lens}" ToolTip="播放 / 暂停" Click="Play_Click">
                 <c:IconView x:Name="PlayIcon" Width="16" Height="16" Data="{StaticResource Icon.Play}" />
               </Button>
-              <Button ToolTip="下一首" Click="Next_Click">
+              <Button Style="{StaticResource Button.Icon}" Width="36" Height="36" Margin="8,0" ToolTip="下一首" Click="Next_Click">
                 <c:IconView Width="16" Height="16" Data="{StaticResource Icon.Next}" />
               </Button>
             </StackPanel>
@@ -187,9 +187,9 @@
                   <TextBlock x:Name="PlaybackTimeText" Text="00:00 / 00:00" Foreground="{DynamicResource Brush.Ink3}"
                              FontSize="{StaticResource FontSize.Micro}" Typography.NumeralAlignment="Tabular"
                              VerticalAlignment="Center" />
-                  <Button x:Name="FloatingLyricsButton" Grid.Column="1" Content="悬浮歌词" FontSize="{StaticResource FontSize.Micro}"
-                          Padding="8,3" Click="FloatingLyrics_Click" />
-                  <Button Grid.Column="2" Content="导入 LRC" FontSize="{StaticResource FontSize.Micro}" Padding="8,3" Click="ImportLyrics_Click" />
+                  <Button x:Name="FloatingLyricsButton" Grid.Column="1" Content="悬浮歌词"
+                          Click="FloatingLyrics_Click" />
+                  <Button Grid.Column="2" Content="导入 LRC" Click="ImportLyrics_Click" />
                 </Grid>
               </Grid>
             </Border>
@@ -208,9 +208,9 @@
                 <ColumnDefinition Width="130" />
                 <ColumnDefinition Width="54" />
               </Grid.ColumnDefinitions>
-              <TextBox x:Name="ReminderTitleInput" ToolTip="提醒内容" Margin="0,0,6,0" />
+              <TextBox x:Name="ReminderTitleInput" c:Placeholder.Text="提醒内容" Margin="0,0,6,0" />
               <TextBox x:Name="ReminderTimeInput" Grid.Column="1" Text="明天 09:00" ToolTip="例如：明天 09:00 或 2026-08-10 20:00" Margin="0,0,6,0" />
-              <Button Grid.Column="2" Content="添加" Click="AddReminder_Click" />
+              <Button Grid.Column="2" Style="{StaticResource Button.Primary}" Content="添加" Click="AddReminder_Click" />
             </Grid>
             <ListBox x:Name="ReminderList" Grid.Row="2" Background="Transparent" BorderThickness="0"
                      Foreground="White" MaxHeight="120" MouseDoubleClick="ReminderList_MouseDoubleClick">
@@ -238,11 +238,11 @@
               <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <TextBlock Text="新建下载" Foreground="White" FontSize="{StaticResource FontSize.Headline}" FontWeight="SemiBold" />
-            <TextBox x:Name="DownloadUrlInput" Grid.Row="1" Margin="0,9,0,6" ToolTip="粘贴直接下载链接" />
-            <Button Grid.Row="2" Content="选择保存位置并开始" Click="StartDownload_Click" />
+            <TextBox x:Name="DownloadUrlInput" Grid.Row="1" Margin="0,9,0,6" c:Placeholder.Text="粘贴 http 或 https 下载链接" />
+            <Button Grid.Row="2" Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Content="选择保存位置并开始" Click="StartDownload_Click" />
             <StackPanel Grid.Row="3" Margin="0,10,0,0">
               <TextBlock x:Name="DownloadStatus" Text="暂无下载" Foreground="{StaticResource MutedText}" />
-              <ProgressBar x:Name="DownloadProgress" Height="6" Margin="0,6,0,0" Maximum="100" />
+              <ProgressBar x:Name="DownloadProgress" Margin="0,8,0,0" Maximum="100" />
             </StackPanel>
           </Grid>
 
@@ -251,7 +251,7 @@
               <TextBlock Text="J-Space 快捷入口" Foreground="White" FontSize="{StaticResource FontSize.Headline}" FontWeight="SemiBold" />
               <TextBlock Text="点击后打开只属于我们的 J-Space。" Foreground="{StaticResource MutedText}"
                          Margin="0,8,0,12" TextWrapping="Wrap" />
-              <Button Content="打开 J-Space" Height="38" Click="OpenJSpace_Click" />
+              <Button Style="{StaticResource Button.Primary}" Content="打开 J-Space" Height="36" Click="OpenJSpace_Click" />
             </StackPanel>
           </Grid>
 
@@ -273,7 +273,7 @@
                 <ColumnDefinition Width="42" />
               </Grid.ColumnDefinitions>
               <TextBlock Text="亲密度" Foreground="{StaticResource MutedText}" VerticalAlignment="Center" />
-              <ProgressBar x:Name="PetAffectionBar" Grid.Column="1" Height="7" Maximum="100" Margin="8,0" />
+              <ProgressBar x:Name="PetAffectionBar" Grid.Column="1" Maximum="100" Margin="8,0" />
               <TextBlock Typography.NumeralAlignment="Tabular" x:Name="PetAffectionText" Grid.Column="2" Text="0" Foreground="White"
                          HorizontalAlignment="Right" VerticalAlignment="Center" />
             </Grid>
@@ -284,7 +284,7 @@
                 <ColumnDefinition Width="42" />
               </Grid.ColumnDefinitions>
               <TextBlock Text="精力" Foreground="{StaticResource MutedText}" VerticalAlignment="Center" />
-              <ProgressBar x:Name="PetEnergyBar" Grid.Column="1" Height="7" Maximum="100" Margin="8,0" />
+              <ProgressBar x:Name="PetEnergyBar" Grid.Column="1" Maximum="100" Margin="8,0" />
               <TextBlock Typography.NumeralAlignment="Tabular" x:Name="PetEnergyText" Grid.Column="2" Text="100" Foreground="White"
                          HorizontalAlignment="Right" VerticalAlignment="Center" />
             </Grid>
@@ -306,10 +306,10 @@
                 <TextBlock Text="个性化设置" Foreground="White" FontSize="{StaticResource FontSize.Headline}" FontWeight="SemiBold" />
 
                 <TextBlock Text="顶栏名称（待机时显示）" Foreground="{StaticResource MutedText}" Margin="2,10,0,4" />
-                <TextBox x:Name="TitleInput" TextChanged="AppearanceControl_Changed" />
+                <TextBox x:Name="TitleInput" c:Placeholder.Text="Miya Island" TextChanged="AppearanceControl_Changed" />
 
                 <TextBlock Text="标题字体" Foreground="{StaticResource MutedText}" Margin="2,8,0,4" />
-                <ComboBox x:Name="FontFamilyCombo" Height="30" SelectionChanged="AppearanceControl_Changed" />
+                <ComboBox x:Name="FontFamilyCombo" ItemTemplate="{StaticResource FontFamilyItemTemplate}" SelectionChanged="AppearanceControl_Changed" />
 
                 <StackPanel Orientation="Horizontal" Margin="0,7,0,0">
                   <Button x:Name="TitleColorButton" Content="选择文字颜色" Click="ChooseTitleColor_Click" />
@@ -321,10 +321,10 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                   </Grid.ColumnDefinitions>
-                  <CheckBox x:Name="BreathingCheck" Content="开启呼吸灯" Foreground="White"
+                  <CheckBox x:Name="BreathingCheck" Style="{StaticResource ToggleSwitch}" Content="开启呼吸灯" Margin="0,0,10,0"
                             VerticalAlignment="Center" Checked="AppearanceControl_Changed"
                             Unchecked="AppearanceControl_Changed" />
-                  <ComboBox x:Name="BreathingSpeedCombo" Grid.Column="1" Width="92" Height="28"
+                  <ComboBox x:Name="BreathingSpeedCombo" Grid.Column="1" Width="92"
                             SelectionChanged="AppearanceControl_Changed">
                     <ComboBoxItem Content="慢速" />
                     <ComboBoxItem Content="正常" />
@@ -345,7 +345,7 @@
                              HorizontalAlignment="Right" VerticalAlignment="Center" />
                 </Grid>
 
-                <CheckBox x:Name="AutoCollapseCheck" Content="鼠标离开后自动收起" Foreground="White"
+                <CheckBox x:Name="AutoCollapseCheck" Style="{StaticResource ToggleSwitch}" Content="鼠标离开后自动收起"
                           Margin="2,8,2,4" Checked="AppearanceControl_Changed"
                           Unchecked="AppearanceControl_Changed" />
 
@@ -353,7 +353,7 @@
                   <Button Content="保存设置" Click="SaveAppearance_Click" />
                   <Button Content="恢复默认" Click="ResetAppearance_Click" />
                   <Button Content="重新居中" Click="CenterWindow_Click" />
-                  <Button Content="退出" Background="#FF6F3340" Click="Exit_Click" />
+                  <Button Style="{StaticResource Button.Danger}" Margin="3" Content="退出" Click="Exit_Click" />
                 </StackPanel>
                 <TextBlock Text="设置会保存在本机。点击顶栏锁图标可锁定位置。" Foreground="{StaticResource MutedText}"
                            Margin="2,7,0,0" />

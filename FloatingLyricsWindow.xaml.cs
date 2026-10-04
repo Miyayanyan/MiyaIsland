@@ -62,6 +62,13 @@ public partial class FloatingLyricsWindow : Window
         }
     }
 
+    // 与小岛收起态使用同一个“标题字体”
+    public void SetLyricFont(FontFamily fontFamily)
+    {
+        CurrentLyricText.FontFamily = fontFamily;
+        NextLyricText.FontFamily = fontFamily;
+    }
+
     private void UpdateClock() =>
         ClockText.Text = DateTime.Now.ToString("tt h:mm", CultureInfo.GetCultureInfo("zh-CN"));
 
