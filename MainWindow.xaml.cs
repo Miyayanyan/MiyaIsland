@@ -110,7 +110,7 @@ public partial class MainWindow : Window
         }
         catch
         {
-            CompactText.Text = "音乐服务暂不可用";
+            ShowCompact("音乐服务暂不可用");
         }
 
         _settingVolume = true;
@@ -176,7 +176,7 @@ public partial class MainWindow : Window
         _appearance.IslandLocked = !_appearance.IslandLocked;
         UpdateIslandLockVisual();
         try { _appearanceService.Save(_appearance); } catch { }
-        CompactText.Text = _appearance.IslandLocked ? "灵动岛位置已锁定" : "灵动岛位置已解锁";
+        ShowCompact(_appearance.IslandLocked ? "灵动岛位置已锁定" : "灵动岛位置已解锁");
     }
 
     private void UpdateIslandLockVisual()
@@ -291,7 +291,7 @@ public partial class MainWindow : Window
 
             if (!snapshot.HasSession)
             {
-                CompactText.Text = _appearance.Title;
+                ShowCompact(_appearance.Title);
                 PreviousLyricText.Text = string.Empty;
                 CurrentLyricText.Text = "播放音乐后自动匹配歌词";
                 NextLyricText.Text = string.Empty;
@@ -376,22 +376,22 @@ public partial class MainWindow : Window
     private void SetCompactMusicDisplay(string musicText)
     {
         if (_floatingLyricsWindow is not null)
-            CompactText.Text = _appearance.Title;
+            ShowCompact(_appearance.Title);
         else if (!_expanded)
-            CompactText.Text = musicText;
+            ShowCompact(musicText);
     }
 
     private void RestoreCompactMusicDisplay()
     {
         if (string.IsNullOrWhiteSpace(_currentTrackKey))
         {
-            CompactText.Text = _appearance.Title;
+            ShowCompact(_appearance.Title);
             return;
         }
 
-        CompactText.Text = _lyricLines.Count > 0 && !string.IsNullOrWhiteSpace(_floatingCurrentText)
+        ShowCompact(_lyricLines.Count > 0 && !string.IsNullOrWhiteSpace(_floatingCurrentText)
             ? _floatingCurrentText
-            : $"♫  {_currentTrackTitle}";
+            : $"♫  {_currentTrackTitle}");
     }
 
     private void UpdateFloatingLyrics(string current, string next)
@@ -402,6 +402,36 @@ public partial class MainWindow : Window
     }
 
     private Geometry IconGeometry(string key) => (Geometry)FindResource(key);
+
+    // 收起态文字左侧的独立图标位。旧代码在文字前拼 ♫ / ⏰ / ⇩ 字符，
+    // 这里把它们换成矢量图标，调用处的文字保持不变。
+    private void ShowCompact(string text)
+    {
+        string? iconKey = null;
+        foreach (var (prefix, key) in CompactPrefixes)
+        {
+            if (!text.StartsWith(prefix, StringComparison.Ordinal)) continue;
+            iconKey = key;
+            text = text[prefix.Length..].TrimStart();
+            break;
+        }
+
+        CompactText.Text = text;
+        if (iconKey is null)
+        {
+            CompactIcon.Visibility = Visibility.Collapsed;
+            return;
+        }
+        CompactIcon.Data = IconGeometry(iconKey);
+        CompactIcon.Visibility = Visibility.Visible;
+    }
+
+    private static readonly (string Prefix, string IconKey)[] CompactPrefixes =
+    [
+        ("♫", "Icon.Music"),
+        ("⏰", "Icon.Bell"),
+        ("⇩", "Icon.Download")
+    ];
 
     private static string FormatTime(TimeSpan time) =>
         time.TotalHours >= 1 ? time.ToString(@"h\:mm\:ss") : time.ToString(@"m\:ss");
@@ -439,7 +469,7 @@ public partial class MainWindow : Window
 
             _lyricLines = imported;
             CurrentLyricText.Text = $"已导入 {_lyricLines.Count} 行同步歌词";
-            CompactText.Text = "歌词导入成功";
+            ShowCompact("歌词导入成功");
         }
         catch (Exception ex)
         {
@@ -482,7 +512,7 @@ public partial class MainWindow : Window
 
         _floatingLyricsWindow = window;
         FloatingLyricsButton.Content = "关闭悬浮";
-        CompactText.Text = _appearance.Title;
+        ShowCompact(_appearance.Title);
         window.UpdateLyrics(_floatingCurrentText, _floatingNextText);
         window.Show();
     }
@@ -554,7 +584,7 @@ public partial class MainWindow : Window
             Left + (Width - IslandHost.ActualWidth * scale) / 2,
             Top + CanvasMargin * scale,
             IslandHost.ActualWidth * scale);
-        CompactText.Text = "小公主回来啦";
+        ShowCompact("小公主回来啦");
     }
 
     private void UpdatePetPanel()
@@ -609,7 +639,7 @@ public partial class MainWindow : Window
         CompactText.FontFamily = new FontFamily(fontName);
         CompactText.Foreground = BrushFromHex(_appearance.TitleColor, Colors.White);
         if (_floatingLyricsWindow is not null)
-            CompactText.Text = _appearance.Title;
+            ShowCompact(_appearance.Title);
         StatusIndicator.Fill = BrushFromHex(_appearance.IndicatorColor, Color.FromRgb(139, 124, 255));
 
         var scale = GetScale();
@@ -755,7 +785,7 @@ public partial class MainWindow : Window
     {
         ReadAppearanceControls();
         ApplyAndSaveAppearance(resizeWindow: true);
-        CompactText.Text = "个性化设置已保存";
+        ShowCompact("个性化设置已保存");
     }
 
     private void ResetAppearance_Click(object sender, RoutedEventArgs e)
@@ -766,7 +796,7 @@ public partial class MainWindow : Window
         UpdateIslandLockVisual();
         _appearanceReady = true;
         ApplyAndSaveAppearance(resizeWindow: true);
-        CompactText.Text = "已恢复默认外观";
+        ShowCompact("已恢复默认外观");
     }
 
     private void AddReminder_Click(object sender, RoutedEventArgs e)
@@ -774,20 +804,20 @@ public partial class MainWindow : Window
         var title = ReminderTitleInput.Text.Trim();
         if (string.IsNullOrWhiteSpace(title))
         {
-            CompactText.Text = "先写提醒内容呀";
+            ShowCompact("先写提醒内容呀");
             return;
         }
 
         if (!TryParseFriendlyDate(ReminderTimeInput.Text.Trim(), out var dueAt))
         {
-            CompactText.Text = "时间格式不对，试试：明天 09:00";
+            ShowCompact("时间格式不对，试试：明天 09:00");
             return;
         }
 
         _reminders.Add(new Reminder { Title = title, DueAt = dueAt });
         SortAndSaveReminders();
         ReminderTitleInput.Clear();
-        CompactText.Text = $"已添加：{title}";
+        ShowCompact($"已添加：{title}");
     }
 
     private static bool TryParseFriendlyDate(string value, out DateTime result)
@@ -819,7 +849,7 @@ public partial class MainWindow : Window
         if (ReminderList.SelectedItem is not Reminder reminder) return;
         _reminders.Remove(reminder);
         _reminderService.Save(_reminders);
-        CompactText.Text = "提醒已删除";
+        ShowCompact("提醒已删除");
     }
 
     private void SortAndSaveReminders()
@@ -836,7 +866,7 @@ public partial class MainWindow : Window
         if (due is null) return;
         due.Notified = true;
         _reminderService.Save(_reminders);
-        CompactText.Text = $"⏰ {due.Title}";
+        ShowCompact($"⏰ {due.Title}");
         ShowPanel(ReminderPanel);
         Expand();
         Activate();
@@ -847,7 +877,7 @@ public partial class MainWindow : Window
         if (!Uri.TryCreate(DownloadUrlInput.Text.Trim(), UriKind.Absolute, out var uri) ||
             (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
         {
-            CompactText.Text = "请粘贴 http 或 https 下载链接";
+            ShowCompact("请粘贴 http 或 https 下载链接");
             return;
         }
 
@@ -860,7 +890,7 @@ public partial class MainWindow : Window
         {
             DownloadProgress.Value = info.Percent;
             DownloadStatus.Text = $"{info.FileName} · {info.Status}";
-            CompactText.Text = $"⇩ {info.FileName} · {info.Status}";
+            ShowCompact($"⇩ {info.FileName} · {info.Status}");
         });
 
         try
@@ -870,7 +900,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             DownloadStatus.Text = $"下载失败：{ex.Message}";
-            CompactText.Text = "下载失败";
+            ShowCompact("下载失败");
         }
     }
 
