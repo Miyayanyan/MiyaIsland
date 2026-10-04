@@ -57,6 +57,22 @@
   <SolidColorBrush x:Key="Brush.Separator" Color="#1AFFFFFF" />
   <SolidColorBrush x:Key="Brush.Lens" Color="#24FFFFFF" />
 
+  <!-- Liquid Glass 层（Midnight）。数值来自 JoyTaung Figma → Thor GlassPolicy，见设计方案页。 -->
+  <LinearGradientBrush x:Key="Brush.GlassSheen" StartPoint="0,0" EndPoint="0,1">
+    <GradientStop Offset="0" Color="#1AFFFFFF" />
+    <GradientStop Offset="0.46" Color="#00FFFFFF" />
+    <GradientStop Offset="1" Color="#2E000000" />
+  </LinearGradientBrush>
+  <SolidColorBrush x:Key="Brush.GlassEdge" Color="#30FFFFFF" />
+  <RadialGradientBrush x:Key="Brush.GlassRimTopLeft" GradientOrigin="0.06,0" Center="0.06,0" RadiusX="0.7" RadiusY="1.3" Opacity="0.45">
+    <GradientStop Offset="0" Color="#F2FFFFFF" />
+    <GradientStop Offset="0.6" Color="#00FFFFFF" />
+  </RadialGradientBrush>
+  <RadialGradientBrush x:Key="Brush.GlassRimBottomRight" GradientOrigin="0.96,1" Center="0.96,1" RadiusX="0.7" RadiusY="1.3" Opacity="0.45">
+    <GradientStop Offset="0" Color="#B3FFFFFF" />
+    <GradientStop Offset="0.6" Color="#00FFFFFF" />
+  </RadialGradientBrush>
+
   <!-- 圆角 -->
   <CornerRadius x:Key="Radius.XL">26</CornerRadius>
   <CornerRadius x:Key="Radius.L">24</CornerRadius>

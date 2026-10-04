@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using MiyaIsland.Controls;
 using MiyaIsland.Models;
 using MiyaIsland.Services;
 using Color = System.Windows.Media.Color;
@@ -25,6 +26,30 @@ public partial class MainWindow : Window
     private const double CollapsedHeight = 42;
     private const double ExpandedWidth = 430;
     private const double ExpandedHeight = 360;
+    private const double ExpandedRadius = 26;
+    // 固定画布四周的阴影边距（未缩放的 DIP）
+    private const double CanvasMargin = 24;
+    private const double CanvasWidth = ExpandedWidth + CanvasMargin * 2;
+    private const double CanvasHeight = ExpandedHeight + CanvasMargin * 2;
+    private const double ExpandMilliseconds = 340;
+    private const double CollapseMilliseconds = 260;
+
+    public static readonly DependencyProperty MorphProgressProperty = DependencyProperty.Register(
+        nameof(MorphProgress), typeof(double), typeof(MainWindow),
+        new PropertyMetadata(1.0, (d, _) => ((MainWindow)d).ApplyMorph()));
+
+    private readonly record struct IslandShape(double Width, double Height, double Radius);
+    private static readonly IslandShape CollapsedShape = new(CollapsedWidth, CollapsedHeight, CollapsedHeight / 2);
+    private static readonly IslandShape ExpandedShape = new(ExpandedWidth, ExpandedHeight, ExpandedRadius);
+    private readonly IEasingFunction _expandEase = new SpringEase();
+    private readonly IEasingFunction _collapseEase = new CubicEase { EasingMode = EasingMode.EaseInOut };
+    private IslandShape _shapeFrom = CollapsedShape;
+    private IslandShape _shapeTo = CollapsedShape;
+    private IslandShape _currentShape = CollapsedShape;
+    private bool _morphExpanding;
+    private double _morphMilliseconds = ExpandMilliseconds;
+    private double _contentOpacityFrom;
+    private double _appliedScale = 1;
 
     private readonly MediaService _media = new();
     private readonly VolumeService _volume = new();
@@ -96,21 +121,28 @@ public partial class MainWindow : Window
         _reminderTimer.Start();
     }
 
+    public double MorphProgress
+    {
+        get => (double)GetValue(MorphProgressProperty);
+        set => SetValue(MorphProgressProperty, value);
+    }
+
     private void CenterAtTop()
     {
         var area = SystemParameters.WorkArea;
         Left = area.Left + (area.Width - Width) / 2;
-        Top = area.Top + 8;
+        // 画布顶部有阴影边距，让岛本身仍然距离屏幕顶部 8 DIP
+        Top = area.Top + 8 - CanvasMargin * GetScale();
         _horizontalCenter = Left + Width / 2;
     }
 
-    private void Window_MouseEnter(object sender, MouseEventArgs e) => Expand();
+    private void Island_MouseEnter(object sender, MouseEventArgs e) => Expand();
 
-    private async void Window_MouseLeave(object sender, MouseEventArgs e)
+    private async void Island_MouseLeave(object sender, MouseEventArgs e)
     {
         if (AutoCollapseCheck.IsChecked != true) return;
         await Task.Delay(350);
-        if (!IsMouseOver) Collapse();
+        if (!IslandHost.IsMouseOver) Collapse();
     }
 
     private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -124,7 +156,7 @@ public partial class MainWindow : Window
             else if (!_appearance.IslandLocked && e.LeftButton == MouseButtonState.Pressed)
             {
                 DragMove();
-                _horizontalCenter = Left + GetTargetHalfWidth();
+                _horizontalCenter = Left + Width / 2;
             }
         }
     }
@@ -158,39 +190,90 @@ public partial class MainWindow : Window
     {
         if (_expanded) return;
         _expanded = true;
-        AnimateSize(ExpandedWidth, ExpandedHeight);
-        ExpandedContent.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(180)));
+        MorphTo(ExpandedShape, expanding: true);
     }
 
     private void Collapse()
     {
         if (!_expanded) return;
         _expanded = false;
-        ExpandedContent.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(120)));
-        AnimateSize(CollapsedWidth, CollapsedHeight);
+        MorphTo(CollapsedShape, expanding: false);
     }
 
-    private void AnimateSize(double width, double height)
+    // 窗口大小不变，只让岛变形。一个进度值同时驱动尺寸、圆角、阴影和内容透明度，
+    // 打断时从当前形状继续，不会跳。
+    private void MorphTo(IslandShape target, bool expanding)
     {
-        var scale = GetScale();
-        width *= scale;
-        height *= scale;
-
-        // ActualWidth changes continuously during the animation. Reusing it to
-        // calculate the centre makes rapid enter/leave cycles accumulate a small
-        // horizontal error. Keep one stable centre and always position both sizes
-        // from that same anchor instead.
-        if (double.IsNaN(_horizontalCenter))
-            _horizontalCenter = Left + Width / 2;
-
-        var duration = TimeSpan.FromMilliseconds(220);
-        BeginAnimation(WidthProperty, new DoubleAnimation(width, duration) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-        BeginAnimation(HeightProperty, new DoubleAnimation(height, duration) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-        Left = _horizontalCenter - width / 2;
+        _shapeFrom = _currentShape;
+        _shapeTo = target;
+        _morphExpanding = expanding;
+        _morphMilliseconds = expanding ? ExpandMilliseconds : CollapseMilliseconds;
+        _contentOpacityFrom = ExpandedContent.Opacity;
+        BeginAnimation(MorphProgressProperty, null);
+        MorphProgress = 0;
+        BeginAnimation(MorphProgressProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(_morphMilliseconds)));
     }
 
-    private double GetTargetHalfWidth() =>
-        (_expanded ? ExpandedWidth : CollapsedWidth) * GetScale() / 2;
+    private void ApplyMorph()
+    {
+        if (IslandHost is null) return;
+        var progress = MorphProgress;
+        var eased = (_morphExpanding ? _expandEase : _collapseEase).Ease(progress);
+        SetIslandShape(new IslandShape(
+            Lerp(_shapeFrom.Width, _shapeTo.Width, eased),
+            Lerp(_shapeFrom.Height, _shapeTo.Height, eased),
+            Lerp(_shapeFrom.Radius, _shapeTo.Radius, eased)));
+
+        // 展开：120ms 后用 180ms 淡入并上移 4px；收起：前 100ms 淡出
+        var elapsed = progress * _morphMilliseconds;
+        double opacity;
+        if (_morphExpanding)
+        {
+            var t = Math.Clamp((elapsed - 120) / 180, 0, 1);
+            opacity = Lerp(_contentOpacityFrom, 1, t);
+            ExpandedContentShift.Y = Math.Round((1 - t) * 4);
+        }
+        else
+        {
+            opacity = Lerp(_contentOpacityFrom, 0, Math.Clamp(elapsed / 100, 0, 1));
+            ExpandedContentShift.Y = 0;
+        }
+        ExpandedContent.Opacity = opacity;
+        ExpandedContent.IsHitTestVisible = _morphExpanding;
+    }
+
+    private void SetIslandShape(IslandShape shape)
+    {
+        _currentShape = shape;
+        IslandHost.Width = shape.Width;
+        IslandHost.Height = shape.Height;
+        var radius = new CornerRadius(shape.Radius);
+        IslandBorder.CornerRadius = radius;
+        ShadowPlate.CornerRadius = radius;
+        IslandBorder.Clip = new RectangleGeometry(new Rect(0, 0, shape.Width, shape.Height), shape.Radius, shape.Radius);
+
+        // 阴影从 E2（收起）过渡到 E3（展开）
+        var expandedness = Math.Clamp((shape.Height - CollapsedHeight) / (ExpandedHeight - CollapsedHeight), 0, 1);
+        IslandShadow.BlurRadius = Lerp(18, 34, expandedness);
+        IslandShadow.ShadowDepth = Lerp(4, 10, expandedness);
+        IslandShadow.Opacity = Lerp(0.38, 0.45, expandedness);
+
+        // GlassPolicy：边缘带 = clamp(0.2h, 6, 22)
+        var band = Math.Clamp(shape.Height * 0.2, 6, 22);
+        GlassEdge.BorderThickness = new Thickness(Math.Max(2, band * 0.3));
+        GlassEdgeBlur.Radius = band;
+    }
+
+    private void SnapIslandShape()
+    {
+        BeginAnimation(MorphProgressProperty, null);
+        SetIslandShape(_expanded ? ExpandedShape : CollapsedShape);
+        ExpandedContent.Opacity = _expanded ? 1 : 0;
+        ExpandedContentShift.Y = 0;
+        ExpandedContent.IsHitTestVisible = _expanded;
+    }
+
+    private static double Lerp(double from, double to, double t) => from + (to - from) * t;
 
     private async Task RefreshMediaAsync()
     {
@@ -466,7 +549,11 @@ public partial class MainWindow : Window
             ShowPet();
         }
 
-        _petWindow?.RecallToIsland(Left, Top, Width);
+        var scale = GetScale();
+        _petWindow?.RecallToIsland(
+            Left + (Width - IslandHost.ActualWidth * scale) / 2,
+            Top + CanvasMargin * scale,
+            IslandHost.ActualWidth * scale);
         CompactText.Text = "小公主回来啦";
     }
 
@@ -534,11 +621,17 @@ public partial class MainWindow : Window
         if (!resizeWindow) return;
         if (IsLoaded && double.IsNaN(_horizontalCenter))
             _horizontalCenter = Left + Width / 2;
-        BeginAnimation(WidthProperty, null);
-        BeginAnimation(HeightProperty, null);
-        Width = (_expanded ? ExpandedWidth : CollapsedWidth) * scale;
-        Height = (_expanded ? ExpandedHeight : CollapsedHeight) * scale;
-        if (IsLoaded) Left = _horizontalCenter - Width / 2;
+        // 缩放变化时，保持岛的顶部和水平中心不动
+        var islandTop = Top + CanvasMargin * _appliedScale;
+        Width = CanvasWidth * scale;
+        Height = CanvasHeight * scale;
+        _appliedScale = scale;
+        SnapIslandShape();
+        if (IsLoaded)
+        {
+            Left = _horizontalCenter - Width / 2;
+            Top = islandTop - CanvasMargin * scale;
+        }
     }
 
     private double GetScale() => Math.Clamp(_appearance.ScalePercent, 70, 160) / 100.0;

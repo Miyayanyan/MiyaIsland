@@ -3,12 +3,12 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:c="clr-namespace:MiyaIsland.Controls"
         Title="Miya Island"
-        Width="210" Height="42"
+        Width="478" Height="408"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True"
         FontFamily="{StaticResource Font.UI}" UseLayoutRounding="True"
         TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="Grayscale"
-        Loaded="Window_Loaded" MouseEnter="Window_MouseEnter" MouseLeave="Window_MouseLeave">
+        Loaded="Window_Loaded">
   <Window.Resources>
     <Style x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="Width" Value="42" />
@@ -17,18 +17,53 @@
     </Style>
   </Window.Resources>
 
-  <Border x:Name="IslandBorder" Background="{StaticResource IslandBackground}" CornerRadius="22"
-          BorderBrush="{DynamicResource Brush.IslandBorder}" BorderThickness="1" ClipToBounds="True">
-    <Border.LayoutTransform>
+  <!--
+    固定画布：窗口大小不随展开 / 收起变化，四周留出阴影边距。
+    透明像素会把鼠标点击穿透给下面的窗口，只有岛本身（和很淡的阴影）接收鼠标。
+  -->
+  <Grid x:Name="IslandCanvas" Width="478" Height="408">
+    <Grid.LayoutTransform>
       <ScaleTransform x:Name="IslandScaleTransform" ScaleX="1" ScaleY="1" />
-    </Border.LayoutTransform>
-    <Grid>
-      <Grid.RowDefinitions>
-        <RowDefinition Height="40" />
-        <RowDefinition Height="*" />
-      </Grid.RowDefinitions>
+    </Grid.LayoutTransform>
 
-      <Grid Grid.Row="0" Margin="12,0" MouseLeftButtonDown="Header_MouseLeftButtonDown">
+    <Grid x:Name="IslandHost" Width="210" Height="42" Margin="0,24,0,0"
+          HorizontalAlignment="Center" VerticalAlignment="Top"
+          MouseEnter="Island_MouseEnter" MouseLeave="Island_MouseLeave">
+      <!-- L0 投影板 + L1 底色：Effect 只加在这里，不包住任何文字 -->
+      <Border x:Name="ShadowPlate" CornerRadius="21" IsHitTestVisible="False"
+              Background="{DynamicResource Brush.IslandBase}">
+        <Border.Effect>
+          <DropShadowEffect x:Name="IslandShadow" Color="Black" Direction="270" ShadowDepth="4"
+                            BlurRadius="18" Opacity="0.38" RenderingBias="Performance" />
+        </Border.Effect>
+      </Border>
+
+      <Border x:Name="IslandBorder" CornerRadius="21" Background="Transparent">
+        <Grid>
+          <!-- L2 颗粒 -->
+          <Border CornerRadius="{Binding CornerRadius, ElementName=IslandBorder}" Opacity="0.08" IsHitTestVisible="False">
+            <Border.Background>
+              <ImageBrush ImageSource="pack://application:,,,/Assets/noise.png" TileMode="Tile" Stretch="None"
+                          Viewport="0,0,128,128" ViewportUnits="Absolute" />
+            </Border.Background>
+          </Border>
+          <!-- L4 顶亮底暗的体积感 -->
+          <Border CornerRadius="{Binding CornerRadius, ElementName=IslandBorder}" IsHitTestVisible="False"
+                  Background="{DynamicResource Brush.GlassSheen}" />
+          <!-- L3 液化边缘光晕带：粗细和模糊随高度变化（GlassPolicy） -->
+          <Border x:Name="GlassEdge" CornerRadius="{Binding CornerRadius, ElementName=IslandBorder}" IsHitTestVisible="False"
+                  BorderBrush="{DynamicResource Brush.GlassEdge}" BorderThickness="3">
+            <Border.Effect>
+              <BlurEffect x:Name="GlassEdgeBlur" Radius="8" RenderingBias="Performance" />
+            </Border.Effect>
+          </Border>
+          <!-- L5/L6 双向高光描边：左上亮、右下次亮 -->
+          <Border CornerRadius="{Binding CornerRadius, ElementName=IslandBorder}" IsHitTestVisible="False"
+                  BorderThickness="1.2" BorderBrush="{DynamicResource Brush.GlassRimTopLeft}" />
+          <Border CornerRadius="{Binding CornerRadius, ElementName=IslandBorder}" IsHitTestVisible="False"
+                  BorderThickness="1.2" BorderBrush="{DynamicResource Brush.GlassRimBottomRight}" />
+
+      <Grid VerticalAlignment="Top" Height="42" Margin="12,0" MouseLeftButtonDown="Header_MouseLeftButtonDown">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="*" />
@@ -53,7 +88,12 @@
                     Foreground="{StaticResource MutedText}" VerticalAlignment="Center" />
       </Grid>
 
-      <Grid x:Name="ExpandedContent" Grid.Row="1" Margin="12,4,12,12" Opacity="0">
+      <!-- 展开内容按最终尺寸排版，变形过程中只被裁剪，不会重排 -->
+      <Grid x:Name="ExpandedContent" Width="406" Height="304" Margin="0,44,0,0" Opacity="0"
+            HorizontalAlignment="Center" VerticalAlignment="Top">
+        <Grid.RenderTransform>
+          <TranslateTransform x:Name="ExpandedContentShift" />
+        </Grid.RenderTransform>
         <Grid.RowDefinitions>
           <RowDefinition Height="42" />
           <RowDefinition Height="*" />
@@ -317,6 +357,8 @@
           </Grid>
         </Grid>
       </Grid>
+        </Grid>
+      </Border>
     </Grid>
-  </Border>
+  </Grid>
 </Window>
