@@ -53,11 +53,18 @@ public partial class MainWindow : Window
 
     private readonly MediaService _media = new();
     private readonly VolumeService _volume = new();
-    private readonly ReminderService _reminderService = new();
+    private readonly TaskStore _taskStore = new();
+    private readonly List<TaskItem> _tasks = [];
+    private readonly ReminderScheduler _scheduler;
+    private readonly Queue<(TaskItem Task, DateTime Occurrence)> _reminderQueue = new();
+    private (TaskItem Task, DateTime Occurrence)? _activeReminder;
+    private bool _reminderPreviousExpanded;
+    private static readonly IslandShape RemindShape = new(380, 136, 26);
+    private UIElement? _targetContent;
+    private readonly Dictionary<UIElement, double> _layerOpacities = [];
     private readonly DownloadService _download = new();
     private readonly LyricService _lyrics = new();
     private readonly AppearanceSettingsService _appearanceService = new();
-    private readonly ObservableCollection<Reminder> _reminders = [];
     private readonly DispatcherTimer _mediaTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly DispatcherTimer _reminderTimer = new() { Interval = TimeSpan.FromSeconds(10) };
     private bool _expanded;
@@ -85,9 +92,13 @@ public partial class MainWindow : Window
         UpdateIslandLockVisual();
         _appearanceReady = true;
 
-        ReminderList.ItemsSource = _reminders;
-        foreach (var reminder in _reminderService.Load().OrderBy(r => r.DueAt))
-            _reminders.Add(reminder);
+        _tasks.AddRange(_taskStore.Load());
+        _scheduler = new ReminderScheduler(_tasks);
+        var startup = _scheduler.CatchUpOnStartup(DateTime.Now);
+        _taskStore.Save(_tasks);
+        TasksPanel.Attach(_tasks, _scheduler);
+        TasksPanel.Changed += () => _taskStore.Save(_tasks);
+        if (startup.OverdueCount > 0) ShowCompact($"有 {startup.OverdueCount} 件过期任务");
 
         _mediaTimer.Tick += async (_, _) => await RefreshMediaAsync();
         _reminderTimer.Tick += (_, _) => CheckReminders();
@@ -137,7 +148,7 @@ public partial class MainWindow : Window
     {
         if (AutoCollapseCheck.IsChecked != true) return;
         await Task.Delay(350);
-        if (!IslandHost.IsMouseOver) Collapse();
+        if (!IslandHost.IsMouseOver && _activeReminder is null) Collapse();
     }
 
     private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -183,14 +194,14 @@ public partial class MainWindow : Window
 
     private void Expand()
     {
-        if (_expanded) return;
+        if (_expanded || _activeReminder is not null) return;
         _expanded = true;
         MorphTo(ExpandedShape, expanding: true);
     }
 
     private void Collapse()
     {
-        if (!_expanded) return;
+        if (!_expanded || _activeReminder is not null) return;
         _expanded = false;
         MorphTo(CollapsedShape, expanding: false);
     }
@@ -203,7 +214,10 @@ public partial class MainWindow : Window
         _shapeTo = target;
         _morphExpanding = expanding;
         _morphMilliseconds = expanding ? ExpandMilliseconds : CollapseMilliseconds;
-        _contentOpacityFrom = ExpandedContent.Opacity;
+        _targetContent = _activeReminder is not null ? ReminderContent : _expanded ? ExpandedContent : null;
+        _layerOpacities[ExpandedContent] = ExpandedContent.Opacity;
+        _layerOpacities[ReminderContent] = ReminderContent.Opacity;
+        _contentOpacityFrom = _targetContent?.Opacity ?? 0;
         BeginAnimation(MorphProgressProperty, null);
         MorphProgress = 0;
         BeginAnimation(MorphProgressProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(_morphMilliseconds)));
@@ -233,8 +247,11 @@ public partial class MainWindow : Window
             opacity = Lerp(_contentOpacityFrom, 0, Math.Clamp(elapsed / 100, 0, 1));
             ExpandedContentShift.Y = 0;
         }
-        ExpandedContent.Opacity = opacity;
-        ExpandedContent.IsHitTestVisible = _morphExpanding;
+        foreach (var layer in new UIElement[] { ExpandedContent, ReminderContent })
+        {
+            layer.Opacity = layer == _targetContent ? opacity : Lerp(_layerOpacities.GetValueOrDefault(layer), 0, Math.Clamp(elapsed / 100, 0, 1));
+            layer.IsHitTestVisible = layer == _targetContent;
+        }
     }
 
     private void SetIslandShape(IslandShape shape)
@@ -262,8 +279,10 @@ public partial class MainWindow : Window
     private void SnapIslandShape()
     {
         BeginAnimation(MorphProgressProperty, null);
-        SetIslandShape(_expanded ? ExpandedShape : CollapsedShape);
-        ExpandedContent.Opacity = _expanded ? 1 : 0;
+        SetIslandShape(_activeReminder is not null ? RemindShape : _expanded ? ExpandedShape : CollapsedShape);
+        ExpandedContent.Opacity = _expanded && _activeReminder is null ? 1 : 0;
+        ReminderContent.Opacity = _activeReminder is not null ? 1 : 0;
+        ReminderContent.IsHitTestVisible = _activeReminder is not null;
         ExpandedContentShift.Y = 0;
         ExpandedContent.IsHitTestVisible = _expanded;
     }
@@ -736,77 +755,54 @@ public partial class MainWindow : Window
         ShowCompact("已恢复默认外观");
     }
 
-    private void AddReminder_Click(object sender, RoutedEventArgs e)
-    {
-        var title = ReminderTitleInput.Text.Trim();
-        if (string.IsNullOrWhiteSpace(title))
-        {
-            ShowCompact("先写提醒内容呀");
-            return;
-        }
-
-        if (!TryParseFriendlyDate(ReminderTimeInput.Text.Trim(), out var dueAt))
-        {
-            ShowCompact("时间格式不对，试试：明天 09:00");
-            return;
-        }
-
-        _reminders.Add(new Reminder { Title = title, DueAt = dueAt });
-        SortAndSaveReminders();
-        ReminderTitleInput.Clear();
-        ShowCompact($"已添加：{title}");
-    }
-
-    private static bool TryParseFriendlyDate(string value, out DateTime result)
-    {
-        value = value.Trim();
-        if (value.StartsWith("明天", StringComparison.Ordinal))
-        {
-            var timeText = value[2..].Trim();
-            if (TimeSpan.TryParse(timeText, CultureInfo.CurrentCulture, out var time))
-            {
-                result = DateTime.Today.AddDays(1).Add(time);
-                return true;
-            }
-        }
-        if (value.StartsWith("今天", StringComparison.Ordinal))
-        {
-            var timeText = value[2..].Trim();
-            if (TimeSpan.TryParse(timeText, CultureInfo.CurrentCulture, out var time))
-            {
-                result = DateTime.Today.Add(time);
-                return true;
-            }
-        }
-        return DateTime.TryParse(value, CultureInfo.CurrentCulture, DateTimeStyles.AssumeLocal, out result);
-    }
-
-    private void ReminderList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
-    {
-        if (ReminderList.SelectedItem is not Reminder reminder) return;
-        _reminders.Remove(reminder);
-        _reminderService.Save(_reminders);
-        ShowCompact("提醒已删除");
-    }
-
-    private void SortAndSaveReminders()
-    {
-        var sorted = _reminders.OrderBy(r => r.DueAt).ToList();
-        _reminders.Clear();
-        foreach (var reminder in sorted) _reminders.Add(reminder);
-        _reminderService.Save(_reminders);
-    }
-
     private void CheckReminders()
     {
-        var due = _reminders.FirstOrDefault(r => !r.Completed && !r.Notified && r.DueAt <= DateTime.Now);
-        if (due is null) return;
-        due.Notified = true;
-        _reminderService.Save(_reminders);
-        ShowCompact($"⏰ {due.Title}");
-        ShowPanel(ReminderPanel);
-        Expand();
-        Activate();
+        foreach (var due in _scheduler.GetDue(DateTime.Now))
+        {
+            _scheduler.MarkFired(due.Task, due.Occurrence);
+            _reminderQueue.Enqueue(due);
+        }
+        _taskStore.Save(_tasks);
+        TasksPanel.Refresh();
+        ShowNextReminder();
+    }
+
+    private void ShowNextReminder()
+    {
+        if (_activeReminder is not null || _reminderQueue.Count == 0) return;
+        _reminderPreviousExpanded = _expanded;
+        _activeReminder = _reminderQueue.Dequeue();
+        ReminderCardTitle.Text = _activeReminder.Value.Task.Title;
+        ReminderCardTime.Text = TaskPresentation.Label(_activeReminder.Value.Task, DateTime.Now).Replace("已过期 · ", "");
+        MorphTo(RemindShape, expanding: true);
+        if (!IsVisible) Show();
+    }
+
+    private void ResolveReminder(string action, DateTime? snooze = null)
+    {
+        if (_activeReminder is not { } active) return;
+        if (action == "已完成") _scheduler.Complete(active.Task, DateTime.Now);
+        else if (snooze.HasValue) _scheduler.Snooze(active.Task, snooze.Value);
+        else _scheduler.Dismiss(active.Task, active.Occurrence);
+        _taskStore.Save(_tasks); TasksPanel.Refresh();
+        _activeReminder = null;
+        ShowCompact($"{action}：{active.Task.Title}");
+        _expanded = false;
+        MorphTo(CollapsedShape, expanding: false);
+        ShowNextReminder();
+    }
+    private void CompleteReminder_Click(object sender, RoutedEventArgs e) => ResolveReminder("已完成");
+    private void DismissReminder_Click(object sender, RoutedEventArgs e) => ResolveReminder("已忽略");
+    private void SnoozeReminder_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new System.Windows.Controls.ContextMenu();
+        foreach (var (title, delay) in new[] { ("10 分钟", TimeSpan.FromMinutes(10)), ("30 分钟", TimeSpan.FromMinutes(30)), ("1 小时", TimeSpan.FromHours(1)), ("明天同一时间", TimeSpan.FromDays(1)) })
+        {
+            var item = new System.Windows.Controls.MenuItem { Header = title };
+            item.Click += (_, _) => ResolveReminder("已延后", DateTime.Now + delay);
+            menu.Items.Add(item);
+        }
+        menu.PlacementTarget = (UIElement)sender; menu.IsOpen = true;
     }
 
     private async void StartDownload_Click(object sender, RoutedEventArgs e)

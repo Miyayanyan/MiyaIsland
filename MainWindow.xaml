@@ -93,6 +93,14 @@
                     Foreground="{StaticResource MutedText}" VerticalAlignment="Center" />
       </Grid>
 
+      <Grid x:Name="ReminderContent" Width="356" Height="112" Margin="0,12,0,0" HorizontalAlignment="Center" VerticalAlignment="Top" Opacity="0" IsHitTestVisible="False">
+        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <Border Width="30" Height="30" CornerRadius="15" Background="{DynamicResource Brush.Primary}" VerticalAlignment="Top"><c:IconView Width="16" Height="16" Data="{StaticResource Icon.Bell}"/></Border>
+          <StackPanel Grid.Column="1"><TextBlock x:Name="ReminderCardTitle" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Ink1}" TextTrimming="CharacterEllipsis"/><TextBlock x:Name="ReminderCardTime" FontSize="12" Foreground="{DynamicResource Brush.Ink2}" Margin="0,6,0,0"/></StackPanel>
+        </Grid>
+        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right"><Button Content="忽略" Style="{StaticResource Button.Ghost}" Click="DismissReminder_Click"/><Button Content="延后 ▾" Click="SnoozeReminder_Click"/><Button Content="完成" Style="{StaticResource Button.Primary}" Click="CompleteReminder_Click"/></StackPanel>
+      </Grid>
       <!-- 展开内容按最终尺寸排版，变形过程中只被裁剪，不会重排 -->
       <Grid x:Name="ExpandedContent" Width="406" Height="304" Margin="0,44,0,0" Opacity="0"
             HorizontalAlignment="Center" VerticalAlignment="Top">
@@ -192,42 +200,9 @@
             </Border>
           </Grid>
 
-          <Grid x:Name="ReminderPanel" Visibility="Collapsed">
-            <Grid.RowDefinitions>
-              <RowDefinition Height="Auto" />
-              <RowDefinition Height="Auto" />
-              <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-            <TextBlock Text="添加提醒" Foreground="White" FontSize="{StaticResource FontSize.Headline}" FontWeight="SemiBold" />
-            <Grid Grid.Row="1" Margin="0,8">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="130" />
-                <ColumnDefinition Width="54" />
-              </Grid.ColumnDefinitions>
-              <TextBox x:Name="ReminderTitleInput" c:Placeholder.Text="提醒内容" Margin="0,0,6,0" />
-              <TextBox x:Name="ReminderTimeInput" Grid.Column="1" Text="明天 09:00" ToolTip="例如：明天 09:00 或 2026-08-10 20:00" Margin="0,0,6,0" />
-              <Button Grid.Column="2" Style="{StaticResource Button.Primary}" Content="添加" Click="AddReminder_Click" />
-            </Grid>
-            <ListBox x:Name="ReminderList" Grid.Row="2" Background="Transparent" BorderThickness="0"
-                     Foreground="White" MaxHeight="120" MouseDoubleClick="ReminderList_MouseDoubleClick">
-              <ListBox.ItemTemplate>
-                <DataTemplate>
-                  <Grid Margin="2,4">
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="*" />
-                      <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Grid.Column="1" Text="{Binding DueAt, StringFormat={}{0:MM-dd HH:mm}}"
-                               Foreground="{StaticResource MutedText}" Margin="10,0,0,0" />
-                  </Grid>
-                </DataTemplate>
-              </ListBox.ItemTemplate>
-            </ListBox>
-          </Grid>
+          <Grid x:Name="ReminderPanel" Visibility="Collapsed"><c:TasksView x:Name="TasksPanel"/></Grid>
 
-          <Grid x:Name="DownloadPanel" Visibility="Collapsed">
+                    <Grid x:Name="DownloadPanel" Visibility="Collapsed">
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto" />
               <RowDefinition Height="Auto" />

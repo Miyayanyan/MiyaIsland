@@ -12,5 +12,6 @@
     <ResourceDictionary Source="Controls/ScrollBar.xaml" />
     <ResourceDictionary Source="Controls/ToolTip.xaml" />
     <ResourceDictionary Source="Controls/ListBox.xaml" />
+    <ResourceDictionary Source="Controls/TaskCheck.xaml" />
   </ResourceDictionary.MergedDictionaries>
 </ResourceDictionary>
