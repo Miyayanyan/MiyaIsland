@@ -21,4 +21,6 @@ public class GlassPaletteTests
     [Fact]
     public void LegacyExperimentalBlurCannotReopenAndBadSettingsRecover()
     {var settings=AppearanceSettingsMigration.Deserialize("{\"ExperimentalBlur\":true,\"GlassPreset\":\"missing\",\"CustomTint\":\"bad\",\"GlassOpacity\":110}");Assert.False(settings.ExperimentalBlur);Assert.Equal("Midnight",settings.GlassPreset);Assert.Null(settings.CustomTint);Assert.Equal(95,settings.GlassOpacity);Assert.False(settings.BackgroundBlur);}
+    [Fact] public void ExistingCustomTitleColorSurvivesWhileDefaultUsesPresetInk()
+    {Assert.True(AppearanceSettingsMigration.Deserialize("{\"TitleColor\":\"#FFFF0000\"}").UseCustomTitleColor);Assert.False(AppearanceSettingsMigration.Deserialize("{}").UseCustomTitleColor);Assert.True(AppearanceSettingsMigration.Deserialize("{\"UseCustomTitleColor\":true,\"TitleColor\":\"#FFFFFFFF\"}").UseCustomTitleColor);}
 }

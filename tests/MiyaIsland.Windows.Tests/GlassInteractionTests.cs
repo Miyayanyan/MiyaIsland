@@ -40,6 +40,7 @@ public class GlassInteractionTests
                 {Call(island,"ShowPanel",(Grid)island.FindName(name=="Tasks"?"ReminderPanel":name+"Panel"));Assert.True(((IconView)island.FindName("Nav"+name+"Icon")).Filled);}
                 Call(island,"Collapse");Pump(400);
                 var task=new TaskItem {Title="Reminder first"};((List<TaskItem>)Field(island,"_tasks")!).Add(task);((Queue<(TaskItem Task,DateTime Occurrence)>)Field(island,"_reminderQueue")!).Enqueue((task,DateTime.Now));Call(island,"ShowNextReminder");island.BeginStartupGreeting();Pump(1800);Assert.False((bool)Field(island,"_greetingVisible")!);Call(island,"ResolveReminder","已完成",null!);Pump(1800);Assert.True((bool)Field(island,"_greetingVisible")!);Assert.NotNull(prefs.LastGreetingAt);
+                BackdropCaptureTests.VerifyLifecycle();
             }
             catch(Exception ex){error=ex;}
             finally

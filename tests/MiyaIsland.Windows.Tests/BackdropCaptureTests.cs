@@ -7,17 +7,13 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using MiyaIsland.Services;
 namespace MiyaIsland.Windows.Tests;
-public class BackdropCaptureTests
+internal static class BackdropCaptureTests
 {
-    [Fact]
-    public void CaptureReusesBitmapStopsWhenHiddenAndRestoresAffinity()
+    public static void VerifyLifecycle()
     {
-        Exception? failure=null;
-        var thread=new Thread(()=>
+        Window? window=null,background=null;
+        try
         {
-            Window? window=null,background=null;
-            try
-            {
                 var area=SystemParameters.WorkArea;
                 background=new Window {Width=260,Height=180,Left=area.Left+30,Top=area.Top+30,WindowStyle=WindowStyle.None,ShowInTaskbar=false,Background=Brushes.LimeGreen};background.Show();
                 var image=new Image();window=new Window {Width=180,Height=100,Left=area.Left+60,Top=area.Top+60,WindowStyle=WindowStyle.None,AllowsTransparency=true,Background=Brushes.Transparent,ShowInTaskbar=false,Content=new Grid {Background=Brushes.Red,Children={image}}};
@@ -28,11 +24,8 @@ public class BackdropCaptureTests
                 Assert.True(GetWindowRect(hwnd,out var rect));Assert.Equal((rect.Right-rect.Left+1)/2,bitmap.PixelWidth);Assert.Equal((rect.Bottom-rect.Top+1)/2,bitmap.PixelHeight);
                 window.Hide();Assert.False(capture.IsRunning);var frames=capture.FrameCount;Pump(180);Assert.Equal(frames,capture.FrameCount);
                 window.Show();Assert.True(capture.IsRunning);capture.SetEnabled(false);Assert.False(capture.IsRunning);Assert.True(GetWindowDisplayAffinity(hwnd,out affinity));Assert.Equal(0u,affinity);
-            }
-            catch(Exception ex){failure=ex;}
-            finally{window?.Close();background?.Close();Dispatcher.CurrentDispatcher.InvokeShutdown();}
-        });
-        thread.SetApartmentState(ApartmentState.STA);thread.Start();Assert.True(thread.Join(TimeSpan.FromSeconds(20)));if(failure is not null)ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+        finally {window?.Close();background?.Close();}
     }
     private static void Pump(int ms){var frame=new DispatcherFrame();var timer=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(ms)};timer.Tick+=(_,_)=>{timer.Stop();frame.Continue=false;};timer.Start();Dispatcher.PushFrame(frame);}
     [StructLayout(LayoutKind.Sequential)]private struct Rect {public int Left,Top,Right,Bottom;}

@@ -310,6 +310,7 @@ public partial class MainWindow : Window
         if(!_expanded && _appearance.UseCustomTitleColor)CompactText.Foreground=BrushFromHex(_appearance.TitleColor,Colors.White);
         UpdateHeaderText();
         UpdateAvatarGeometry();
+        UpdatePillReminderDot();
         UpdateBlur();
     }
 
@@ -827,7 +828,3 @@ public partial class MainWindow : Window
         base.OnClosed(e);
     }
 }
-
-
-
-

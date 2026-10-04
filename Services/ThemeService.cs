@@ -16,7 +16,7 @@ public static class ThemeService
         void White(string key,double a)=>Brush(key,255,255,255,a);
         Brush("Brush.IslandBase",p.R,p.G,p.B,p.Opacity*(settings.BackgroundBlur?.6:1));
         resources["IslandBackground"]=resources["Brush.IslandBase"];
-        Brush("Brush.SettingsBase",p.R,p.G,p.B,Math.Max(.9,p.Opacity)*(settings.BackgroundBlur?.6:1));
+        Brush("Brush.SettingsBase",p.Clear?(byte)22:p.R,p.Clear?(byte)20:p.G,p.Clear?(byte)30:p.B,Math.Max(.9,p.Opacity)*(settings.BackgroundBlur?.6:1));
         Brush("Brush.PopupBase",p.Clear?(byte)22:p.R,p.Clear?(byte)20:p.G,p.Clear?(byte)30:p.B,Math.Max(.9,p.Opacity));
         var r=p.Light?(byte)42:(byte)255;var g=p.Light?(byte)34:(byte)255;var b=p.Light?(byte)48:(byte)255;
         Brush("Brush.Ink",r,g,b);Brush("Brush.Ink2",r,g,b,p.Light?.66:.68);Brush("Brush.Ink3",r,g,b,.44);

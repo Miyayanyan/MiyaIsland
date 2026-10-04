@@ -9,6 +9,8 @@ namespace MiyaIsland;
 public partial class MainWindow
 {
     private bool? _equalizerPlaying;
+    private bool _pillHasReminder;
+    private void UpdatePillReminderDot() => PillReminderDot.Visibility=_compact && !_expanded && !_greetingVisible && _activeReminder is null && EffectiveRestStyle=="Pill" && _pillHasReminder?Visibility.Visible:Visibility.Collapsed;
     private void HideIsland_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).SetIslandVisible(false);
     private void CompactMode_Click(object sender, RoutedEventArgs e)
     {
@@ -19,7 +21,7 @@ public partial class MainWindow
         var summary=_scheduler.GetSummary(DateTime.Now);
         var overdue=summary.OverdueCount>0;
         var due=overdue || _reminderQueue.Count>0 || _activeReminder is not null || (summary.Next?.Time is DateTime at && at<=DateTime.Now.AddMinutes(30));
-        PillReminderDot.Visibility=due && EffectiveRestStyle=="Pill"?Visibility.Visible:Visibility.Collapsed;
+        _pillHasReminder=due;UpdatePillReminderDot();
         PillReminderDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,overdue?"Brush.Overdue":"Brush.Warning");
         Equalizer.Visibility=_lastMediaPlaying?Visibility.Visible:Visibility.Collapsed;
         CompactClock.Text=DateTime.Now.ToString("HH:mm");
