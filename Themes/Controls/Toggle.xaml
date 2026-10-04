@@ -21,15 +21,15 @@
             <Border x:Name="SwitchBackground" Grid.Column="1" Width="36" Height="20" VerticalAlignment="Center" RenderTransformOrigin=".5,.5">
               <Border.RenderTransform><ScaleTransform x:Name="SwitchScale" /></Border.RenderTransform>
               <Grid>
-                <Border Background="{DynamicResource Brush.Separator}" CornerRadius="6" />
-                <Border x:Name="OnTrack" Background="{DynamicResource Brush.Primary}" CornerRadius="6" Opacity="0" />
-                <Border x:Name="HoverTrack" Background="{DynamicResource Brush.ControlWhite}" CornerRadius="6" Opacity="0" />
+                <Border Background="{DynamicResource Brush.Separator}" CornerRadius="10" />
+                <Border x:Name="OnTrack" Background="{DynamicResource Brush.Primary}" CornerRadius="10" Opacity="0" />
+                <Border x:Name="HoverTrack" Background="{DynamicResource Brush.ControlWhite}" CornerRadius="10" Opacity="0" />
                 <Grid Width="16" Height="16" HorizontalAlignment="Left" Margin="2,0,0,0">
                   <Grid.RenderTransform><TranslateTransform x:Name="ThumbPosition" /></Grid.RenderTransform>
-                  <Border Background="{DynamicResource Brush.ControlWhite}" CornerRadius="4" IsHitTestVisible="False">
+                  <Border Background="{DynamicResource Brush.ControlWhite}" CornerRadius="8" IsHitTestVisible="False">
                     <Border.Effect><DropShadowEffect Color="{DynamicResource Color.ControlShadow}" Direction="270" ShadowDepth="1" BlurRadius="3" Opacity=".3" /></Border.Effect>
                   </Border>
-                  <Border Background="{DynamicResource Brush.ControlWhite}" CornerRadius="4" />
+                  <Border Background="{DynamicResource Brush.ControlWhite}" CornerRadius="8" />
                 </Grid>
               </Grid>
             </Border>
