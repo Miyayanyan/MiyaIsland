@@ -453,7 +453,7 @@ public partial class MainWindow : Window
     {
         NicknameInput.Text = _appearance.Nickname;
         StartupGreetingCheck.IsChecked = _appearance.StartupGreetingEnabled;
-        try { AutostartCheck.IsChecked = _autostart.IsEnabled(); } catch { AutostartHint.Text = "无法读取启动项"; }
+        try { AutostartCheck.IsChecked = _autostart.IsEnabled(); AutostartHint.Text = AutostartCheck.IsChecked == true ? "登录 Windows 后启动" : "默认关闭"; } catch { AutostartHint.Text = "无法读取启动项"; }
         TitleInput.Text = string.IsNullOrWhiteSpace(_appearance.Title) ? "Miya Island" : _appearance.Title;
 
         var selectedFont = FontFamilyCombo.Items

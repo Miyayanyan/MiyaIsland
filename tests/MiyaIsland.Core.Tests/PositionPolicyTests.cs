@@ -23,5 +23,6 @@ public class PositionPolicyTests
         var settings=JsonSerializer.Deserialize<AppearanceSettings>("{\"Title\":\"旧小岛\"}")!;
         Assert.True(settings.ShowIsland);Assert.False(settings.ShowLyrics);Assert.False(settings.StartCompact);
         Assert.Equal("Pill",settings.CompactStyle);Assert.Null(settings.IslandLeft);
+        Assert.Equal("Miya",settings.Nickname);Assert.True(settings.StartupGreetingEnabled);
     }
 }
