@@ -1,5 +1,6 @@
 using System.Globalization;
 using MiyaIsland.Models;
+using static MiyaIsland.Services.TaskTime;
 
 namespace MiyaIsland.Services;
 
@@ -19,24 +20,18 @@ public sealed class TaskSummary
 
 public sealed record TaskNext(string Title, DateTime Time);
 
-public sealed class TaskScheduler
+public sealed class ReminderScheduler
 {
     private readonly IEnumerable<TaskItem> _tasks;
     private readonly TimeProvider _timeProvider;
     private readonly Action<string> _log;
 
-    public TaskScheduler(IEnumerable<TaskItem> tasks, TimeProvider? timeProvider = null, Action<string>? log = null)
+    public ReminderScheduler(IEnumerable<TaskItem> tasks, TimeProvider? timeProvider = null, Action<string>? log = null)
     {
         _tasks = tasks ?? throw new ArgumentNullException(nameof(tasks));
         _timeProvider = timeProvider ?? TimeProvider.System;
         _log = log ?? (message => System.Diagnostics.Trace.TraceWarning(message));
     }
-
-    internal static DateTime Local(DateTime value) => value.Kind == DateTimeKind.Utc
-        ? value.ToLocalTime() : DateTime.SpecifyKind(value, DateTimeKind.Local);
-
-    internal static bool Repeats(TaskItem t) => t.Remind is { } r &&
-        (r.Repeat == RepeatKind.Daily || (r.Repeat == RepeatKind.Weekly && r.Weekdays is { Count: > 0 }));
 
     private bool TryRule(TaskItem t, out TimeSpan time, out DateTime? date)
     {
@@ -129,7 +124,7 @@ public sealed class TaskScheduler
         now = Local(now);
         if (Repeats(t))
         {
-            t.LastCompletedFor = CurrentOccurrence(t, now);
+            t.LastCompletedFor = OccurrenceToday(t, now) ?? CurrentOccurrence(t, now);
             t.Done = false;
         }
         else
@@ -170,16 +165,16 @@ public sealed class TaskScheduler
     {
         now = Local(now);
         var items = _tasks.ToList();
-        var tomorrow = now.Date.AddDays(1);
         var next = items.Where(t => !t.Done)
-            .Select(t => (Task: t, At: NextOccurrence(t, tomorrow.AddTicks(-1))))
+            .Select(t => (Task: t, At: NextOccurrence(t,
+                t.LastCompletedFor is { } completed && Local(completed) > now ? Local(completed) : now)))
             .Where(x => x.At.HasValue)
             .OrderBy(x => x.At)
             .Select(x => new TaskNext(x.Task.Title, x.At!.Value)).FirstOrDefault();
         return new TaskSummary
         {
             TodayCount = items.Count(t => !t.Done && (t.Remind is null ||
-                (NextOccurrence(t, now.Date.AddTicks(-1)) is { } at && at < tomorrow &&
+                (OccurrenceToday(t, now) is { } at &&
                  (t.LastCompletedFor is null || Local(t.LastCompletedFor.Value) < at)))),
             OverdueCount = items.Count(t => !t.Done && !Repeats(t) &&
                 CurrentOccurrence(t, now) is { } at && at < now),
@@ -187,6 +182,12 @@ public sealed class TaskScheduler
                 (t.LastCompletedFor is { } completed && Local(completed).Date == now.Date)),
             Next = next
         };
+    }
+
+    private DateTime? OccurrenceToday(TaskItem t, DateTime now)
+    {
+        var occurrence = NextOccurrence(t, now.Date.AddTicks(-1));
+        return occurrence is { } at && at.Date == now.Date ? at : null;
     }
 }
 

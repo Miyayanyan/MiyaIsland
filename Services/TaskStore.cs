@@ -67,10 +67,10 @@ public sealed class TaskStore
                 if (!File.Exists(legacy)) return [];
                 var reminders = JsonSerializer.Deserialize<List<LegacyReminder>>(File.ReadAllText(legacy))
                     ?? throw new InvalidDataException("旧提醒文件格式无效，未修改原文件。");
-                var now = TaskScheduler.Local(_timeProvider.GetLocalNow().DateTime);
+                var now = TaskTime.Local(_timeProvider.GetLocalNow().DateTime);
                 tasks = reminders.Select(r =>
                 {
-                    var due = TaskScheduler.Local(r.DueAt);
+                    var due = TaskTime.Local(r.DueAt);
                     return new TaskItem
                     {
                         Id = r.Id, Title = r.Title, Done = r.Completed, CreatedAt = now,
@@ -83,8 +83,8 @@ public sealed class TaskStore
                 Save(tasks);
                 File.Move(legacy, UniquePath(Path.Combine(_directory, "reminders.v06.bak.json")));
             }
-            var cutoff = TaskScheduler.Local(_timeProvider.GetLocalNow().DateTime).AddDays(-_retentionDays);
-            tasks.RemoveAll(t => t.Done && !TaskScheduler.Repeats(t) &&
+            var cutoff = TaskTime.Local(_timeProvider.GetLocalNow().DateTime).AddDays(-_retentionDays);
+            tasks.RemoveAll(t => t.Done && !TaskTime.Repeats(t) &&
                 t.CompletedAt is { } completed && completed < cutoff);
             return tasks;
         }
@@ -160,8 +160,8 @@ public sealed class TaskStore
     private sealed class LocalDateConverter : JsonConverter<DateTime>
     {
         public override DateTime Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) =>
-            TaskScheduler.Local(reader.GetDateTime());
+            TaskTime.Local(reader.GetDateTime());
         public override void Write(Utf8JsonWriter writer, DateTime value, JsonSerializerOptions options) =>
-            writer.WriteStringValue(TaskScheduler.Local(value));
+            writer.WriteStringValue(TaskTime.Local(value));
     }
 }

@@ -7,6 +7,8 @@ namespace MiyaIsland.Services;
 
 public sealed class GreetingService
 {
+    private const string ResourceName = "MiyaIsland.Assets.greetings.zh-CN.json";
+    private const string FallbackTemplate = "今天也一起慢慢来";
     private readonly TimeProvider _timeProvider;
     private readonly Random _random;
     private readonly Dictionary<string, string[]> _groups;
@@ -14,18 +16,43 @@ public sealed class GreetingService
     private static readonly Regex Placeholder = new(@"\{([^{}]+)\}", RegexOptions.CultureInvariant);
 
     public GreetingService(string? dataDirectory = null, TimeProvider? timeProvider = null, Random? random = null)
+        : this(dataDirectory, timeProvider, random,
+            () => typeof(GreetingService).Assembly.GetManifestResourceStream(ResourceName))
+    {
+    }
+
+    internal GreetingService(string? dataDirectory, TimeProvider? timeProvider, Random? random,
+        Func<Stream?> embeddedResource)
     {
         _timeProvider = timeProvider ?? TimeProvider.System;
         _random = random ?? Random.Shared;
         var directory = dataDirectory ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MiyaIsland");
         var path = Path.Combine(directory, "greetings.zh-CN.json");
-        if (!File.Exists(path)) path = Path.Combine(AppContext.BaseDirectory, "Assets", "greetings.zh-CN.json");
-        var document = JsonSerializer.Deserialize<GreetingDocument>(File.ReadAllText(path),
-            new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-        if (document?.Version != 1 || document.Groups is null)
-            throw new InvalidDataException("问候文案文件格式无效。");
-        _groups = document.Groups;
+        _groups = TryLoadGroups(() => File.OpenRead(path)) ??
+            TryLoadGroups(embeddedResource) ?? [];
+    }
+
+    private static Dictionary<string, string[]>? TryLoadGroups(Func<Stream?> openStream)
+    {
+        try
+        {
+            using var stream = openStream();
+            if (stream is null) return null;
+            var document = JsonSerializer.Deserialize<GreetingDocument>(stream,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            if (document?.Version != 1 || document.Groups is not { Count: > 0 } ||
+                document.Groups.Values.Any(lines => lines is null || lines.Any(line => line is null)))
+                return null;
+            return document.Groups;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
+            System.Security.SecurityException or JsonException)
+        {
+            // 覆盖文件或资源不可用时继续降级，不阻止程序启动。
+            System.Diagnostics.Trace.TraceWarning($"问候文案不可用：{ex.Message}");
+            return null;
+        }
     }
 
     public GreetingResult? TryGetStartupGreeting(GreetingContext ctx)
@@ -33,7 +60,7 @@ public sealed class GreetingService
         ArgumentNullException.ThrowIfNull(ctx);
         var now = Now(ctx);
         if (!ctx.Enabled || (ctx.LastGreetingAt is { } last &&
-            now - TaskScheduler.Local(last) < TimeSpan.FromHours(4))) return null;
+            now - TaskTime.Local(last) < TimeSpan.FromHours(4))) return null;
         return Pick(ctx);
     }
 
@@ -62,7 +89,7 @@ public sealed class GreetingService
             var state = State(ctx.Summary);
             Group(state, state == "overdue" ? 2.5 : 1.2);
             if (ctx.IsFirstRun) Group("first", 4);
-            if (ctx.LastLaunchAt is { } launch && now - TaskScheduler.Local(launch) >= TimeSpan.FromDays(3))
+            if (ctx.LastLaunchAt is { } launch && now - TaskTime.Local(launch) >= TimeSpan.FromDays(3))
                 Group("back", 4);
             if (now.DayOfWeek == DayOfWeek.Monday) Group("monday", 1.6);
             if (now.DayOfWeek == DayOfWeek.Friday) Group("friday", 1.6);
@@ -70,7 +97,7 @@ public sealed class GreetingService
         }
         Add(custom, 2);
         if (candidates.Count == 0) Group(GetTimeGroup(now), 1);
-        if (candidates.Count == 0) candidates.Add(("今天也一起慢慢来", 1));
+        if (candidates.Count == 0) candidates.Add((FallbackTemplate, 1));
         var recent = ctx.RecentTemplates.TakeLast(8).ToHashSet(StringComparer.Ordinal);
         var fresh = candidates.Where(c => !recent.Contains(c.Template)).ToList();
         if (fresh.Count > 0) candidates = fresh;
@@ -90,7 +117,7 @@ public sealed class GreetingService
         };
     }
 
-    private DateTime Now(GreetingContext ctx) => TaskScheduler.Local(
+    private DateTime Now(GreetingContext ctx) => TaskTime.Local(
         ctx.Now == default ? _timeProvider.GetLocalNow().DateTime : ctx.Now);
 
     public static string GetTimeGroup(DateTime now) => now.Hour switch
@@ -123,7 +150,7 @@ public sealed class GreetingService
             values["next"] = indices.Length > 10 ? title[..indices[10]] + "…" : title;
         }
         if (ctx.Summary.NextTime is { } time)
-            values["nexttime"] = TaskScheduler.Local(time).ToString("HH:mm", CultureInfo.InvariantCulture);
+            values["nexttime"] = TaskTime.Local(time).ToString("HH:mm", CultureInfo.InvariantCulture);
         return values;
     }
 
@@ -133,7 +160,7 @@ public sealed class GreetingService
             (string.IsNullOrWhiteSpace(summary.NextTitle) ? "" : $" · {summary.NextTitle}"),
         "todo" => $"今天 {summary.TodayCount} 件" +
             (summary.NextTime is { } time && !string.IsNullOrWhiteSpace(summary.NextTitle)
-                ? $" · 下一件 {TaskScheduler.Local(time).ToString("HH:mm", CultureInfo.InvariantCulture)} {summary.NextTitle}" : ""),
+                ? $" · 下一件 {TaskTime.Local(time).ToString("HH:mm", CultureInfo.InvariantCulture)} {summary.NextTitle}" : ""),
         "done" => $"今天完成了 {summary.DoneTodayCount} 件",
         _ => "今天没有安排"
     };

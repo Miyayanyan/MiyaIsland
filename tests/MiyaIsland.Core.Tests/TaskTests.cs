@@ -1,7 +1,6 @@
 using System.Text.Json;
 using MiyaIsland.Models;
 using MiyaIsland.Services;
-using Scheduler = MiyaIsland.Services.TaskScheduler;
 
 namespace MiyaIsland.Core.Tests;
 
@@ -110,7 +109,7 @@ public sealed class TaskTests : IDisposable
     [Fact]
     public void OccurrencesCrossMonthYearAndWeekStrictly()
     {
-        var scheduler = new Scheduler([]);
+        var scheduler = new ReminderScheduler([]);
         Assert.Equal(At(2027, 1, 1, 9), scheduler.NextOccurrence(Task(RepeatKind.Daily), At(2026, 12, 31, 9)));
         Assert.Equal(At(2026, 11, 1, 9), scheduler.NextOccurrence(Task(RepeatKind.Daily), At(2026, 10, 31, 9)));
         Assert.Equal(At(2026, 10, 5, 9), scheduler.NextOccurrence(Task(RepeatKind.Weekly), At(2026, 10, 2, 9)));
@@ -126,7 +125,7 @@ public sealed class TaskTests : IDisposable
     public void FiredSnoozedDismissedAndNextOccurrence()
     {
         var task = Task(RepeatKind.Daily);
-        var scheduler = new Scheduler([task]);
+        var scheduler = new ReminderScheduler([task]);
         var occurrence = Assert.Single(scheduler.GetDue(At())).Occurrence;
         scheduler.MarkFired(task, occurrence);
         Assert.Empty(scheduler.GetDue(At()));
@@ -144,7 +143,7 @@ public sealed class TaskTests : IDisposable
     public void CompletingRepeatOnlyCompletesCurrentOccurrence()
     {
         var task = Task(RepeatKind.Daily);
-        var scheduler = new Scheduler([task]);
+        var scheduler = new ReminderScheduler([task]);
         scheduler.Complete(task, At());
         Assert.False(task.Done);
         Assert.Equal(At(hour: 9), task.LastCompletedFor);
@@ -163,7 +162,7 @@ public sealed class TaskTests : IDisposable
     public void StartupSuppressesMissedOccurrences()
     {
         var tasks = new[] { Task(), Task(), Task(), Task(RepeatKind.Daily) };
-        var scheduler = new Scheduler(tasks);
+        var scheduler = new ReminderScheduler(tasks);
         var report = scheduler.CatchUpOnStartup(At());
         Assert.Equal(3, report.OverdueCount);
         Assert.Equal(3, report.MissedTitles.Count);
@@ -177,7 +176,7 @@ public sealed class TaskTests : IDisposable
         var task = Task(RepeatKind.Weekly);
         task.Remind!.Weekdays = [];
         var log = new List<string>();
-        var scheduler = new Scheduler([task], log: log.Add);
+        var scheduler = new ReminderScheduler([task], log: log.Add);
         Assert.Equal(At(hour: 9), scheduler.CurrentOccurrence(task, At()));
         Assert.Null(scheduler.NextOccurrence(task, At()));
         Assert.NotEmpty(log);
@@ -189,7 +188,7 @@ public sealed class TaskTests : IDisposable
         var today = Task();
         var future = Task(date: "2026-10-05");
         var plain = new TaskItem { Title = "普通任务" };
-        var scheduler = new Scheduler([today, future, plain], new FixedTimeProvider(At()));
+        var scheduler = new ReminderScheduler([today, future, plain], new FixedTimeProvider(At()));
         Assert.Single(scheduler.GetDue());
         var summary = scheduler.GetSummary(At());
         Assert.Equal(2, summary.TodayCount);
