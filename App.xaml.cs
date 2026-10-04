@@ -33,6 +33,7 @@ public partial class App : Application
         CreateTray();
         if (_appearance.ShowIsland) _island.Show();
         if (_appearance.ShowLyrics) SetLyricsVisible(true);
+        _island.BeginStartupGreeting();
         await _music.StartAsync();
     }
 
@@ -70,6 +71,7 @@ public partial class App : Application
     }
     public void ApplySharedSettings() { _island?.RefreshAppearance(); SaveSettings(); ApplyLyricsSettings(); }
     public void SettingsChangedFromIsland() { _settingsWindow?.Refresh(); ApplyLyricsSettings(); }
+    public GreetingContext CreateGreetingContext() => _island?.GreetingContext() ?? new GreetingContext();
     public void CenterIsland() => _island?.CenterAtTop();
     partial void ApplyLyricsSettings();
 

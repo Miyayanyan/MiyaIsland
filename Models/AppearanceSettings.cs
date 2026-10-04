@@ -2,6 +2,14 @@ namespace MiyaIsland.Models;
 
 public sealed class AppearanceSettings
 {
+    public string Nickname { get; set; } = "";
+    public bool GreetingEnabled { get; set; } = true;
+    public GreetingSource GreetingSource { get; set; }
+    public List<string> CustomGreetings { get; set; } = [];
+    public DateTime? LastGreetingAt { get; set; }
+    public List<string> RecentGreetings { get; set; } = [];
+    public DateTime? LastLaunchAt { get; set; }
+    public bool IsFirstRun { get; set; } = true;
     public bool AvatarEnabled { get; set; }
     public string BreathingStyle { get; set; } = "Ring";
     public double? SettingsLeft { get; set; }

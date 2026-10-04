@@ -153,7 +153,7 @@ public partial class MainWindow : Window
     {
         if (AutoCollapseCheck.IsChecked != true) return;
         await Task.Delay(350);
-        if (!IslandHost.IsMouseOver && _activeReminder is null && !TasksPanel.IsEditorOpen) Collapse();
+        if (!IslandHost.IsMouseOver && !_greetingVisible && _activeReminder is null && !TasksPanel.IsEditorOpen) Collapse();
     }
 
     private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -202,7 +202,7 @@ public partial class MainWindow : Window
 
     private void Expand()
     {
-        if (_expanded || _activeReminder is not null) return;
+        if (_expanded || _activeReminder is not null || _greetingVisible) return;
         _compact = false;
         _expanded = true;
         MorphTo(ExpandedShape, expanding: true);
@@ -211,6 +211,7 @@ public partial class MainWindow : Window
     private void Collapse()
     {
         if (_activeReminder is not null) return;
+        _greetingVisible = false; _greetingExpiry.Stop();
         _expanded = false;
         _compact = _appearance.RestStyle != "Normal";
         MorphTo(_compact ? CompactShape : CollapsedShape, expanding: false);
@@ -224,7 +225,8 @@ public partial class MainWindow : Window
         _shapeTo = target;
         _morphExpanding = expanding;
         _morphMilliseconds = target == CompactShape || _shapeFrom == CompactShape ? 300 : expanding ? ExpandMilliseconds : CollapseMilliseconds;
-        _targetContent = _activeReminder is not null ? ReminderContent : _expanded ? ExpandedContent : null;
+        _targetContent = _activeReminder is not null ? ReminderContent : _greetingVisible ? GreetingContent : _expanded ? ExpandedContent : null;
+        _layerOpacities[GreetingContent] = GreetingContent.Opacity;
         _layerOpacities[ExpandedContent] = ExpandedContent.Opacity;
         _layerOpacities[ReminderContent] = ReminderContent.Opacity;
         _contentOpacityFrom = _targetContent?.Opacity ?? 0;
@@ -257,7 +259,7 @@ public partial class MainWindow : Window
             opacity = Lerp(_contentOpacityFrom, 0, Math.Clamp(elapsed / 100, 0, 1));
             ExpandedContentShift.Y = 0;
         }
-        foreach (var layer in new UIElement[] { ExpandedContent, ReminderContent })
+        foreach (var layer in new UIElement[] { ExpandedContent, ReminderContent, GreetingContent })
         {
             layer.Opacity = layer == _targetContent ? opacity : Lerp(_layerOpacities.GetValueOrDefault(layer), 0, Math.Clamp(elapsed / 100, 0, 1));
             layer.IsHitTestVisible = layer == _targetContent;
@@ -285,13 +287,13 @@ public partial class MainWindow : Window
         GlassEdge.BorderThickness = new Thickness(Math.Max(2, band * 0.3));
         GlassEdgeBlur.Radius = band;
         var compactness = Math.Clamp((CollapsedWidth - shape.Width) / (CollapsedWidth - CompactShape.Width), 0, 1);
-        var indicatorX = Lerp(_expanded ? 18 : 15, _appearance.RestStyle == "Orb" ? 11.5 : 11, compactness);
-        var indicatorY = Lerp(_expanded ? 19.5 : 16.5, (CompactShape.Height - 9) / 2, compactness);
+        var indicatorX = Lerp(_greetingVisible || _expanded ? 18 : 15, _appearance.RestStyle == "Orb" ? 11.5 : 11, compactness);
+        var indicatorY = Lerp(_greetingVisible ? 31.5 : _expanded ? 19.5 : 16.5, (CompactShape.Height - 9) / 2, compactness);
         StatusIndicator.Margin = new Thickness(indicatorX, indicatorY,0,0);
-        StatusIndicator.Visibility = !_appearance.AvatarEnabled && _activeReminder is null ? Visibility.Visible : Visibility.Hidden;
+        StatusIndicator.Visibility = !_appearance.AvatarEnabled && _activeReminder is null && !_greetingVisible ? Visibility.Visible : Visibility.Hidden;
         HeaderContent.Opacity = 1 - compactness;
         HeaderContent.IsHitTestVisible = !_compact && _activeReminder is null;
-        HeaderContent.Visibility = _activeReminder is null ? Visibility.Visible : Visibility.Hidden;
+        HeaderContent.Visibility = _activeReminder is null && !_greetingVisible ? Visibility.Visible : Visibility.Hidden;
         CompactContent.Opacity = _appearance.RestStyle == "Orb" ? 0 : compactness;
         CompactModeButton.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
         HeaderContent.Height = _expanded ? 30 : 42;
@@ -300,7 +302,7 @@ public partial class MainWindow : Window
         RestLockIcon.Visibility = !_expanded && _appearance.IslandLocked ? Visibility.Visible : Visibility.Collapsed;
         CompactIcon.Visibility = _expanded ? Visibility.Collapsed : CompactIcon.Visibility;
         CompactText.Foreground = _expanded ? (Brush)FindResource("Brush.Ink2") : BrushFromHex(_appearance.TitleColor, Colors.White);
-        if (_expanded) CompactText.Text = "Miya Island";
+        UpdateHeaderText();
         UpdateAvatarGeometry();
     }
 
@@ -308,8 +310,10 @@ public partial class MainWindow : Window
     {
         BeginAnimation(MorphProgressProperty, null);
         if (!_expanded && _activeReminder is null) _compact = _appearance.RestStyle != "Normal";
-        SetIslandShape(_activeReminder is not null ? RemindShape : _expanded ? ExpandedShape : _compact ? CompactShape : CollapsedShape);
+        SetIslandShape(_activeReminder is not null ? RemindShape : _greetingVisible ? GreetShape : _expanded ? ExpandedShape : _compact ? CompactShape : CollapsedShape);
         ExpandedContent.Opacity = _expanded && _activeReminder is null ? 1 : 0;
+        GreetingContent.Opacity = _greetingVisible ? 1 : 0;
+        GreetingContent.IsHitTestVisible = _greetingVisible;
         ReminderContent.Opacity = _activeReminder is not null ? 1 : 0;
         ReminderContent.IsHitTestVisible = _activeReminder is not null;
         ExpandedContentShift.Y = 0;
@@ -374,14 +378,7 @@ public partial class MainWindow : Window
             break;
         }
 
-        CompactText.Text = text;
-        if (iconKey is null)
-        {
-            CompactIcon.Visibility = Visibility.Collapsed;
-            return;
-        }
-        CompactIcon.Data = IconGeometry(iconKey);
-        CompactIcon.Visibility = Visibility.Visible;
+        _restDisplayText = text; _restIconKey = iconKey; UpdateHeaderText();
     }
 
     private static readonly (string Prefix, string IconKey)[] CompactPrefixes =
@@ -700,6 +697,7 @@ public partial class MainWindow : Window
         }
         if (_reminderQueue.Count == 0) return;
         if (!IsVisible) _reminderWasHidden = true;
+        _greetingVisible = false; _greetingExpiry.Stop();
         _activeReminder = _reminderQueue.Dequeue();
         ReminderCardTitle.Text = _activeReminder.Value.Task.Title;
         var at = _activeReminder.Value.Occurrence;
@@ -801,6 +799,7 @@ public partial class MainWindow : Window
         _music.StateChanged -= RenderMusic;
         _reminderTimer.Stop();
         _volume.Dispose();
+        _greetingDelay.Stop(); _greetingExpiry.Stop();
         _compactTimer.Stop(); _snapTimer?.Stop();
         base.OnClosed(e);
     }

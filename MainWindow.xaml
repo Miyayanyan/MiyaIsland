@@ -88,6 +88,10 @@
         <Button x:Name="HeaderCollapseButton" Grid.Column="4" Style="{StaticResource Button.Icon}" Width="28" Height="28" Padding="0" ToolTip="收起" Click="CompactMode_Click" Visibility="Collapsed"><c:IconView x:Name="HeaderChevron" Width="18" Height="18" Data="{StaticResource Icon.ChevronUp}"/></Button>
       </Grid>
 
+      <Grid x:Name="GreetingContent" Width="400" Height="72" HorizontalAlignment="Center" VerticalAlignment="Top" Opacity="0" IsHitTestVisible="False" MouseLeftButtonUp="Greeting_Click">
+        <StackPanel x:Name="GreetingWords" Margin="38,0,18,0" VerticalAlignment="Center"><TextBlock x:Name="GreetingTitle" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Ink}" TextTrimming="CharacterEllipsis"/><TextBlock x:Name="GreetingSubtitle" FontSize="11.5" Foreground="{DynamicResource Brush.Ink2}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/></StackPanel>
+        <Border Height="2" Margin="24,0,24,7" VerticalAlignment="Bottom" Background="{DynamicResource Brush.Separator}"><Border Background="{DynamicResource Brush.Primary}" RenderTransformOrigin="0,0"><Border.RenderTransform><ScaleTransform x:Name="GreetingProgress"/></Border.RenderTransform></Border></Border>
+      </Grid>
       <Grid x:Name="ReminderContent" Width="356" Height="112" Margin="0,12,0,0" HorizontalAlignment="Center" VerticalAlignment="Top" Opacity="0" IsHitTestVisible="False">
         <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
