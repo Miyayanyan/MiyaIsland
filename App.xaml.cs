@@ -18,6 +18,7 @@ public partial class App : Application
     private System.Windows.Forms.NotifyIcon? _tray;
     private System.Drawing.Icon? _trayIcon;
     public bool IsExiting { get; private set; }
+    public void ExitApplication() { IsExiting = true; Shutdown(); }
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -85,7 +86,7 @@ public partial class App : Application
         var lyrics = menu.Items.Add("显示悬浮歌词"); lyrics.Click += (_, _) => Dispatcher.Invoke(() => SetLyricsVisible(!_appearance.ShowLyrics));
         menu.Items.Add("截图").Click += async (_, _) => await _island!.TakeScreenshotAsync();
         menu.Items.Add("重新居中").Click += (_, _) => Dispatcher.Invoke(() => _island?.CenterAtTop());
-        menu.Items.Add("退出").Click += (_, _) => Dispatcher.Invoke(Shutdown);
+        menu.Items.Add("退出").Click += (_, _) => Dispatcher.Invoke(ExitApplication);
         menu.Opening += (_, _) => { island.Text = _appearance.ShowIsland ? "隐藏灵动岛" : "显示灵动岛"; lyrics.Text = _appearance.ShowLyrics ? "隐藏悬浮歌词" : "显示悬浮歌词"; };
         return menu;
     }

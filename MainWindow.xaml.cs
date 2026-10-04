@@ -763,7 +763,7 @@ public partial class MainWindow : Window
 
     private void CenterWindow_Click(object sender, RoutedEventArgs e) => CenterAtTop();
 
-    private void Exit_Click(object sender, RoutedEventArgs e) => Application.Current.Shutdown();
+    private void Exit_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).ExitApplication();
 
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
