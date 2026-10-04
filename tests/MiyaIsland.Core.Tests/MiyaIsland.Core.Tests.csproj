@@ -14,5 +14,9 @@
     <Compile Include="..\..\Models\TaskItem.cs" Link="Models\TaskItem.cs" />
     <Compile Include="..\..\Services\TaskStore.cs" Link="Services\TaskStore.cs" />
     <Compile Include="..\..\Services\TaskScheduler.cs" Link="Services\TaskScheduler.cs" />
+    <Compile Include="..\..\Models\GreetingContext.cs" Link="Models\GreetingContext.cs" />
+    <Compile Include="..\..\Services\GreetingService.cs" Link="Services\GreetingService.cs" />
+    <None Include="..\..\Assets\greetings.zh-CN.json" Link="Assets\greetings.zh-CN.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
+
