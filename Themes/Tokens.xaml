@@ -45,7 +45,7 @@
   </LinearGradientBrush>
 
   <!-- 随 preset 变化的颜色（Midnight） -->
-  <SolidColorBrush x:Key="Brush.IslandBase" Color="#BD100F16" />
+  <SolidColorBrush x:Key="Brush.IslandBase" Color="#DB100F16" />
   <SolidColorBrush x:Key="Brush.IslandBorder" Color="#FF292930" />
   <SolidColorBrush x:Key="Brush.Ink" Color="#FFFFFFFF" />
   <SolidColorBrush x:Key="Brush.Ink2" Color="#ADFFFFFF" />
@@ -88,7 +88,7 @@
   <CornerRadius x:Key="Radius.ButtonFocus">12</CornerRadius>
 
   <!-- v0.6.1 已在 XAML 中使用的键，保留同名以免改动范围扩大 -->
-  <SolidColorBrush x:Key="IslandBackground" Color="#BD100F16" />
+  <SolidColorBrush x:Key="IslandBackground" Color="#DB100F16" />
   <SolidColorBrush x:Key="MutedText" Color="#FFA7A7AE" />
   <SolidColorBrush x:Key="Accent" Color="{StaticResource Color.Accent}" />
 </ResourceDictionary>
