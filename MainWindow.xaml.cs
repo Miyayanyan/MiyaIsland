@@ -93,6 +93,7 @@ public partial class MainWindow : Window
         SourceInitialized += (_, _) => UpdateBlur();
         _appearanceService = new AppearanceSettingsService(dataDirectory);
         _taskStore = new TaskStore(dataDirectory);
+        InitializeAutoCollapse();
         _appearance = appearance;
         _music = music;
         _music.StateChanged += RenderMusic;
@@ -151,12 +152,7 @@ public partial class MainWindow : Window
 
     private void Island_MouseEnter(object sender, MouseEventArgs e) { if (!_compact) Expand(); }
 
-    private async void Island_MouseLeave(object sender, MouseEventArgs e)
-    {
-        if (AutoCollapseCheck.IsChecked != true) return;
-        await Task.Delay(350);
-        if (!IslandHost.IsMouseOver && !_greetingVisible && _activeReminder is null && !TasksPanel.IsEditorOpen) Collapse();
-    }
+    private void Island_MouseLeave(object sender, MouseEventArgs e) => QueueAutoCollapse();
 
     private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
@@ -740,6 +736,7 @@ public partial class MainWindow : Window
             item.Click += (_, _) => ResolveReminder("已延后", DateTime.Now + delay);
             menu.Items.Add(item);
         }
+        TrackAutoCollapseMenu(menu);
         menu.PlacementTarget = (UIElement)sender; menu.IsOpen = true;
     }
 
@@ -804,6 +801,7 @@ public partial class MainWindow : Window
         _music.StateChanged -= RenderMusic;
         _reminderTimer.Stop();
         _volume.Dispose();
+        _autoCollapseDelay.Stop();
         _greetingDelay.Stop(); _greetingExpiry.Stop();
         _compactTimer.Stop(); _snapTimer?.Stop();
         base.OnClosed(e);

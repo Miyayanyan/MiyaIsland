@@ -51,6 +51,7 @@ public partial class MainWindow
         _compactPress = null; IslandHost.ReleaseMouseCapture();
         if (!_compactDragging) Expand();
         else if (!_appearance.IslandLocked) SnapAfterDrag();
+        _compactDragging = false;
         e.Handled = true;
     }
     private void RestorePosition()

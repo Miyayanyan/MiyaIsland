@@ -18,10 +18,14 @@ public partial class TasksView : System.Windows.Controls.UserControl
     private ReminderScheduler? _scheduler;
     private TaskReminder? _selection;
     private TaskItem? _editing;
+    private readonly HashSet<ContextMenu> _openMenus = [];
+    private readonly Dictionary<Guid,string> _titleDrafts = [];
+    public event Action? PopupActivityChanged;
+    public bool HasOpenMenu => _openMenus.Count > 0;
     public event Action? Changed;
     public string DefaultReminderTime { get; set; } = "09:00";
     public bool IsEditorOpen => TimePopup.IsOpen;
-    public TasksView() { InitializeComponent(); }
+    public TasksView() { InitializeComponent(); TimePopup.Opened += (_, _) => PopupActivityChanged?.Invoke(); TimePopup.Closed += (_, _) => PopupActivityChanged?.Invoke(); }
     public void Attach(IList<TaskItem> tasks, ReminderScheduler scheduler) { _tasks = tasks; _scheduler = scheduler; Refresh(); }
     private Brush Ink(string key) => (Brush)FindResource(key);
     public void Refresh()
@@ -58,19 +62,30 @@ public partial class TasksView : System.Windows.Controls.UserControl
         row.MouseEnter += (_, _) => more.Opacity = 1; row.MouseLeave += (_, _) => more.Opacity = more.IsKeyboardFocusWithin ? 1 : 0;
         more.GotKeyboardFocus += (_, _) => more.Opacity = 1;
         var menu = new ContextMenu();
+        menu.Opened += (_, _) => { _openMenus.Add(menu); PopupActivityChanged?.Invoke(); };
+        menu.Closed += (_, _) => { _openMenus.Remove(menu); PopupActivityChanged?.Invoke(); };
         var edit = new MenuItem { Header = "编辑" }; edit.Click += (_, _) =>
         {
-            var input = new TextBox { Text = task.Title, VerticalAlignment = VerticalAlignment.Center };
-            Grid.SetColumn(input,1); row.Children.Remove(title); row.Children.Add(input); input.Focus(); input.SelectAll();
-            var titleSaved = false;
-            void SaveTitle() { if (titleSaved) return; titleSaved = true; if (!string.IsNullOrWhiteSpace(input.Text)) task.Title = input.Text.Trim(); Commit(); }
-            input.KeyDown += (_, e) => { if (e.Key == Key.Enter) { SaveTitle(); e.Handled = true; } };
-            input.LostKeyboardFocus += (_, _) => SaveTitle();
+            BeginTitleEdit(row, title, task, true);
             _editing = task; SetEditor(task.Remind); TimePopup.PlacementTarget = TimeButton; TimePopup.IsOpen = true;
         };
         var delete = new MenuItem { Header = "删除" }; delete.Click += (_, _) => { _tasks.Remove(task); Commit(); };
         menu.Items.Add(edit); menu.Items.Add(delete); more.Click += (_, _) => { menu.PlacementTarget = more; menu.IsOpen = true; };
+        if (_titleDrafts.ContainsKey(task.Id)) BeginTitleEdit(row, title, task, false);
         return row;
+    }
+    private void BeginTitleEdit(Grid row, TextBlock title, TaskItem task, bool focus)
+    {
+        var input = new TextBox { Text = _titleDrafts.GetValueOrDefault(task.Id,task.Title), VerticalAlignment = VerticalAlignment.Center };
+        _titleDrafts[task.Id] = input.Text;
+        input.TextChanged += (_, _) => _titleDrafts[task.Id] = input.Text;
+        Grid.SetColumn(input,1);row.Children.Remove(title);row.Children.Add(input);
+        input.KeyDown += (_, e) =>
+        {
+            if(e.Key!=Key.Enter || string.IsNullOrWhiteSpace(input.Text))return;
+            task.Title=input.Text.Trim();_titleDrafts.Remove(task.Id);Commit();e.Handled=true;
+        };
+        if(focus){input.Focus();input.SelectAll();}
     }
     private void Commit() { Changed?.Invoke(); Refresh(); }
     private void Add_Click(object sender, RoutedEventArgs e) => Add();
