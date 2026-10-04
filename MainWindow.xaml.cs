@@ -152,7 +152,7 @@ public partial class MainWindow : Window
     {
         if (AutoCollapseCheck.IsChecked != true) return;
         await Task.Delay(350);
-        if (!IslandHost.IsMouseOver && _activeReminder is null) Collapse();
+        if (!IslandHost.IsMouseOver && _activeReminder is null && !TasksPanel.IsEditorOpen) Collapse();
     }
 
     private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -678,7 +678,10 @@ public partial class MainWindow : Window
         if (!IsVisible) _reminderWasHidden = true;
         _activeReminder = _reminderQueue.Dequeue();
         ReminderCardTitle.Text = _activeReminder.Value.Task.Title;
-        ReminderCardTime.Text = TaskPresentation.Label(_activeReminder.Value.Task, DateTime.Now).Replace("已过期 · ", "");
+        var at = _activeReminder.Value.Occurrence;
+        var day = at.Date == DateTime.Today ? "今天" : at.Date == DateTime.Today.AddDays(-1) ? "昨天" : at.ToString("MM-dd");
+        var repeat = _activeReminder.Value.Task.Remind?.Repeat;
+        ReminderCardTime.Text = $"{day} {at:HH:mm}" + (repeat == RepeatKind.Daily ? " · 每天重复" : repeat == RepeatKind.Weekly ? " · 每周重复" : "");
         MorphTo(RemindShape, expanding: true);
         if (!IsVisible) ((App)Application.Current).SetIslandVisible(true);
     }

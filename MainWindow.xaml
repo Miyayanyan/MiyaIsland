@@ -103,7 +103,7 @@
       <Grid x:Name="ReminderContent" Width="356" Height="112" Margin="0,12,0,0" HorizontalAlignment="Center" VerticalAlignment="Top" Opacity="0" IsHitTestVisible="False">
         <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-          <Border Width="30" Height="30" CornerRadius="15" Background="{DynamicResource Brush.Primary}" VerticalAlignment="Top"><c:IconView Width="16" Height="16" Data="{StaticResource Icon.Bell}" Foreground="{DynamicResource Brush.Ink}"/></Border>
+          <Border Width="30" Height="30" CornerRadius="15" Background="{DynamicResource Brush.Lens}" BorderBrush="{DynamicResource Brush.LensBorder}" BorderThickness="1" VerticalAlignment="Top"><c:IconView Width="16" Height="16" Data="{StaticResource Icon.Bell}" Foreground="{DynamicResource Brush.Ink}"/></Border>
           <StackPanel Grid.Column="1"><TextBlock x:Name="ReminderCardTitle" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Ink}" TextTrimming="CharacterEllipsis"/><TextBlock x:Name="ReminderCardTime" FontSize="12" Foreground="{DynamicResource Brush.Ink2}" Margin="0,6,0,0"/></StackPanel>
         </Grid>
         <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right"><Button Content="忽略" Style="{StaticResource Button.Ghost}" Click="DismissReminder_Click"/><Button Content="延后 ▾" Click="SnoozeReminder_Click"/><Button Content="完成" Style="{StaticResource Button.Primary}" Click="CompleteReminder_Click"/></StackPanel>

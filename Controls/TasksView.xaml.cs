@@ -19,6 +19,7 @@ public partial class TasksView : System.Windows.Controls.UserControl
     private TaskReminder? _selection;
     private TaskItem? _editing;
     public event Action? Changed;
+    public bool IsEditorOpen => TimePopup.IsOpen;
     public TasksView() { InitializeComponent(); }
     public void Attach(IList<TaskItem> tasks, ReminderScheduler scheduler) { _tasks = tasks; _scheduler = scheduler; Refresh(); }
     private Brush Ink(string key) => (Brush)FindResource(key);
