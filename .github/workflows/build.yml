@@ -41,9 +41,11 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          HEAD_MSG: ${{ github.event.head_commit.message }}
         run: |
           Copy-Item publish/MiyaIsland.exe MiyaIsland-v0.7-preview.exe
           $short = "${{ github.sha }}".Substring(0, 7)
+          $title = ($env:HEAD_MSG -split "`n")[0]
           $time = (Get-Date).ToUniversalTime().AddHours(8).ToString("yyyy-MM-dd HH:mm")
           $notes = @"
           测试用预览版，不是正式版本。
@@ -53,7 +55,7 @@ jobs:
           - 如果 Windows 提示“已保护你的电脑”，点“更多信息”→“仍要运行”。
           - 设置和提醒数据与旧版共用，不会丢。
 
-          最新提交：${{ github.event.head_commit.message }}
+          最新提交：$title
           "@
           gh release delete v0.7-preview --cleanup-tag --yes 2>$null
           gh release create v0.7-preview MiyaIsland-v0.7-preview.exe --prerelease --target ${{ github.sha }} --title "Miya Island v0.7 预览版（测试用）" --notes $notes
