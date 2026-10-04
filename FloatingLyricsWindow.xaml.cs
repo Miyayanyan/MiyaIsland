@@ -9,8 +9,11 @@ namespace MiyaIsland;
 
 public partial class FloatingLyricsWindow : Window
 {
-    private const double CollapsedHeight = 48;
-    private const double ExpandedHeight = 92;
+    // 胶囊尺寸（单行 / 双行）和画布四周的阴影边距。保存的位置是胶囊本身的位置，与 v0.6.1 兼容。
+    private const double LyricWidth = 560;
+    private const double CollapsedHeight = 44;
+    private const double ExpandedHeight = 76;
+    private const double CanvasMargin = 16;
     private readonly double? _savedLeft;
     private readonly double? _savedTop;
     private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromSeconds(20) };
@@ -28,6 +31,15 @@ public partial class FloatingLyricsWindow : Window
         _savedTop = savedTop;
         _isLocked = isLocked;
         _clockTimer.Tick += (_, _) => UpdateClock();
+        // 按圆角裁剪玻璃层，模糊的边缘光晕不会溢出到四角
+        LyricBorder.SizeChanged += (_, _) => UpdateClip();
+    }
+
+    private void UpdateClip()
+    {
+        var radius = LyricBorder.CornerRadius.TopLeft;
+        LyricBorder.Clip = new RectangleGeometry(
+            new Rect(0, 0, LyricBorder.ActualWidth, LyricBorder.ActualHeight), radius, radius);
     }
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
@@ -37,16 +49,16 @@ public partial class FloatingLyricsWindow : Window
         _clockTimer.Start();
         var area = SystemParameters.WorkArea;
         if (_savedLeft is double left && _savedTop is double top &&
-            left < area.Right - 80 && left + Width > area.Left + 80 &&
-            top < area.Bottom - 30 && top + Height > area.Top + 30)
+            left < area.Right - 80 && left + LyricWidth > area.Left + 80 &&
+            top < area.Bottom - 30 && top + CollapsedHeight > area.Top + 30)
         {
-            Left = left;
-            Top = top;
+            Left = left - CanvasMargin;
+            Top = top - CanvasMargin;
         }
         else
         {
-            Left = area.Left + (area.Width - Width) / 2;
-            Top = area.Bottom - Height - 70;
+            Left = area.Left + (area.Width - LyricWidth) / 2 - CanvasMargin;
+            Top = area.Bottom - CollapsedHeight - 70 - CanvasMargin;
         }
     }
 
@@ -65,8 +77,11 @@ public partial class FloatingLyricsWindow : Window
         _currentText = current;
         CurrentLyricText.Text = current;
         NextLyricText.Text = next;
-        CurrentLyricText.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1,
-            TimeSpan.FromMilliseconds(180)) { EasingFunction = new SineEase { EasingMode = EasingMode.EaseOut } });
+        // 换句：新句从下方 6px 处淡入
+        var duration = TimeSpan.FromMilliseconds(220);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        CurrentLyricText.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, duration) { EasingFunction = ease });
+        CurrentLyricShift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(6, 0, duration) { EasingFunction = ease });
     }
 
     private void LyricBorder_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -84,7 +99,7 @@ public partial class FloatingLyricsWindow : Window
         try
         {
             DragMove();
-            PositionChangedByUser?.Invoke(Left, Top);
+            PositionChangedByUser?.Invoke(Left + CanvasMargin, Top + CanvasMargin);
         }
         catch
         {
@@ -116,20 +131,23 @@ public partial class FloatingLyricsWindow : Window
         LockIcon.Data = IconGeometry(_isLocked ? "Icon.Lock" : "Icon.Unlock");
         LockButton.ToolTip = _isLocked ? "解锁歌词窗位置" : "锁定歌词窗位置";
         LyricBorder.Cursor = _isLocked ? Cursors.Arrow : Cursors.SizeAll;
-        ClockText.Cursor = _isLocked ? Cursors.Arrow : Cursors.SizeAll;
     }
 
     private void ToggleExpanded()
     {
         _expanded = !_expanded;
         NextLyricText.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
-        CurrentLyricText.TextTrimming = _expanded ? TextTrimming.None : TextTrimming.CharacterEllipsis;
-        CurrentLyricText.TextWrapping = _expanded ? TextWrapping.Wrap : TextWrapping.NoWrap;
-        ExpandIcon.Data = IconGeometry(_expanded ? "Icon.ChevronUp" : "Icon.ChevronDown");
-        ExpandButton.ToolTip = _expanded ? "收起" : "展开下一句";
-        BeginAnimation(HeightProperty, new DoubleAnimation(
-            _expanded ? ExpandedHeight : CollapsedHeight,
-            TimeSpan.FromMilliseconds(180))
+        CurrentLyricText.FontSize = (double)FindResource(_expanded ? "FontSize.FloatLyricDouble" : "FontSize.FloatLyric");
+        ExpandButton.ToolTip = _expanded ? "只显示当前句" : "显示下一句";
+
+        // 窗口大小不变，只让胶囊变高；圆角 22 → 24，边缘光晕随高度变化（GlassPolicy）
+        var height = _expanded ? ExpandedHeight : CollapsedHeight;
+        var radius = new CornerRadius(_expanded ? 24 : 22);
+        LyricBorder.CornerRadius = radius;
+        ShadowPlate.CornerRadius = radius;
+        UpdateClip();
+        GlassEdgeBlur.Radius = Math.Clamp(height * 0.2, 6, 22);
+        LyricHost.BeginAnimation(HeightProperty, new DoubleAnimation(height, TimeSpan.FromMilliseconds(240))
         {
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         });

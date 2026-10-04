@@ -23,6 +23,7 @@
   <sys:Double x:Key="FontSize.Lyric">15</sys:Double>
   <sys:Double x:Key="FontSize.Headline">17</sys:Double>
   <sys:Double x:Key="FontSize.FloatLyric">18</sys:Double>
+  <sys:Double x:Key="FontSize.FloatLyricDouble">20</sys:Double>
 
   <!-- 品牌色（不随 preset 变化） -->
   <Color x:Key="Color.Accent">#FF8B7CFF</Color>
