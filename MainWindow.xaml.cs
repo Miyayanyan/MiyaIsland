@@ -89,6 +89,8 @@ public partial class MainWindow : Window
     public MainWindow(MusicSession music, AppearanceSettings appearance, string? dataDirectory = null, bool startTimers = true)
     {
         InitializeComponent();
+        _blur = new NativeBlurController(this);
+        SourceInitialized += (_, _) => UpdateBlur();
         _appearanceService = new AppearanceSettingsService(dataDirectory);
         _taskStore = new TaskStore(dataDirectory);
         _appearance = appearance;
@@ -221,6 +223,7 @@ public partial class MainWindow : Window
     // 打断时从当前形状继续，不会跳。
     private void MorphTo(IslandShape target, bool expanding)
     {
+        _blur?.Suspend();
         _shapeFrom = _currentShape;
         _shapeTo = target;
         _morphExpanding = expanding;
@@ -264,6 +267,7 @@ public partial class MainWindow : Window
             layer.Opacity = layer == _targetContent ? opacity : Lerp(_layerOpacities.GetValueOrDefault(layer), 0, Math.Clamp(elapsed / 100, 0, 1));
             layer.IsHitTestVisible = layer == _targetContent;
         }
+        if (progress >= 1) UpdateBlur();
     }
 
     private void SetIslandShape(IslandShape shape)
@@ -318,6 +322,7 @@ public partial class MainWindow : Window
         ReminderContent.IsHitTestVisible = _activeReminder is not null;
         ExpandedContentShift.Y = 0;
         ExpandedContent.IsHitTestVisible = _expanded;
+        UpdateBlur();
     }
 
     private static double Lerp(double from, double to, double t) => from + (to - from) * t;

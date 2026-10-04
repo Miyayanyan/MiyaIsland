@@ -24,7 +24,9 @@ public partial class FloatingLyricsWindow
         var height=_expanded?ExpandedHeight:CollapsedHeight;
         LyricBorder.CornerRadius=ShadowPlate.CornerRadius=new CornerRadius(_expanded?24:22);
         GlassEdgeBlur.Radius=Math.Clamp(height*.2,6,22);
-        LyricHost.BeginAnimation(HeightProperty,new DoubleAnimation(height,TimeSpan.FromMilliseconds(240)){EasingFunction=new CubicEase {EasingMode=EasingMode.EaseOut}});
+        _blur?.Suspend();
+        var resize = new DoubleAnimation(height,TimeSpan.FromMilliseconds(240)){EasingFunction=new CubicEase {EasingMode=EasingMode.EaseOut}};
+        resize.Completed += (_, _) => ApplyBlur();LyricHost.BeginAnimation(HeightProperty,resize);
         ExpandButton.ToolTip=_expanded?"只显示当前句":"显示下一句";
         SetCover(_cover);UpdateClip();
     }

@@ -2,6 +2,7 @@ namespace MiyaIsland.Models;
 
 public sealed class AppearanceSettings
 {
+    public bool ExperimentalBlur { get; set; }
     public int LyricFontSize { get; set; } = 18;
     public bool LyricShowNext { get; set; }
     public bool LyricShowClock { get; set; } = true;
