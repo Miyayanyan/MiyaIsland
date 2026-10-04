@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" PrivateAssets="all" />
+    <Using Include="Xunit" />
+    <Compile Include="..\..\Models\TaskItem.cs" Link="Models\TaskItem.cs" />
+    <Compile Include="..\..\Services\TaskStore.cs" Link="Services\TaskStore.cs" />
+    <Compile Include="..\..\Services\ReminderScheduler.cs" Link="Services\ReminderScheduler.cs" />
+    <Compile Include="..\..\Services\TaskTime.cs" Link="Services\TaskTime.cs" />
+    <Compile Include="..\..\Models\GreetingContext.cs" Link="Models\GreetingContext.cs" />
+    <Compile Include="..\..\Services\GreetingService.cs" Link="Services\GreetingService.cs" />
+    <EmbeddedResource Include="..\..\Assets\greetings.zh-CN.json" LogicalName="MiyaIsland.Assets.greetings.zh-CN.json" WithCulture="false" />
+    <Compile Include="..\..\Services\AutostartService.cs" Link="Services\AutostartService.cs" />
+  </ItemGroup>
+</Project>
+
+
