@@ -89,7 +89,6 @@ public partial class MainWindow : Window
     public MainWindow(MusicSession music, AppearanceSettings appearance, string? dataDirectory = null, bool startTimers = true)
     {
         InitializeComponent();
-        _blur = new NativeBlurController(this);
         SourceInitialized += (_, _) => UpdateBlur();
         _appearanceService = new AppearanceSettingsService(dataDirectory);
         _taskStore = new TaskStore(dataDirectory);
@@ -221,7 +220,7 @@ public partial class MainWindow : Window
     // 打断时从当前形状继续，不会跳。
     private void MorphTo(IslandShape target, bool expanding)
     {
-        _blur?.Suspend();
+        if(expanding)FlashDispersion();
         _shapeFrom = _currentShape;
         _shapeTo = target;
         _morphExpanding = expanding;
@@ -282,7 +281,8 @@ public partial class MainWindow : Window
         var expandedness = Math.Clamp((shape.Height - CollapsedHeight) / (ExpandedHeight - CollapsedHeight), 0, 1);
         IslandShadow.BlurRadius = Lerp(18, 34, expandedness);
         IslandShadow.ShadowDepth = Lerp(4, 10, expandedness);
-        IslandShadow.Opacity = Lerp(0.38, 0.45, expandedness);
+        IslandShadow.Opacity = ThemeService.Current.Light ? .18 : ThemeService.Current.Clear ? .22 : Lerp(.32,.45,expandedness);
+        Dispersion.CornerRadius = radius;
 
         // GlassPolicy：边缘带 = clamp(0.2h, 6, 22)
         var band = Math.Clamp(shape.Height * 0.2, 6, 22);
@@ -297,13 +297,12 @@ public partial class MainWindow : Window
         HeaderContent.IsHitTestVisible = !_compact && _activeReminder is null;
         HeaderContent.Visibility = _activeReminder is null && !_greetingVisible ? Visibility.Visible : Visibility.Hidden;
         CompactContent.Opacity = _appearance.RestStyle == "Orb" ? 0 : compactness;
-        CompactModeButton.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
         HeaderContent.Height = _expanded ? 30 : 42;
         HeaderContent.Margin = _expanded ? new Thickness(18,12,14,0) : new Thickness(15,0,9,0);
         IslandLockButton.Visibility = HeaderCollapseButton.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
         RestLockIcon.Visibility = !_expanded && _appearance.IslandLocked ? Visibility.Visible : Visibility.Collapsed;
         CompactIcon.Visibility = _expanded ? Visibility.Collapsed : CompactIcon.Visibility;
-        CompactText.Foreground = _expanded ? (Brush)FindResource("Brush.Ink2") : BrushFromHex(_appearance.TitleColor, Colors.White);
+        CompactText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty,_expanded?"Brush.Ink2":"Brush.Ink");
         UpdateHeaderText();
         UpdateAvatarGeometry();
     }
@@ -487,6 +486,7 @@ public partial class MainWindow : Window
         ScaleValueText.Text = $"{ScaleSlider.Value:0}%";
         AutoCollapseCheck.IsChecked = _appearance.AutoCollapse;
         RestStyleCombo.SelectedIndex = _appearance.RestStyle switch { "Pill" => 1, "Orb" => 2, _ => 0 };
+        GlassPickerHost.Content = ThemeService.PresetPicker(_appearance, () => ApplyAndSaveAppearance(true));
         UpdateColorButtonPreviews();
     }
 
@@ -508,7 +508,8 @@ public partial class MainWindow : Window
         var fontName = string.IsNullOrWhiteSpace(_appearance.FontFamily) ? "Segoe UI" : _appearance.FontFamily;
         CompactText.FontFamily = new FontFamily(fontName);
         ((App)Application.Current).UpdateLyricsFont(CompactText.FontFamily);
-        CompactText.Foreground = BrushFromHex(_appearance.TitleColor, Colors.White);
+        ThemeService.Apply(_appearance);
+        CompactText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty,"Brush.Ink");
         if (_appearance.ShowLyrics)
             ShowCompact(_appearance.Title);
         StatusIndicator.Fill = BrushFromHex(_appearance.IndicatorColor, Color.FromRgb(139, 124, 255));
@@ -519,6 +520,7 @@ public partial class MainWindow : Window
         StartBreathingAnimation();
         IslandAvatar.Configure(new AvatarService().LoadCurrent(), _appearance, StatusIndicator);
         UpdateAvatarGeometry();
+        GlassPickerHost.Content = ThemeService.PresetPicker(_appearance, () => ApplyAndSaveAppearance(true));
         UpdateColorButtonPreviews();
 
         if (!resizeWindow) return;
@@ -810,3 +812,5 @@ public partial class MainWindow : Window
         base.OnClosed(e);
     }
 }
+
+

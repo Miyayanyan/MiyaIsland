@@ -2,6 +2,11 @@ namespace MiyaIsland.Models;
 
 public sealed class AppearanceSettings
 {
+    public string GlassPreset { get; set; } = "Midnight";
+    public string? CustomTint { get; set; }
+    public double? GlassOpacity { get; set; }
+    public bool BackgroundBlur { get; set; }
+    public bool ReduceMotion { get; set; }
     public bool ExperimentalBlur { get; set; }
     public int LyricFontSize { get; set; } = 18;
     public bool LyricShowNext { get; set; }

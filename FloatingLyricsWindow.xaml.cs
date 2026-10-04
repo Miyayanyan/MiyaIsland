@@ -32,8 +32,6 @@ public partial class FloatingLyricsWindow : Window
     public FloatingLyricsWindow(double? savedLeft, double? savedTop, bool isLocked, MiyaIsland.Services.MusicSession music, string? savedMonitor = null, MiyaIsland.Models.AppearanceSettings? preferences = null)
     {
         InitializeComponent();
-        _blur = new MiyaIsland.Services.NativeBlurController(this);
-        _originalShadow = ShadowPlate.Effect;
         SourceInitialized += (_, _) => ApplyBlur();
         _preferences = preferences ?? new MiyaIsland.Models.AppearanceSettings();
         ApplyPreferences();

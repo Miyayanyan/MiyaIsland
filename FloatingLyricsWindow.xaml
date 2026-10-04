@@ -63,7 +63,7 @@
       <Border x:Name="ShadowPlate" CornerRadius="22" IsHitTestVisible="False"
               Background="{DynamicResource Brush.IslandBase}">
         <Border.Effect>
-          <DropShadowEffect Color="Black" Direction="270" ShadowDepth="4" BlurRadius="18" Opacity="0.38"
+          <DropShadowEffect Color="{DynamicResource Color.GlassShadow}" Direction="270" ShadowDepth="4" BlurRadius="18" Opacity="0.38"
                             RenderingBias="Performance" />
         </Border.Effect>
       </Border>
@@ -96,7 +96,7 @@
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="104" />
+              <ColumnDefinition Width="120" />
             </Grid.ColumnDefinitions>
 
             <Border x:Name="AlbumCover" Width="28" Height="28" CornerRadius="8" Background="{DynamicResource Brush.Primary}" Margin="0,0,8,0" VerticalAlignment="Center"/>

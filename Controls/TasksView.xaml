@@ -16,7 +16,7 @@
       </StackPanel>
     </ScrollViewer>
     <Popup x:Name="TimePopup" PlacementTarget="{Binding ElementName=TimeButton}" Placement="Bottom" StaysOpen="False" AllowsTransparency="True">
-      <Grid Margin="12"><Border Background="{DynamicResource Brush.IslandBase}" CornerRadius="12" IsHitTestVisible="False"><Border.Effect><DropShadowEffect BlurRadius="28" ShadowDepth="10" Opacity=".32"/></Border.Effect></Border>
+      <Grid Margin="12"><Border Background="{DynamicResource Brush.PopupBase}" CornerRadius="12" IsHitTestVisible="False"><Border.Effect><DropShadowEffect BlurRadius="28" ShadowDepth="10" Opacity=".32"/></Border.Effect></Border>
         <Border Background="{DynamicResource Brush.GlassSheen}" CornerRadius="12" BorderBrush="{DynamicResource Brush.IslandBorder}" BorderThickness="1" Padding="12" Width="300">
           <StackPanel>
             <TextBlock Text="提醒时间" Foreground="{DynamicResource Brush.Ink}" FontWeight="SemiBold"/>

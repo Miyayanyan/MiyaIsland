@@ -75,13 +75,13 @@
             <!-- 12 DIP 外边距只承载阴影，内容区保留完整的列表宽度。 -->
             <Grid x:Name="PopupRoot" Margin="12" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
               <Grid.RenderTransform><TranslateTransform x:Name="PopupOffset" /></Grid.RenderTransform>
-              <Border Background="{DynamicResource Brush.IslandBase}" CornerRadius="{StaticResource Radius.M}" IsHitTestVisible="False">
+              <Border Background="{DynamicResource Brush.PopupBase}" CornerRadius="{StaticResource Radius.M}" IsHitTestVisible="False">
                 <Border.Effect><DropShadowEffect Color="{DynamicResource Color.ControlShadow}" Direction="270" ShadowDepth="24" BlurRadius="60" Opacity=".14" /></Border.Effect>
               </Border>
-              <Border Background="{DynamicResource Brush.IslandBase}" CornerRadius="{StaticResource Radius.M}" IsHitTestVisible="False">
+              <Border Background="{DynamicResource Brush.PopupBase}" CornerRadius="{StaticResource Radius.M}" IsHitTestVisible="False">
                 <Border.Effect><DropShadowEffect Color="{DynamicResource Color.ControlShadow}" Direction="270" ShadowDepth="10" BlurRadius="28" Opacity=".32" /></Border.Effect>
               </Border>
-              <Border Background="{DynamicResource Brush.IslandBase}" CornerRadius="{StaticResource Radius.M}">
+              <Border Background="{DynamicResource Brush.PopupBase}" CornerRadius="{StaticResource Radius.M}">
                 <Grid>
                   <Border Background="{DynamicResource Brush.Control}" CornerRadius="{StaticResource Radius.M}" />
                   <Border BorderBrush="{DynamicResource Brush.ControlWhite}" BorderThickness="1" CornerRadius="{StaticResource Radius.M}" Opacity=".1" IsHitTestVisible="False" />

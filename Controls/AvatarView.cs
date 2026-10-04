@@ -27,6 +27,12 @@ public sealed class AvatarView : Grid
         var badgeScale=new ScaleTransform();_badge.RenderTransform=badgeScale;
         BindingOperations.SetBinding(badgeScale,ScaleTransform.ScaleXProperty,new Binding("ScaleX"){Source=original});BindingOperations.SetBinding(badgeScale,ScaleTransform.ScaleYProperty,new Binding("ScaleY"){Source=original});
     }
+    public void SetOrb(bool orb,AppearanceSettings settings)
+    {
+        var badge=settings.BreathingStyle=="Badge" && !orb;
+        _badge.Visibility=badge?Visibility.Visible:Visibility.Collapsed;
+        _ring.Visibility=badge?Visibility.Collapsed:Visibility.Visible;
+    }
     private sealed class RingScale(bool enabled):IValueConverter
     {
         public object Convert(object value,Type targetType,object parameter,CultureInfo culture)=>enabled?1+Math.Clamp(((double)value-.92)/.26,0,1)*.08:1;

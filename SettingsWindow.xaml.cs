@@ -37,7 +37,7 @@ public partial class SettingsWindow : Window
         _loading = true; _page = index; Page.Children.Clear();
         for (var i=0;i<_navigation.Count;i++) _navigation[i].SetResourceReference(Control.BackgroundProperty, i==index ? "Brush.Lens" : "Brush.ControlTransparent");
         var panel = new StackPanel();
-        Page.Children.Add(new Border { CornerRadius = new CornerRadius(14), Background = Ink("Brush.Well"), Padding = new Thickness(12), Child = panel });
+        Page.Children.Add(ThemeService.Dynamic(new Border { CornerRadius = new CornerRadius(14), Padding = new Thickness(12), Child = panel },Border.BackgroundProperty,"Brush.Well"));
         switch(index)
         {
             case 0:
@@ -49,6 +49,7 @@ public partial class SettingsWindow : Window
                 panel.Children.Add(ActionButton("重新居中",()=>((App)Application.Current).CenterIsland()));
                 panel.Children.Add(ActionButton("退出程序",()=>((App)Application.Current).ExitApplication(),"Button.Danger"));break;
             case 1:
+                BuildGlass(panel);
                 Text(panel,"待机标题",_settings.Title,80,v=>_settings.Title=v);
                 var fonts=Fonts.SystemFontFamilies.Select(f=>f.Source).OrderBy(f=>f).ToArray();
                 Choice(panel,"标题字体",fonts,Math.Max(0,Array.IndexOf(fonts,_settings.FontFamily)),i=>_settings.FontFamily=fonts[i]);
@@ -72,12 +73,12 @@ public partial class SettingsWindow : Window
         _loading = false;
     }
     private Brush Ink(string key)=>(Brush)FindResource(key);
-    private TextBlock Label(string text,string ink="Brush.Ink")=>new(){Text=text,Foreground=Ink(ink),FontSize=13,VerticalAlignment=VerticalAlignment.Center,TextWrapping=TextWrapping.Wrap};
+    private TextBlock Label(string text,string ink="Brush.Ink")=>ThemeService.Dynamic(new TextBlock {Text=text,FontSize=13,VerticalAlignment=VerticalAlignment.Center,TextWrapping=TextWrapping.Wrap},TextBlock.ForegroundProperty,ink);
     private void Row(StackPanel panel,string label,UIElement control,string? hint=null)
     {
         var grid=new Grid {MinHeight=42};grid.ColumnDefinitions.Add(new(){Width=new GridLength(1,GridUnitType.Star)});grid.ColumnDefinitions.Add(new(){Width=GridLength.Auto});
         var words=new StackPanel {VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,6,10,6)};words.Children.Add(Label(label));if(hint is not null){var small=Label(hint,"Brush.Ink3");small.FontSize=11;words.Children.Add(small);}grid.Children.Add(words);
-        Grid.SetColumn(control,1);grid.Children.Add(control);panel.Children.Add(new Border {BorderBrush=Ink("Brush.Separator"),BorderThickness=new Thickness(0,0,0,1),Child=grid});
+        Grid.SetColumn(control,1);grid.Children.Add(control);panel.Children.Add(ThemeService.Dynamic(new Border {BorderThickness=new Thickness(0,0,0,1),Child=grid},Border.BorderBrushProperty,"Brush.Separator"));
     }
     private void Toggle(StackPanel panel,string label,bool value,Action<bool> update,string? hint=null)
     {

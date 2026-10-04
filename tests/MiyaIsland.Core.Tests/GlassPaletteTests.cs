@@ -1,0 +1,24 @@
+using MiyaIsland.Models;
+using MiyaIsland.Services;
+namespace MiyaIsland.Core.Tests;
+public class GlassPaletteTests
+{
+    [Theory]
+    [InlineData("Milk",248,245,250,.76,true)]
+    [InlineData("Rose",247,218,230,.74,true)]
+    [InlineData("Lavender",228,220,255,.74,true)]
+    [InlineData("Midnight",16,15,22,.74,false)]
+    [InlineData("Clear Glass",255,255,255,.10,false)]
+    public void PresetMatchesDesign(string name,int r,int g,int b,double opacity,bool light)
+    {var p=GlassPalette.Resolve(new(){GlassPreset=name});Assert.Equal((r,g,b),((int)p.R,(int)p.G,(int)p.B));Assert.Equal(opacity,p.Opacity);Assert.Equal(light,p.Light);}
+    [Theory]
+    [InlineData("#FFFFFF",44,false)]
+    [InlineData("#FFFFFF",45,true)]
+    [InlineData("#949494",95,false)]
+    [InlineData("#969696",95,true)]
+    public void CustomContrastUsesBrightnessAndOpacity(string color,double opacity,bool light)
+    {Assert.Equal(light,GlassPalette.Resolve(new(){CustomTint=color,GlassOpacity=opacity}).Light);}
+    [Fact]
+    public void LegacyExperimentalBlurCannotReopenAndBadSettingsRecover()
+    {var settings=AppearanceSettingsMigration.Deserialize("{\"ExperimentalBlur\":true,\"GlassPreset\":\"missing\",\"CustomTint\":\"bad\",\"GlassOpacity\":110}");Assert.False(settings.ExperimentalBlur);Assert.Equal("Midnight",settings.GlassPreset);Assert.Null(settings.CustomTint);Assert.Equal(95,settings.GlassOpacity);Assert.False(settings.BackgroundBlur);}
+}

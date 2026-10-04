@@ -11,6 +11,7 @@
     <PackageReference Include="xunit" Version="2.9.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" PrivateAssets="all" />
     <Using Include="Xunit" />
+    <Compile Include="..\..\Services\GlassPalette.cs" Link="Services\GlassPalette.cs" />
     <Compile Include="..\..\Services\TaskRetention.cs" Link="Services\TaskRetention.cs" />
     <Compile Include="..\..\Services\AppearanceSettingsMigration.cs" Link="Services\AppearanceSettingsMigration.cs" />
     <Compile Include="..\..\Services\AppearanceSettingsService.cs" Link="Services\AppearanceSettingsService.cs" />
