@@ -29,6 +29,7 @@ public sealed class MusicSession : IDisposable
     private bool _disposed;
     private string _status = "播放音乐后自动匹配歌词";
     private int _lyricRevision;
+    private CancellationTokenSource? _lyricCancel;
     public MusicState State { get; private set; } = new();
     public event Action<MusicState>? StateChanged;
     public event Action<MusicState>? TrackChanged;
@@ -58,20 +59,43 @@ public sealed class MusicSession : IDisposable
             }
             else if (changed)
             {
-                _lines = []; _status = "正在匹配歌词…"; UpdateCursor(); Publish(); TrackChanged?.Invoke(State);
-                var revision = ++_lyricRevision;
-                try
-                {
-                    var lines = await _lyrics.GetLyricsAsync(snapshot.Title, snapshot.Artist, snapshot.Duration);
-                    if (_disposed || revision != _lyricRevision) return;
-                    _lines = lines; _status = "暂未找到同步歌词，可导入 LRC";
-                }
-                catch { if (revision == _lyricRevision) _status = "歌词获取失败，可稍后重试或导入 LRC"; }
+                TrackChanged?.Invoke(State);
+                await LoadLyricsAsync(snapshot.Title, snapshot.Artist, snapshot.Duration, ignoreMissCache: false);
+                if (_disposed) return;
             }
             UpdateCursor(); Publish();
         }
         finally { _refreshing = false; }
     }
+    // 切歌时取消上一首还没查完的歌词；revision 保证晚到的结果不会盖掉新歌
+    private async Task LoadLyricsAsync(string title, string artist, TimeSpan duration, bool ignoreMissCache)
+    {
+        _lyricCancel?.Cancel();
+        var cancel = _lyricCancel = new CancellationTokenSource();
+        _lines = []; _status = "正在匹配歌词…"; UpdateCursor(); Publish();
+        var revision = ++_lyricRevision;
+        try
+        {
+            var lines = await _lyrics.GetLyricsAsync(title, artist, duration, cancel.Token, ignoreMissCache);
+            if (_disposed || revision != _lyricRevision) return;
+            _lines = lines; _status = "暂未找到同步歌词，可导入 LRC";
+        }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+        catch { if (revision == _lyricRevision) _status = "歌词获取失败，可稍后重试或导入 LRC"; }
+    }
+
+    public bool CanRetryLyrics => State.HasSession && _lines.Count == 0 && _status != "正在匹配歌词…";
+
+    /// <summary>手动重新查找：忽略“24 小时内没找到”的记录。</summary>
+    public async Task RetryLyricsAsync()
+    {
+        if (!CanRetryLyrics) return;
+        var state = State;
+        await LoadLyricsAsync(state.Title, state.Artist, state.Duration, ignoreMissCache: true);
+        if (_disposed || State.TrackKey != state.TrackKey) return;
+        UpdateCursor(); Publish();
+    }
+
     private void UpdateCursor()
     {
         var cursor = LyricCursor.Locate(_lines, State.Position);
@@ -90,5 +114,5 @@ public sealed class MusicSession : IDisposable
         if (imported.Count == 0) throw new InvalidDataException("文件里没有识别到时间标签");
         _lines = imported; UpdateCursor(); Publish();
     }
-    public void Dispose() { _disposed = true; _timer.Stop(); _lyricRevision++; }
+    public void Dispose() { _disposed = true; _timer.Stop(); _lyricRevision++; _lyricCancel?.Cancel(); }
 }

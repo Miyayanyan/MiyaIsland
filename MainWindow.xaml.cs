@@ -200,6 +200,7 @@ public partial class MainWindow : Window
                 or System.Windows.Controls.ListBoxItem or System.Windows.Controls.Primitives.ScrollBar
                 or System.Windows.Controls.Primitives.Thumb or System.Windows.Documents.Hyperlink)
                 return true;
+            if (element == LyricWell && _music.CanRetryLyrics) return true; // 没歌词时歌词框可以点击重新查找
             if (element == ExpandedContent) return false;
             element = element is Visual or System.Windows.Media.Media3D.Visual3D
                 ? VisualTreeHelper.GetParent(element)
@@ -375,6 +376,10 @@ public partial class MainWindow : Window
         PlayIcon.Data = IconGeometry(state.IsPlaying ? "Icon.Pause" : "Icon.Play");
         PlaybackTimeText.Text = $"{FormatTime(state.Position)} / {FormatTime(state.Duration)}";
         PreviousLyricText.Text = state.PreviousLine; CurrentLyricText.Text = state.CurrentLine; NextLyricText.Text = state.NextLine;
+        var canRetry = _music.CanRetryLyrics;
+        if (canRetry) NextLyricText.Text = "点这里重新查找，或导入 LRC";
+        LyricWell.Cursor = canRetry ? Cursors.Hand : null;
+        LyricWell.ToolTip = canRetry ? "重新查找歌词" : null;
         _floatingCurrentText = state.CurrentLine; _floatingNextText = state.NextLine;
         if (DateTime.Now >= _notificationUntil)
             SetCompactMusicDisplay(!state.HasSession ? _appearance.Title : state.HasLyrics && state.CurrentLine != "♪" ? state.CurrentLine : $"♫  {state.Title}");
@@ -439,6 +444,13 @@ public partial class MainWindow : Window
     private async void Previous_Click(object sender, RoutedEventArgs e) { await _music.PreviousAsync(); }
     private async void Play_Click(object sender, RoutedEventArgs e) { await _music.TogglePlayAsync(); }
     private async void Next_Click(object sender, RoutedEventArgs e) { await _music.NextAsync(); }
+
+    private async void LyricWell_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_music.CanRetryLyrics) return;
+        e.Handled = true;
+        await _music.RetryLyricsAsync();
+    }
 
     private async void ImportLyrics_Click(object sender, RoutedEventArgs e)
     {

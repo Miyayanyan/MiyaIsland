@@ -140,7 +140,7 @@
               <Slider x:Name="VolumeSlider" Grid.Column="1" Minimum="0" Maximum="100" Margin="8,0" ValueChanged="VolumeSlider_ValueChanged"/>
               <TextBlock x:Name="VolumeText" Grid.Column="2" FontSize="11" Foreground="{DynamicResource Brush.Ink2}" Text="0%" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" HorizontalAlignment="Right"/>
             </Grid>
-            <Border Grid.Row="3" Background="{DynamicResource Brush.Well}" CornerRadius="14" Margin="0,8,0,0" Padding="12,8">
+            <Border x:Name="LyricWell" Grid.Row="3" Background="{DynamicResource Brush.Well}" CornerRadius="14" Margin="0,8,0,0" Padding="12,8" MouseLeftButtonUp="LyricWell_MouseLeftButtonUp">
               <StackPanel>
                 <TextBlock x:Name="PreviousLyricText" Text="" Foreground="{DynamicResource Brush.Ink3}" FontSize="11" Height="16" TextAlignment="Center" TextTrimming="CharacterEllipsis"/>
                 <TextBlock x:Name="CurrentLyricText" Text="播放音乐后自动匹配歌词" Foreground="{DynamicResource Brush.Lyric}" FontSize="15" Height="22" FontWeight="SemiBold" Margin="0,2" TextAlignment="Center" TextTrimming="CharacterEllipsis"/>

@@ -31,6 +31,14 @@ jobs:
         shell: pwsh
         run: Get-ChildItem tests -Recurse -Filter *.csproj | ForEach-Object { dotnet test $_.FullName -c Release -nologo; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
 
+      # 用真实歌曲测一下在线歌词命中率，只打印结果，不影响构建
+      - name: Lyric probe
+        continue-on-error: true
+        shell: pwsh
+        env:
+          LYRIC_PROBE: "1"
+        run: dotnet test tests/MiyaIsland.Core.Tests -c Release -nologo --filter "FullyQualifiedName~LiveProbe" --logger "console;verbosity=detailed"
+
       # 只为 Claude 的开发分支生成可直接双击运行的预览版，放在固定的 Release 页面上
       - name: Publish preview exe
         if: github.event_name == 'push' && startsWith(github.ref_name, 'claude/')

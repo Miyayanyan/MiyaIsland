@@ -18,6 +18,8 @@
     <Compile Include="..\..\Services\AppearanceSettingsService.cs" Link="Services\AppearanceSettingsService.cs" />
     <Compile Include="..\..\Services\TaskPresentation.cs" Link="Services\TaskPresentation.cs" />
     <Compile Include="..\..\Services\LyricCursor.cs" Link="Services\LyricCursor.cs" />
+    <Compile Include="..\..\Services\LyricQuery.cs" Link="Services\LyricQuery.cs" />
+    <Compile Include="..\..\Services\LyricService.cs" Link="Services\LyricService.cs" />
     <Compile Include="..\..\Models\LyricLine.cs" Link="Models\LyricLine.cs" />
     <Compile Include="..\..\Services\PositionPolicy.cs" Link="Services\PositionPolicy.cs" />
     <Compile Include="..\..\Models\AppearanceSettings.cs" Link="Models\AppearanceSettings.cs" />
