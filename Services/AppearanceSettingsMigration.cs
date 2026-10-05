@@ -30,6 +30,7 @@ public static class AppearanceSettingsMigration
         settings.ExperimentalBlur = false;
         if (!GlassPalette.Names.Contains(settings.GlassPreset)) settings.GlassPreset = "Midnight";
         if (!GlassPalette.TryTint(settings.CustomTint, out _)) settings.CustomTint = null;
+        settings.BlurStrength = double.IsFinite(settings.BlurStrength) ? Math.Clamp(settings.BlurStrength,0,100) : 50;
         if (settings.GlassOpacity is double opacity) settings.GlassOpacity = double.IsFinite(opacity) ? Math.Clamp(opacity,20,95) : null;
         return settings;
     }

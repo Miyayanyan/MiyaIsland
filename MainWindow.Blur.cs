@@ -11,7 +11,7 @@ public partial class MainWindow
         _backdrop.SetEnabled(_appearance.BackgroundBlur);
         BackdropLayer.Visibility=_backdrop.Enabled?Visibility.Visible:Visibility.Collapsed;
         BackdropImage.Margin=new Thickness(-(CanvasWidth-_currentShape.Width)/2,-CanvasMargin,0,0);
-        _backdrop.SetRadius(_currentShape.Height);
+        _backdrop.SetRadius(_currentShape.Height,_appearance.BlurStrength);
         ShadowPlate.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty,"Brush.IslandBase");
     }
     public void NotifyBackdropFailure() => ShowCompact("背景模糊暂时不可用");

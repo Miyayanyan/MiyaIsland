@@ -49,7 +49,7 @@ public sealed class BackdropCapture : IDisposable
         _image.Visibility=_enabled?Visibility.Visible:Visibility.Collapsed;
         UpdateRunning();
     }
-    public void SetRadius(double islandHeight) => _effect.Radius=Math.Clamp(.07*islandHeight,3,16)*1.8;
+    public void SetRadius(double islandHeight,double strength=50) => _effect.Radius=Math.Clamp(.07*islandHeight,3,16)*1.8*GlassPalette.BlurFactor(strength);
     private void SourceInitialized(object? sender,EventArgs e) {_handle=new WindowInteropHelper(_window).Handle;_affinityApplied=null;SetEnabled(_enabled);}
     private void VisibilityChanged(object sender,DependencyPropertyChangedEventArgs e)=>UpdateRunning();
     private void StateChanged(object? sender,EventArgs e)=>UpdateRunning();

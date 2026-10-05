@@ -6,6 +6,7 @@ public sealed class AppearanceSettings
     public string? CustomTint { get; set; }
     public double? GlassOpacity { get; set; }
     public bool BackgroundBlur { get; set; }
+    public double BlurStrength { get; set; } = 50;
     public bool QuietMode { get; set; }
     public bool ReduceMotion { get; set; }
     public bool ExperimentalBlur { get; set; }

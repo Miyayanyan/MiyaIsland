@@ -23,4 +23,9 @@ public class GlassPaletteTests
     {var settings=AppearanceSettingsMigration.Deserialize("{\"ExperimentalBlur\":true,\"GlassPreset\":\"missing\",\"CustomTint\":\"bad\",\"GlassOpacity\":110}");Assert.False(settings.ExperimentalBlur);Assert.Equal("Midnight",settings.GlassPreset);Assert.Null(settings.CustomTint);Assert.Equal(95,settings.GlassOpacity);Assert.False(settings.BackgroundBlur);}
     [Fact] public void ExistingCustomTitleColorSurvivesWhileDefaultUsesPresetInk()
     {Assert.True(AppearanceSettingsMigration.Deserialize("{\"TitleColor\":\"#FFFF0000\"}").UseCustomTitleColor);Assert.False(AppearanceSettingsMigration.Deserialize("{}").UseCustomTitleColor);Assert.True(AppearanceSettingsMigration.Deserialize("{\"UseCustomTitleColor\":true,\"TitleColor\":\"#FFFFFFFF\"}").UseCustomTitleColor);}
+    [Fact] public void BlurStrengthDefaultsToOriginalRadiusAndIsClamped()
+    {
+        Assert.Equal(1,GlassPalette.BlurFactor(50),3);Assert.Equal(.3,GlassPalette.BlurFactor(-20),3);Assert.Equal(1.7,GlassPalette.BlurFactor(400),3);
+        Assert.Equal(50,AppearanceSettingsMigration.Deserialize("{}").BlurStrength);Assert.Equal(100,AppearanceSettingsMigration.Deserialize("{\"BlurStrength\":180}").BlurStrength);
+    }
 }

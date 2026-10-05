@@ -22,6 +22,8 @@ public sealed record GlassPalette(string Name, byte R, byte G, byte B, double Op
             palette = palette with { R=rgb.R,G=rgb.G,B=rgb.B,Clear=false,Light=(Brightness(rgb.R,rgb.G,rgb.B)>=150 && palette.Opacity>=.45) };
         return palette;
     }
+    /// <summary>背景模糊强度（0–100%）对应的半径倍数：50% = 原来的模糊程度，0% ≈ 0.3 倍，100% ≈ 1.7 倍。</summary>
+    public static double BlurFactor(double strength) => .3 + (double.IsFinite(strength) ? Math.Clamp(strength,0,100) : 50) / 100 * 1.4;
     public static int Brightness(byte r,byte g,byte b)=>(r*299+g*587+b*114)/1000;
     public static bool TryTint(string? tint,out (byte R,byte G,byte B) rgb)
     {
