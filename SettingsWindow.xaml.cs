@@ -56,8 +56,8 @@ public partial class SettingsWindow : Window
                 var fonts=Fonts.SystemFontFamilies.Select(f=>f.Source).OrderBy(f=>f).ToArray();
                 Choice(panel,"标题字体",fonts,Math.Max(0,Array.IndexOf(fonts,_settings.FontFamily)),i=>_settings.FontFamily=fonts[i]);
                 panel.Children.Add(ActionButton("文字颜色",()=>PickColor(false)));
-                panel.Children.Add(ActionButton("指示灯颜色",()=>PickColor(true)));
                 Toggle(panel,"呼吸灯",_settings.BreathingEnabled,v=>_settings.BreathingEnabled=v);
+                BuildIndicatorColor(panel);
                 Choice(panel,"呼吸速度",new[]{"慢速","正常","快速"},_settings.BreathingSpeed=="慢速"?0:_settings.BreathingSpeed=="快速"?2:1,i=>_settings.BreathingSpeed=new[]{"慢速","正常","快速"}[i]);
                 var scale=new Slider {Minimum=70,Maximum=160,Value=_settings.ScalePercent,Width=180};
                 scale.ValueChanged+=(_,e)=>{_settings.ScalePercent=e.NewValue;Changed();};Row(panel,"小岛大小",scale);
@@ -109,6 +109,20 @@ public partial class SettingsWindow : Window
             Changed();((App)Application.Current).CenterIsland();Refresh();
         }
         catch(Exception ex){MessageBox.Show(this,"恢复默认失败："+ex.Message,"设置");Refresh();}
+    }
+    // 呼吸灯颜色：头像的光环和角标绑定在呼吸灯上，会一起变色
+    private void BuildIndicatorColor(StackPanel panel)
+    {
+        var colors=new StackPanel {Orientation=Orientation.Horizontal};
+        foreach(var tint in new[]{"#FF8B7CFF","#FFD884C0","#FFFF8FAE","#FFF0B878","#FF4FBF8E","#FF6FB7FF","#FFFFFFFF"})
+        {
+            var selected=string.Equals(_settings.IndicatorColor,tint,StringComparison.OrdinalIgnoreCase);
+            var swatch=new Border {Width=14,Height=14,CornerRadius=new CornerRadius(7),Background=(Brush)new BrushConverter().ConvertFromString(tint)!,BorderThickness=new Thickness(selected?2:1)};
+            swatch.SetResourceReference(Border.BorderBrushProperty,selected?"Brush.Ink":"Brush.Separator");
+            var button=ActionButton("●",()=>{_settings.IndicatorColor=tint;Changed();Refresh();});button.Content=swatch;button.Padding=new Thickness(0);button.Width=28;button.ToolTip=selected?"当前颜色":null;colors.Children.Add(button);
+        }
+        colors.Children.Add(ActionButton("自定义…",()=>{PickColor(true);Refresh();}));
+        Row(panel,"呼吸灯颜色",colors,"开启头像时，光环和角标也用这个颜色");
     }
     private void PickColor(bool indicator)
     {
