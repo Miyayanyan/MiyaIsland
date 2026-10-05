@@ -113,10 +113,12 @@ public partial class App : Application
         var quiet=new System.Windows.Forms.ToolStripMenuItem("安静模式");menu.Items.Add(quiet);quiet.Click+=(_,_)=>Dispatcher.Invoke(()=>{_appearance.QuietMode=!_appearance.QuietMode;ApplySharedSettings();_settingsWindow?.Refresh();});
         var blur=new System.Windows.Forms.ToolStripMenuItem("背景模糊") {CheckOnClick=false};menu.Items.Add(blur);
         blur.Click+=(_,_)=>Dispatcher.Invoke(()=>{_appearance.BackgroundBlur=!_appearance.BackgroundBlur;ApplySharedSettings();_settingsWindow?.Refresh();});
+        var hide=new System.Windows.Forms.ToolStripMenuItem("截图/录屏时隐藏小岛") {CheckOnClick=false};menu.Items.Add(hide);
+        hide.Click+=(_,_)=>Dispatcher.Invoke(()=>{_appearance.SetHiddenFromCapture(!_appearance.IsHiddenFromCapture());ApplySharedSettings();_settingsWindow?.Refresh();});
         menu.Items.Add("设置").Click += (_, _) => Dispatcher.Invoke(ShowSettings);
         menu.Items.Add("重新居中").Click += (_, _) => Dispatcher.Invoke(() => _island?.CenterAtTop());
         menu.Items.Add("退出").Click += (_, _) => Dispatcher.Invoke(ExitApplication);
-        menu.Opening += (_, _) => { quiet.Checked=_appearance.QuietMode;blur.Checked=_appearance.BackgroundBlur;blur.Enabled=BackdropCapture.IsSupported;blur.ToolTipText=BackdropCapture.IsSupported?"截图时可临时关闭":"需要 Windows 10 2004 或更新版本";island.Text = _appearance.ShowIsland ? "隐藏灵动岛" : "显示灵动岛"; lyrics.Text = _appearance.ShowLyrics ? "隐藏悬浮歌词" : "显示悬浮歌词"; };
+        menu.Opening += (_, _) => { quiet.Checked=_appearance.QuietMode;hide.Checked=_appearance.IsHiddenFromCapture();hide.Enabled=BackdropCapture.IsSupported;blur.Checked=_appearance.BackgroundBlur;blur.Enabled=BackdropCapture.IsSupported;blur.ToolTipText=BackdropCapture.IsSupported?"截图时可临时关闭":"需要 Windows 10 2004 或更新版本";island.Text = _appearance.ShowIsland ? "隐藏灵动岛" : "显示灵动岛"; lyrics.Text = _appearance.ShowLyrics ? "隐藏悬浮歌词" : "显示悬浮歌词"; };
         return menu;
     }
     [DllImport("user32.dll")] private static extern bool DestroyIcon(IntPtr handle);

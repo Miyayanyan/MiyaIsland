@@ -28,4 +28,19 @@ public class GlassPaletteTests
         Assert.Equal(1,GlassPalette.BlurFactor(50),3);Assert.Equal(.3,GlassPalette.BlurFactor(-20),3);Assert.Equal(1.7,GlassPalette.BlurFactor(400),3);
         Assert.Equal(50,AppearanceSettingsMigration.Deserialize("{}").BlurStrength);Assert.Equal(100,AppearanceSettingsMigration.Deserialize("{\"BlurStrength\":180}").BlurStrength);
     }
+    [Fact] public void HidingFromCaptureFollowsBlur()
+    {
+        var settings=new MiyaIsland.Models.AppearanceSettings();Assert.False(settings.IsHiddenFromCapture());
+        settings.BackgroundBlur=true;Assert.True(settings.IsHiddenFromCapture());
+        settings.SetHiddenFromCapture(false);Assert.False(settings.BackgroundBlur);Assert.False(settings.IsHiddenFromCapture());
+        settings.SetHiddenFromCapture(true);Assert.True(settings.IsHiddenFromCapture());Assert.False(settings.BackgroundBlur);
+    }
+    [Fact] public void LiveSnapLocksToCenterAndReportsGuides()
+    {
+        var area=new WorkArea(0,0,1920,1040);
+        var snap=PositionPolicy.LiveSnap(950,500,area,926,false);Assert.Equal(960,snap.Center);Assert.True(snap.CenterGuide);Assert.False(snap.TopGuide);
+        Assert.Equal((900d,500d,false,false),PositionPolicy.LiveSnap(900,500,area,926,false));
+        Assert.Equal((950d,920d,false,false),PositionPolicy.LiveSnap(950,920,area,926,true));
+        Assert.True(PositionPolicy.LiveSnap(1200,920,area,926,false).TopGuide);
+    }
 }

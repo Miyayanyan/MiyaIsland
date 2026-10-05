@@ -46,6 +46,9 @@ public partial class FloatingLyricsWindow : Window
         // 按圆角裁剪玻璃层，模糊的边缘光晕不会溢出到四角
         LyricHost.MouseEnter+=(_,_)=>UpdateHover();LyricHost.MouseLeave+=(_,_)=>UpdateHover();
         IsVisibleChanged+=(_,_)=>{if(!IsVisible && _morePopup is not null)_morePopup.IsOpen=false;};
+        LyricBorder.MouseMove += LyricBorder_MouseMove;
+        LyricBorder.MouseLeftButtonUp += LyricBorder_MouseLeftButtonUp;
+        LyricBorder.LostMouseCapture += (_, _) => { if (_dragPress is not null) EndDrag(); };
         LyricBorder.SizeChanged += (_, _) => { UpdateClip(); ApplyBlur(); };
     }
 
@@ -112,19 +115,66 @@ public partial class FloatingLyricsWindow : Window
         }
 
         if (_isLocked || e.LeftButton != MouseButtonState.Pressed) return;
-        try
-        {
-            _snapTimer?.Stop();
-            DragMove();
-            var area = MiyaIsland.Services.WindowPosition.Area(this, MiyaIsland.Services.WindowPosition.Screen(this));
-            var snapped = MiyaIsland.Services.PositionPolicy.Snap(Left+Width/2,Top+CanvasMargin,area,area.Bottom-CollapsedHeight-70,Keyboard.Modifiers.HasFlag(ModifierKeys.Alt));
-            _snapTimer = MiyaIsland.Services.WindowPosition.Slide(this,snapped.Center-Width/2,snapped.Top-CanvasMargin,
-                (left,top) => { Left=left; Top=top; }, () => PositionChangedByUser?.Invoke(Left+CanvasMargin,Top+CanvasMargin));
-        }
-        catch
-        {
-            // 鼠标在拖动结束前被释放时，WPF 偶尔会抛出异常；不影响窗口继续使用。
-        }
+        // 自己处理拖动（不用 DragMove），这样拖的过程中就能磁吸到中线并显示参考线
+        _snapTimer?.Stop();
+        _dragPress = PointToScreen(e.GetPosition(this)); _dragOrigin = new Point(Left, Top); _dragging = false;
+        LyricBorder.CaptureMouse();
+        e.Handled = true;
+    }
+
+    private Point? _dragPress;
+    private Point _dragOrigin;
+    private bool _dragging;
+    private MiyaIsland.Controls.SnapGuide? _centerGuide, _topGuide;
+
+    private void LyricBorder_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (_dragPress is not { } press || e.LeftButton != MouseButtonState.Pressed) return;
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var delta = PointToScreen(e.GetPosition(this)) - press;
+        delta = new Vector(delta.X / dpi.DpiScaleX, delta.Y / dpi.DpiScaleY);
+        if (!_dragging && delta.Length < 3) return;
+        _dragging = true;
+        var area = MiyaIsland.Services.WindowPosition.Area(this, MiyaIsland.Services.WindowPosition.Screen(this));
+        var defaultTop = area.Bottom - CollapsedHeight - 70;
+        var snap = MiyaIsland.Services.PositionPolicy.LiveSnap(_dragOrigin.X + delta.X + Width / 2, _dragOrigin.Y + delta.Y + CanvasMargin,
+            area, defaultTop, Keyboard.Modifiers.HasFlag(ModifierKeys.Alt));
+        Left = snap.Center - Width / 2; Top = snap.Top - CanvasMargin;
+        ShowGuides(snap.CenterGuide, snap.TopGuide, area);
+        e.Handled = true;
+    }
+
+    private void LyricBorder_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_dragPress is null) return;
+        var moved = _dragging;
+        EndDrag();
+        if (moved) PositionChangedByUser?.Invoke(Left + CanvasMargin, Top + CanvasMargin);
+        e.Handled = true;
+    }
+
+    private void EndDrag()
+    {
+        _dragPress = null; _dragging = false;
+        if (LyricBorder.IsMouseCaptured) LyricBorder.ReleaseMouseCapture();
+        ShowGuides(false, false, default);
+    }
+
+    private void ShowGuides(bool center, bool top, MiyaIsland.Services.WorkArea area)
+    {
+        if (center) (_centerGuide ??= new MiyaIsland.Controls.SnapGuide(this)).ShowAt(new Rect(area.Center - 0.5, area.Top, 1, area.Height));
+        else _centerGuide?.Hide();
+        if (top) (_topGuide ??= new MiyaIsland.Controls.SnapGuide(this)).ShowAt(new Rect(area.Left, Top + CanvasMargin + LyricHost.ActualHeight / 2 - 0.5, area.Width, 1));
+        else _topGuide?.Hide();
+    }
+
+    /// <summary>菜单里的“水平居中”：保持高度，移到当前屏幕正中。</summary>
+    public void CenterHorizontally()
+    {
+        var area = MiyaIsland.Services.WindowPosition.Area(this, MiyaIsland.Services.WindowPosition.Screen(this));
+        _snapTimer?.Stop();
+        _snapTimer = MiyaIsland.Services.WindowPosition.Slide(this, area.Center - Width / 2, Top,
+            (left, top) => { Left = left; Top = top; }, () => PositionChangedByUser?.Invoke(Left + CanvasMargin, Top + CanvasMargin));
     }
 
     private static T? FindVisualParent<T>(DependencyObject? element) where T : DependencyObject
@@ -186,7 +236,7 @@ public partial class FloatingLyricsWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
-        _clockTimer.Stop(); _snapTimer?.Stop();
+        _clockTimer.Stop(); _snapTimer?.Stop(); _centerGuide?.Close(); _topGuide?.Close();
         _music.StateChanged -= RenderMusic;
         if(_morePopup is not null)_morePopup.IsOpen=false;
         base.OnClosed(e);

@@ -52,6 +52,7 @@ public partial class FloatingLyricsWindow
             check.Checked+=(_,_)=>{update(true);ApplyPreferences();PreferencesChanged?.Invoke();};check.Unchecked+=(_,_)=>{update(false);ApplyPreferences();PreferencesChanged?.Invoke();};panel.Children.Add(check);
         }
         Check(_isLocked?"解锁位置":"锁定位置",_isLocked,v=>{_isLocked=v;UpdateLockVisual();LockChangedByUser?.Invoke(v);});
+        var center=new Button {Content="水平居中",Style=(Style)FindResource("Button.Ghost"),IsEnabled=!_isLocked};center.Click+=(_,_)=>{_morePopup!.IsOpen=false;CenterHorizontally();};panel.Children.Add(center);
         Check("显示下一句",_preferences.LyricShowNext,v=>_preferences.LyricShowNext=v);
         Label("字号");var sizes=new UniformGrid {Columns=3};panel.Children.Add(sizes);
         foreach(var (name,size) in new[]{("小",16),("中",18),("大",22)})

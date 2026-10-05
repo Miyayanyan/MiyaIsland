@@ -8,7 +8,7 @@ public partial class MainWindow
     {
         if(BackdropImage is null || _appearance is null)return;
         _backdrop??=new BackdropCapture(this,BackdropImage,()=>_appearance.ReduceMotion?4:_expanded||_greetingVisible||_activeReminder is not null?15:8,()=>((App)Application.Current).BackgroundBlurFailed());
-        _backdrop.SetEnabled(_appearance.BackgroundBlur);
+        _backdrop.SetEnabled(_appearance.BackgroundBlur,_appearance.HideFromCapture);
         BackdropLayer.Visibility=_backdrop.Enabled?Visibility.Visible:Visibility.Collapsed;
         BackdropImage.Margin=new Thickness(-(CanvasWidth-_currentShape.Width)/2,-CanvasMargin,0,0);
         _backdrop.SetRadius(_currentShape.Height,_appearance.BlurStrength);

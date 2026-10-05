@@ -10,6 +10,7 @@
     <RootNamespace>MiyaIsland</RootNamespace>
     <Version>0.7.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\MiyaIsland.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>

@@ -1,23 +1,28 @@
 # Miya Island v0.7.0
 
-Windows 10/11 桌面上的小岛：音乐、任务与提醒、下载、截图，以及独立悬浮歌词。Liquid Glass 外壳支持平滑展开、收起与位置记忆。
+Windows 10/11 桌面上的小岛：音乐、任务与提醒、下载、截图，以及独立的悬浮歌词。外观是 Liquid Glass 风格，支持平滑展开、收起和位置记忆。
 
 ## 使用
 
-下载发布页的 exe，退出旧版后双击打开。普通条悬停展开；小胶囊和小圆单击展开。在设置中选择收起样式，鼠标离开后自动回到所选形态。
+在 [Releases](../../releases) 页面下载 `MiyaIsland.exe`，先退出旧版，再双击打开。单个文件，不用安装。
 
-- **音乐**：系统媒体会话、上一首/播放/下一首、系统音量、LRCLIB 同步歌词与本地 LRC 导入。
-- **任务**：添加、完成、删除任务；一次性、每天、每周指定日期提醒。提醒卡支持完成、延后和忽略。
-- **下载**：粘贴直接下载链接，选择保存位置并查看进度。只显示小岛发起的下载。
-- **截图**：自动收起后打开 Windows 截图工具；也可按 Win + Shift + S。结果复制到剪贴板，保存由系统截图工具完成。
-- **设置**：待机标题、字体、文字/指示灯颜色、呼吸速度、缩放、自动收起与位置锁定。
-- **独立歌词**：小岛与歌词可分别隐藏，通过托盘图标找回；托盘菜单还可以截图或彻底退出程序。
+- **普通条**：鼠标移上去展开；**小胶囊 / 小圆**：单击展开。鼠标离开后会回到你选的收起样式。
+- **音乐**：系统媒体会话，上一首 / 播放 / 下一首，系统音量，在线同步歌词，也可以导入本地 LRC。没找到歌词时，点歌词框可以重新查找。
+- **任务**：添加、完成、删除；一次性、每天、每周指定几天提醒。提醒卡可以选完成、延后或忽略。
+- **下载**：粘贴直接下载链接，选保存位置，查看进度。
+- **截图**：小岛先收起，再打开 Windows 截图工具（也可以按 Win + Shift + S）。
+- **悬浮歌词**：独立于小岛，可以单行或双行显示。拖到屏幕中线附近会自动吸附并显示参考线（按住 Alt 不吸附）；「⋯」菜单里有一键「水平居中」、锁定位置、字号、对齐、时钟和封面。
+- **外观**：Milk / Rose / Lavender / Midnight / Clear Glass 五种玻璃风格，也可以自定义颜色和浓度；背景模糊和模糊强度；呼吸灯颜色；头像与开机问候；安静模式。
+- **截图和录屏时隐藏小岛**：可以在设置或托盘菜单里开关。背景模糊需要它开着（模糊是截取小岛后面的画面做的），关掉后模糊会暂停。
+- 找不到窗口时，去任务栏右下角的托盘找小岛图标。
 
-音乐软件需要支持 Windows 系统媒体控制。在线歌词未匹配时可以导入带时间标签的 .lrc 文件。
+音乐软件需要支持 Windows 系统媒体控制（Spotify、网易云音乐、QQ 音乐等都可以）。
 
-## 本地数据
+## 隐私
 
-数据目录为 `%LocalAppData%\MiyaIsland`：任务在 `tasks.json`，旧 `reminders.json` 首次读取时自动迁移；外观及位置在 `appearance.json`；歌词缓存位于 `lyrics`。任务与设置保存在本机，在线歌词匹配会向 LRCLIB 查询歌曲信息。
+任务、设置、头像和歌词缓存都只保存在本机 `%LocalAppData%\MiyaIsland`。
+
+查找在线歌词时，会把**歌名、歌手和时长**发给 [LRCLIB](https://lrclib.net)；没找到时，再发给网易云音乐的公开搜索接口。网易云的接口是非官方的，以后可能会失效，失效时小岛会静默跳过它。除此之外不会联网，也不收集任何使用数据。
 
 ## 从源码运行
 
@@ -26,7 +31,18 @@ Windows 10/11 桌面上的小岛：音乐、任务与提醒、下载、截图，
 ```powershell
 dotnet build -c Release
 dotnet test tests/MiyaIsland.Core.Tests -c Release
-dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
+dotnet publish MiyaIsland.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
 ```
 
-发布文件在 `bin\Release\net8.0-windows10.0.19041.0\win-x64\publish`。
+`docs/v0.7/` 里是这一版的设计方案、任务说明和验收报告。
+
+## 致谢
+
+- 玻璃效果的视觉参考来自 JoyTaung 的 Figma 社区文件「iOS 26 Liquid Glass Simulation」。本项目的设计稿和代码是另外实现的，没有使用其中的素材。
+- 音频控制使用 [NAudio](https://github.com/naudio/NAudio)（MIT）。
+- 在线歌词来自 [LRCLIB](https://lrclib.net)。
+- 由 Miyayanyan 设计和测试，Claude 与 Codex 协作开发。
+
+## 许可证
+
+[MIT](LICENSE)

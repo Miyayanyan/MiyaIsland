@@ -7,6 +7,11 @@ public sealed class AppearanceSettings
     public double? GlassOpacity { get; set; }
     public bool BackgroundBlur { get; set; }
     public double BlurStrength { get; set; } = 50;
+    public bool HideFromCapture { get; set; }
+
+    // 背景模糊需要小岛在截图里隐身（否则会把自己截进去），所以开着模糊时一定是隐身的。
+    public bool IsHiddenFromCapture() => HideFromCapture || BackgroundBlur;
+    public void SetHiddenFromCapture(bool hide) { HideFromCapture = hide; if (!hide) BackgroundBlur = false; }
     public bool QuietMode { get; set; }
     public bool ReduceMotion { get; set; }
     public bool ExperimentalBlur { get; set; }

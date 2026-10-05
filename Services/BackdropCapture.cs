@@ -21,7 +21,7 @@ public sealed class BackdropCapture : IDisposable
     private readonly Func<int> _fps;
     private IntPtr _handle, _fullDc, _smallDc, _fullBitmap, _smallBitmap, _fullOld, _smallOld, _pixels;
     private int _width, _height, _smallWidth, _smallHeight;
-    private bool _enabled, _disposed;
+    private bool _enabled, _hide, _disposed;
     private bool? _affinityApplied;
     private WriteableBitmap? _bitmap;
     public static bool IsSupported {get;private set;} = OperatingSystem.IsWindowsVersionAtLeast(10,0,19041);
@@ -38,19 +38,23 @@ public sealed class BackdropCapture : IDisposable
         window.StateChanged+=StateChanged;window.Closed+=Closed;
         _handle=new WindowInteropHelper(window).Handle;
     }
-    public void SetEnabled(bool enabled)
+    /// <param name="enabled">实时背景模糊</param>
+    /// <param name="hideFromCapture">即使不开模糊，也在截图和录屏里隐藏窗口</param>
+    public void SetEnabled(bool enabled,bool hideFromCapture=false)
     {
         if (_disposed)return;
+        _hide=hideFromCapture;
         if(enabled && !IsSupported){_enabled=false;_image.Visibility=Visibility.Collapsed;_timer.Stop();_failure();return;}
         _enabled=enabled;
-        if(_handle!=IntPtr.Zero && _affinityApplied!=_enabled && !SetWindowDisplayAffinity(_handle,_enabled?0x11u:0u))
-        {if(_enabled){IsSupported=false;Fail();return;}System.Diagnostics.Trace.TraceWarning("Unable to reset capture affinity: "+Marshal.GetLastWin32Error());}
-        if(_handle!=IntPtr.Zero)_affinityApplied=_enabled;
+        var exclude=_enabled||_hide;
+        if(_handle!=IntPtr.Zero && _affinityApplied!=exclude && !SetWindowDisplayAffinity(_handle,exclude?0x11u:0u))
+        {if(_enabled){IsSupported=false;Fail();return;}System.Diagnostics.Trace.TraceWarning("Unable to set capture affinity: "+Marshal.GetLastWin32Error());}
+        if(_handle!=IntPtr.Zero)_affinityApplied=exclude;
         _image.Visibility=_enabled?Visibility.Visible:Visibility.Collapsed;
         UpdateRunning();
     }
     public void SetRadius(double islandHeight,double strength=50) => _effect.Radius=Math.Clamp(.07*islandHeight,3,16)*1.8*GlassPalette.BlurFactor(strength);
-    private void SourceInitialized(object? sender,EventArgs e) {_handle=new WindowInteropHelper(_window).Handle;_affinityApplied=null;SetEnabled(_enabled);}
+    private void SourceInitialized(object? sender,EventArgs e) {_handle=new WindowInteropHelper(_window).Handle;_affinityApplied=null;SetEnabled(_enabled,_hide);}
     private void VisibilityChanged(object sender,DependencyPropertyChangedEventArgs e)=>UpdateRunning();
     private void StateChanged(object? sender,EventArgs e)=>UpdateRunning();
     private void Closed(object? sender,EventArgs e)=>Dispose();
@@ -100,8 +104,8 @@ public sealed class BackdropCapture : IDisposable
     private static BitmapInfo Info(int width,int height)=>new() {Header=new() {Size=40,Width=width,Height=-height,Planes=1,BitCount=32}};
     private void Fail()
     {
-        _enabled=false;_affinityApplied=false;_timer.Stop();_image.Visibility=Visibility.Collapsed;
-        if(_handle!=IntPtr.Zero)SetWindowDisplayAffinity(_handle,0);
+        _enabled=false;_timer.Stop();_image.Visibility=Visibility.Collapsed;
+        if(_handle!=IntPtr.Zero){var hidden=_hide && SetWindowDisplayAffinity(_handle,0x11);if(!hidden)SetWindowDisplayAffinity(_handle,0);_affinityApplied=hidden;}
         ReleaseBuffers();_failure();
     }
     private void ReleaseBuffers()
