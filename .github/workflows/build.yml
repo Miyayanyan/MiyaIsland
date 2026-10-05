@@ -83,8 +83,9 @@ jobs:
           RELEASE_TAG: ${{ inputs.release || github.ref_name }}
         run: |
           Copy-Item publish/MiyaIsland.exe MiyaIsland.exe
+          Copy-Item 先看这里.txt ReadMe.txt  # GitHub 会把中文附件名改成 default.txt
           $tag = $env:RELEASE_TAG
           if ($tag -notmatch '^v\d+\.\d+\.\d+$') { throw "标签格式不对：$tag" }
           $notes = Get-Content "docs/release-notes/$tag.md" -Raw -Encoding utf8 -ErrorAction SilentlyContinue
           if (-not $notes) { $notes = "Miya Island $tag" }
-          gh release create $tag MiyaIsland.exe 先看这里.txt --target ${{ github.sha }} --title "Miya Island $tag" --notes $notes
+          gh release create $tag MiyaIsland.exe "ReadMe.txt#使用说明" --target ${{ github.sha }} --title "Miya Island $tag" --notes $notes
