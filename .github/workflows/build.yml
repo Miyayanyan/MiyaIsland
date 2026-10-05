@@ -6,6 +6,11 @@ on:
     tags: [ "v*" ]
   pull_request:
   workflow_dispatch:
+    inputs:
+      release:
+        description: "要发布的正式版标签，例如 v0.7.0（留空就只构建）"
+        required: false
+        default: ""
 
 concurrency:
   group: build-${{ github.ref }}
@@ -42,7 +47,7 @@ jobs:
 
       # 只为 Claude 的开发分支生成可直接双击运行的预览版，放在固定的 Release 页面上
       - name: Publish preview exe
-        if: github.event_name == 'push' && (startsWith(github.ref_name, 'claude/') || startsWith(github.ref, 'refs/tags/v'))
+        if: (github.event_name == 'push' && (startsWith(github.ref_name, 'claude/') || startsWith(github.ref, 'refs/tags/v'))) || (github.event_name == 'workflow_dispatch' && inputs.release != '')
         run: dotnet publish MiyaIsland.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish -nologo
 
       - name: Update preview release
@@ -69,15 +74,17 @@ jobs:
           gh release delete v0.7-preview --cleanup-tag --yes 2>$null
           gh release create v0.7-preview MiyaIsland-v0.7-preview.exe --prerelease --target ${{ github.sha }} --title "Miya Island v0.7 预览版（测试用）" --notes $notes
 
-      # 推送 v 开头的标签（例如 v0.7.0）时，发布正式版
+      # 发布正式版：推送 v 开头的标签，或者手动运行工作流并填写 release（例如 v0.7.0）
       - name: Create release
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.release != '')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release || github.ref_name }}
         run: |
           Copy-Item publish/MiyaIsland.exe MiyaIsland.exe
-          $tag = "${{ github.ref_name }}"
-          $notes = Get-Content docs/release-notes/$tag.md -Raw -ErrorAction SilentlyContinue
+          $tag = $env:RELEASE_TAG
+          if ($tag -notmatch '^v\d+\.\d+\.\d+$') { throw "标签格式不对：$tag" }
+          $notes = Get-Content "docs/release-notes/$tag.md" -Raw -Encoding utf8 -ErrorAction SilentlyContinue
           if (-not $notes) { $notes = "Miya Island $tag" }
-          gh release create $tag MiyaIsland.exe 先看这里.txt --title "Miya Island $tag" --notes $notes --verify-tag
+          gh release create $tag MiyaIsland.exe 先看这里.txt --target ${{ github.sha }} --title "Miya Island $tag" --notes $notes
