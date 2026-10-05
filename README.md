@@ -1,4 +1,4 @@
-# Miya Island v0.7.0
+# Miya Island v0.7.1
 
 Windows 10/11 桌面上的小岛：音乐、任务与提醒、下载、截图，以及独立的悬浮歌词。外观是 Liquid Glass 风格，支持平滑展开、收起和位置记忆。
 
