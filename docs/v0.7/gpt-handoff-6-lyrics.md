@@ -1,5 +1,7 @@
 # 任务包 #6：提高在线歌词命中率
 
+> **状态：已由 Claude 完成（提交 db438fc），GPT 不用再做。** CI 实测 20/20 首命中，结果见 Actions 的 Lyric probe 步骤。
+
 > 分支：从 `claude/serene-lamport-3dd2qr` 最新提交拉出 `gpt/v0.7-lyrics`，做完后交给 Claude 审查和合并。
 > 只改歌词获取，不改 UI 视觉、玻璃和呼吸灯。
 
