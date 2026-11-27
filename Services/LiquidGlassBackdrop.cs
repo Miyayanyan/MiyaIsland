@@ -1,0 +1,80 @@
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+
+namespace MiyaIsland.Services;
+
+/// <summary>Applies optics to the existing desktop image and observes the surface's mouse input.</summary>
+internal sealed class LiquidGlassBackdrop
+{
+    private readonly FrameworkElement _surface;
+    private readonly Image _image;
+    private readonly BackdropCapture _capture;
+    private LiquidGlassEffect? _effect;
+    private bool _shaderFailed;
+    private bool _pointerEnabled;
+    private Rect _lens;
+
+    public LiquidGlassBackdrop(FrameworkElement surface, Image image, BackdropCapture capture)
+    {
+        _surface = surface;
+        _image = image;
+        _capture = capture;
+        surface.AddHandler(UIElement.PreviewMouseMoveEvent, new MouseEventHandler(PointerMoved), true);
+        surface.AddHandler(UIElement.PreviewMouseDownEvent, new MouseButtonEventHandler(PointerMoved), true);
+        surface.AddHandler(UIElement.PreviewMouseUpEvent, new MouseButtonEventHandler(PointerMoved), true);
+        surface.MouseEnter += PointerMoved;
+        surface.MouseLeave += (_, _) => _effect?.SetPointer(default, 0);
+        surface.IsVisibleChanged += (_, _) =>
+        {
+            if (!surface.IsVisible) _effect?.SetPointer(default, 0);
+        };
+    }
+
+    public void Update(Rect lens, double radius, double blurStrength, bool pointerEnabled, double motion = 0)
+    {
+        _capture.SetRadius(lens.Height, blurStrength);
+        if (!_capture.Enabled || _shaderFailed || lens.Width <= 0 || lens.Height <= 0)
+        {
+            _pointerEnabled = false;
+            _effect?.SetPointer(default, 0);
+            return;
+        }
+
+        try
+        {
+            if (_effect is null)
+            {
+                _effect = new LiquidGlassEffect();
+                _image.Effect = _effect;
+            }
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException
+            or BadImageFormatException or InvalidOperationException or ArgumentException
+            or System.Runtime.InteropServices.ExternalException)
+        {
+            _shaderFailed = true;
+            Trace.TraceWarning("Liquid Glass shader unavailable: " + ex.Message);
+            return;
+        }
+
+        _lens = lens;
+        _pointerEnabled = pointerEnabled;
+        _effect.SetLens(new Size(_image.Width, _image.Height), lens, radius, blurStrength, motion);
+        UpdatePointer(Mouse.GetPosition(_surface), Mouse.LeftButton);
+    }
+
+    private void PointerMoved(object sender, MouseEventArgs e)
+    {
+        if (_pointerEnabled) UpdatePointer(e.GetPosition(_surface), e.LeftButton);
+    }
+
+    private void UpdatePointer(Point point, MouseButtonState leftButton)
+    {
+        var intensity = _pointerEnabled && _surface.IsMouseOver
+            ? leftButton == MouseButtonState.Pressed ? 1.45 : 1
+            : 0;
+        _effect?.SetPointer(new Point(point.X + _lens.X, point.Y + _lens.Y), intensity);
+    }
+}

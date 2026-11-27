@@ -15,7 +15,7 @@ public partial class SettingsWindow
     {
         var check=new CheckBox {Style=(Style)FindResource("ToggleSwitch"),IsChecked=_settings.BackgroundBlur,IsEnabled=BackdropCapture.IsSupported,VerticalAlignment=VerticalAlignment.Center};
         check.Checked+=(_,_)=>{_settings.BackgroundBlur=true;Changed();};check.Unchecked+=(_,_)=>{_settings.BackgroundBlur=false;Changed();};
-        Row(panel,"背景模糊",check,BackdropCapture.IsSupported?"开启后截图和录屏时小岛会隐身，需要截图时可以临时关闭":"需要 Windows 10 2004 或更新版本");
+        Row(panel,"实时液态玻璃",check,BackdropCapture.IsSupported?"开启后截图和录屏时小岛会隐身，需要截图时可以临时关闭":"需要 Windows 10 2004 或更新版本");
         var group=new StackPanel {Orientation=Orientation.Horizontal,IsEnabled=_settings.BackgroundBlur && BackdropCapture.IsSupported};
         var value=new TextBlock {Text=$"{_settings.BlurStrength:0}%",Width=40,VerticalAlignment=VerticalAlignment.Center};value.SetResourceReference(TextBlock.ForegroundProperty,"Brush.Ink2");
         var slider=new Slider {Minimum=0,Maximum=100,Value=_settings.BlurStrength,Width=125};
@@ -27,6 +27,6 @@ public partial class SettingsWindow
         hide.Unchecked+=(_,_)=>{var hadBlur=_settings.BackgroundBlur;_settings.SetHiddenFromCapture(false);Changed();if(hadBlur)Dispatcher.BeginInvoke(new Action(Refresh));};
         check.Checked+=(_,_)=>hide.IsChecked=true;
         check.Unchecked+=(_,_)=>hide.IsChecked=_settings.HideFromCapture;
-        Row(panel,"截图和录屏时隐藏小岛",hide,"背景模糊需要它开着；关掉的话模糊会暂停，小岛会出现在截图里");
+        Row(panel,"截图和录屏时隐藏小岛",hide,"实时液态玻璃需要它开着；关闭后实时折射会暂停，小岛会出现在截图里");
     }
 }

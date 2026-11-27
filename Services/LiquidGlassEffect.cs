@@ -1,0 +1,101 @@
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Effects;
+using System.Windows.Media.Media3D;
+
+namespace MiyaIsland.Services;
+
+internal sealed class LiquidGlassEffect : ShaderEffect
+{
+    private static readonly Lazy<PixelShader> Shader = new(CompileShader);
+
+    private static readonly DependencyProperty InputProperty =
+        RegisterPixelShaderSamplerProperty("Input", typeof(LiquidGlassEffect), 0, SamplingMode.Bilinear);
+    private static readonly DependencyProperty CanvasProperty = RegisterConstant("Canvas", 0);
+    private static readonly DependencyProperty LensProperty = RegisterConstant("Lens", 1);
+    private static readonly DependencyProperty OpticsProperty = RegisterConstant("Optics", 2);
+    private static readonly DependencyProperty PointerProperty = RegisterConstant("Pointer", 3);
+    private static readonly DependencyProperty AspectProperty = RegisterConstant("Aspect", 4);
+
+    public LiquidGlassEffect()
+    {
+        PixelShader = Shader.Value;
+        UpdateShaderValue(InputProperty);
+        UpdateShaderValue(CanvasProperty);
+        UpdateShaderValue(LensProperty);
+        UpdateShaderValue(OpticsProperty);
+        UpdateShaderValue(PointerProperty);
+        UpdateShaderValue(AspectProperty);
+    }
+
+    private static DependencyProperty RegisterConstant(string name, int index) =>
+        DependencyProperty.Register(name, typeof(Point4D), typeof(LiquidGlassEffect),
+            new UIPropertyMetadata(new Point4D(), PixelShaderConstantCallback(index)));
+
+    public void SetLens(Size canvas, Rect lens, double radius, double blurStrength, double motion)
+    {
+        var halfWidth = lens.Width / 2;
+        var halfHeight = lens.Height / 2;
+        radius = Math.Clamp(radius, 0, Math.Min(halfWidth, halfHeight));
+        var rimWidth = Math.Clamp(lens.Height * 0.25, 6, 22);
+        var blur = Math.Clamp(lens.Height * 0.04, 1.5, 9) * GlassPalette.BlurFactor(blurStrength);
+        SetValue(CanvasProperty, new Point4D(canvas.Width, canvas.Height, 1 / canvas.Width, 1 / canvas.Height));
+        SetValue(LensProperty, new Point4D(lens.X + halfWidth, lens.Y + halfHeight, halfWidth, halfHeight));
+        SetValue(OpticsProperty, new Point4D(radius, 1 / rimWidth, rimWidth * (0.82 + 0.32 * motion), blur));
+        SetValue(AspectProperty, new Point4D(1 / halfWidth, 1 / halfHeight, 0, 0));
+    }
+
+    public void SetPointer(Point point, double intensity) =>
+        SetValue(PointerProperty, new Point4D(point.X, point.Y, intensity, 0));
+
+    private static PixelShader CompileShader()
+    {
+        // ps_2_0 also works on software-rendered WPF surfaces, including RenderTargetBitmap.
+        using var source = typeof(LiquidGlassEffect).Assembly.GetManifestResourceStream("MiyaIsland.Shaders.LiquidGlass.hlsl")
+            ?? throw new InvalidOperationException("Liquid Glass shader resource is missing.");
+        using var sourceBytes = new MemoryStream();
+        source.CopyTo(sourceBytes);
+        var bytes = sourceBytes.ToArray();
+        var result = D3DCompile(bytes, (nuint)bytes.Length, "LiquidGlass.hlsl", IntPtr.Zero, IntPtr.Zero,
+            "main", "ps_2_0", 1u << 15, 0, out var code, out var messages);
+        try
+        {
+            if (result < 0)
+            {
+                var details = messages == IntPtr.Zero ? null : Marshal.PtrToStringAnsi(BlobMethod(messages, 3));
+                throw new InvalidOperationException(details ?? "Windows could not compile the Liquid Glass shader.",
+                    Marshal.GetExceptionForHR(result));
+            }
+
+            var bytecode = new byte[BlobMethod(code, 4).ToInt32()];
+            Marshal.Copy(BlobMethod(code, 3), bytecode, 0, bytecode.Length);
+            using var stream = new MemoryStream(bytecode, writable: false);
+            var shader = new PixelShader();
+            shader.SetStreamSource(stream);
+            shader.Freeze();
+            return shader;
+        }
+        finally
+        {
+            if (messages != IntPtr.Zero) Marshal.Release(messages);
+            if (code != IntPtr.Zero) Marshal.Release(code);
+        }
+    }
+
+    // ID3DBlob inherits IUnknown. Slots 3 and 4 return its buffer and size.
+    private static IntPtr BlobMethod(IntPtr blob, int slot)
+    {
+        var method = Marshal.ReadIntPtr(Marshal.ReadIntPtr(blob), slot * IntPtr.Size);
+        return Marshal.GetDelegateForFunctionPointer<ReadBlob>(method)(blob);
+    }
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate IntPtr ReadBlob(IntPtr blob);
+
+    [DllImport("d3dcompiler_47.dll", ExactSpelling = true, CharSet = CharSet.Ansi)]
+    private static extern int D3DCompile(byte[] source, nuint sourceSize, string sourceName, IntPtr defines,
+        IntPtr include, string entryPoint, string target, uint flags, uint effectFlags,
+        out IntPtr code, out IntPtr messages);
+}
