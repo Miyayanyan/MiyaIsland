@@ -77,11 +77,11 @@ public partial class SettingsWindow : Window
         _loading = false;
     }
     private Brush Ink(string key)=>(Brush)FindResource(key);
-    private TextBlock Label(string text,string ink="Brush.Ink")=>ThemeService.Dynamic(new TextBlock {Text=text,FontSize=14,VerticalAlignment=VerticalAlignment.Center,TextWrapping=TextWrapping.Wrap},TextBlock.ForegroundProperty,ink);
+    private TextBlock Label(string text,string ink="Brush.Ink")=>ThemeService.Dynamic(new TextBlock {Text=text,FontSize=(double)FindResource("FontSize.Body"),VerticalAlignment=VerticalAlignment.Center,TextWrapping=TextWrapping.Wrap},TextBlock.ForegroundProperty,ink);
     private void Row(StackPanel panel,string label,UIElement control,string? hint=null)
     {
         var grid=new Grid {MinHeight=42};grid.ColumnDefinitions.Add(new(){Width=new GridLength(1,GridUnitType.Star)});grid.ColumnDefinitions.Add(new(){Width=GridLength.Auto});
-        var words=new StackPanel {VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,6,10,6)};words.Children.Add(Label(label));if(hint is not null){var small=Label(hint,"Brush.Ink3");small.FontSize=12;words.Children.Add(small);}grid.Children.Add(words);
+        var words=new StackPanel {VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,6,10,6)};words.Children.Add(Label(label));if(hint is not null){words.Children.Add(Label(hint,"Brush.Ink2"));}grid.Children.Add(words);
         Grid.SetColumn(control,1);grid.Children.Add(control);panel.Children.Add(ThemeService.Dynamic(new Border {BorderThickness=new Thickness(0,0,0,1),Child=grid},Border.BorderBrushProperty,"Brush.Separator"));
     }
     private void Toggle(StackPanel panel,string label,bool value,Action<bool> update,string? hint=null)

@@ -14,11 +14,10 @@
 
   <!-- 字号（DIP） -->
   <sys:Double x:Key="FontSize.Micro">11</sys:Double>
-  <sys:Double x:Key="FontSize.Caption">12</sys:Double>
-  <sys:Double x:Key="FontSize.Body">13</sys:Double>
+  <sys:Double x:Key="FontSize.Caption">14</sys:Double>
+  <sys:Double x:Key="FontSize.Body">14</sys:Double>
   <sys:Double x:Key="FontSize.Title">14</sys:Double>
   <sys:Double x:Key="FontSize.Lyric">15</sys:Double>
-  <sys:Double x:Key="FontSize.Headline">17</sys:Double>
   <sys:Double x:Key="FontSize.FloatLyric">18</sys:Double>
   <sys:Double x:Key="FontSize.FloatLyricDouble">20</sys:Double>
 
@@ -47,8 +46,8 @@
   <SolidColorBrush x:Key="Brush.IslandBase" Color="#BD100F16" />
   <SolidColorBrush x:Key="Brush.IslandBorder" Color="#FF292930" />
   <SolidColorBrush x:Key="Brush.Ink" Color="#FFFFFFFF" />
-  <SolidColorBrush x:Key="Brush.Ink2" Color="#ADFFFFFF" />
-  <SolidColorBrush x:Key="Brush.Ink3" Color="#70FFFFFF" />
+  <SolidColorBrush x:Key="Brush.Ink2" Color="#FFE9DFEE" />
+  <SolidColorBrush x:Key="Brush.Ink3" Color="#FFD9CDDF" />
   <SolidColorBrush x:Key="Brush.Lyric" Color="#FFC7BEFF" />
   <SolidColorBrush x:Key="Brush.Control" Color="#14FFFFFF" />
   <SolidColorBrush x:Key="Brush.ControlHover" Color="#21FFFFFF" />

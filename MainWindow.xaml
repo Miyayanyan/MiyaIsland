@@ -12,8 +12,8 @@
   <Window.Resources>
     <Style x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource Button.Ghost}">
       <Setter Property="Height" Value="30"/><Setter Property="Margin" Value="0"/><Setter Property="Padding" Value="0"/>
-      <Setter Property="FontSize" Value="13"/>
-      <Setter Property="Foreground" Value="{DynamicResource Brush.Ink2}"/>
+      <Setter Property="FontSize" Value="{StaticResource FontSize.Body}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Ink}"/>
     </Style>
     <Style x:Key="SettingRow" TargetType="Border"><Setter Property="MinHeight" Value="38"/><Setter Property="BorderBrush" Value="{DynamicResource Brush.Separator}"/><Setter Property="BorderThickness" Value="0,0,0,1"/></Style>
   </Window.Resources>
@@ -181,20 +181,20 @@
               <RowDefinition Height="Auto" />
               <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <TextBlock x:Name="DownloadHeading" Text="新建下载" Foreground="{DynamicResource Brush.Ink}" FontSize="{StaticResource FontSize.Headline}" />
+            <TextBlock x:Name="DownloadHeading" Text="新建下载" Foreground="{DynamicResource Brush.Ink}" FontSize="{StaticResource FontSize.Body}" />
             <TextBox x:Name="DownloadUrlInput" Grid.Row="1" Margin="0,9,0,6" c:Placeholder.Text="粘贴 http 或 https 下载链接" />
             <Button Grid.Row="2" Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Content="选择保存位置并开始" Click="StartDownload_Click" />
             <Border Grid.Row="3" Background="{DynamicResource Brush.Well}" CornerRadius="14" Padding="12,10" Margin="0,10,0,0">
               <StackPanel><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock x:Name="DownloadStatus" Text="暂无下载" Foreground="{DynamicResource Brush.Ink}" FontSize="12" TextTrimming="CharacterEllipsis"/>
-                <TextBlock x:Name="DownloadDetail" Grid.Column="1" Foreground="{DynamicResource Brush.Ink2}" FontSize="11" Typography.NumeralAlignment="Tabular" Margin="8,0,0,0"/>
+                <TextBlock x:Name="DownloadStatus" Text="暂无下载" Foreground="{DynamicResource Brush.Ink}" FontSize="{StaticResource FontSize.Body}" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="DownloadDetail" Grid.Column="1" Foreground="{DynamicResource Brush.Ink2}" FontSize="{StaticResource FontSize.Body}" Typography.NumeralAlignment="Tabular" Margin="8,0,0,0"/>
               </Grid><ProgressBar x:Name="DownloadProgress" Height="4" Margin="0,6,0,0" Maximum="100"/></StackPanel>
             </Border>
           </Grid>
 
           <Grid x:Name="ScreenshotPanel" Margin="13" Visibility="Collapsed"><StackPanel>
-            <TextBlock Text="截图" Foreground="{DynamicResource Brush.Ink}" FontSize="{StaticResource FontSize.Headline}"/>
-            <TextBlock FontSize="12" Text="框选区域、窗口或整个屏幕，截完会自动复制到剪贴板。" Foreground="{DynamicResource Brush.Ink2}" TextWrapping="Wrap" Margin="0,8,0,12"/>
+            <TextBlock Text="截图" Foreground="{DynamicResource Brush.Ink}" FontSize="{StaticResource FontSize.Body}"/>
+            <TextBlock FontSize="{StaticResource FontSize.Body}" Text="框选区域、窗口或整个屏幕，截完会自动复制到剪贴板。" Foreground="{DynamicResource Brush.Ink2}" TextWrapping="Wrap" Margin="0,8,0,12"/>
             <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Click="Screenshot_Click"><StackPanel Orientation="Horizontal"><c:IconView Width="16" Height="16" Data="{StaticResource Icon.Screenshot}" Margin="0,0,6,0"/><TextBlock Text="开始截图"/></StackPanel></Button>
             <TextBlock Text="也可以随时按 Win + Shift + S" Foreground="{DynamicResource Brush.Ink3}" Margin="0,12,0,0"/>
           </StackPanel></Grid>

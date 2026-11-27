@@ -96,6 +96,19 @@ public class GlassInteractionTests
         Assert.Equal(((SolidColorBrush)Application.Current.FindResource("Brush.Ink")).Color, ((SolidColorBrush)heading.Foreground).Color);
         Assert.Equal(FontWeights.Normal, heading.FontWeight);
         AssertEmbeddedFont(heading.FontFamily);
+        var controls = new Control[] {
+            (Control)island.FindName("NavDownload"),
+            (Control)island.FindName("DownloadUrlInput")
+        };
+        foreach (var control in controls)
+        {
+            Assert.Equal(heading.FontSize, control.FontSize);
+            Assert.Equal(heading.FontWeight, control.FontWeight);
+            AssertEmbeddedFont(control.FontFamily);
+        }
+        Assert.Equal(heading.FontSize, ((TextBlock)island.FindName("DownloadStatus")).FontSize);
+        foreach (var key in new[] { "Brush.Ink", "Brush.Ink2", "Brush.Ink3" })
+            Assert.Equal(byte.MaxValue, ((SolidColorBrush)Application.Current.FindResource(key)).Color.A);
 
         var path = Environment.GetEnvironmentVariable("MIYA_APPEARANCE_REVIEW");
         if (string.IsNullOrWhiteSpace(path)) return;
@@ -135,8 +148,8 @@ public class GlassInteractionTests
             using (var dc = drawing.RenderOpen())
             {
                 dc.DrawImage(image, new Rect(0, 0, width, height));
-                dc.DrawRectangle(new VisualBrush((Visual)settings.Content), null, settingsPosition);
-                dc.DrawRectangle(new VisualBrush((Visual)island.Content), null, islandPosition);
+                DrawWindowAtNativeSize(dc, settings, settingsPosition);
+                DrawWindowAtNativeSize(dc, island, islandPosition);
             }
             var frame = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
             frame.Render(drawing);
@@ -150,6 +163,19 @@ public class GlassInteractionTests
         {
             settings.Close();
         }
+    }
+
+    private static void DrawWindowAtNativeSize(DrawingContext dc, Window window, Rect destination)
+    {
+        var content = (FrameworkElement)window.Content;
+        var offset = content.TranslatePoint(default, window);
+        var brush = new VisualBrush(content)
+        {
+            ViewboxUnits = BrushMappingMode.Absolute,
+            Viewbox = new Rect(-offset.X, -offset.Y, destination.Width, destination.Height),
+            Stretch = Stretch.None
+        };
+        dc.DrawRectangle(brush, null, destination);
     }
 
     private static void SetReviewBackdrop(Window window, BitmapSource wallpaper, Rect bounds)

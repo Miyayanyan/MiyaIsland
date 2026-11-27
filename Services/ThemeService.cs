@@ -19,7 +19,9 @@ public static class ThemeService
         Brush("Brush.SettingsBase",p.Clear?(byte)22:p.R,p.Clear?(byte)20:p.G,p.Clear?(byte)30:p.B,settingsOpacity);
         Brush("Brush.PopupBase",p.Clear?(byte)22:p.R,p.Clear?(byte)20:p.G,p.Clear?(byte)30:p.B,Math.Max(.9,p.Opacity));
         var r=p.Light?(byte)42:(byte)255;var g=p.Light?(byte)34:(byte)255;var b=p.Light?(byte)48:(byte)255;
-        Brush("Brush.Ink",r,g,b);Brush("Brush.Ink2",r,g,b,p.Light?.84:.78);Brush("Brush.Ink3",r,g,b,p.Light?.71:.62);
+        Brush("Brush.Ink",r,g,b);
+        Brush("Brush.Ink2",p.Light?(byte)63:(byte)233,p.Light?(byte)49:(byte)223,p.Light?(byte)69:(byte)238);
+        Brush("Brush.Ink3",p.Light?(byte)81:(byte)217,p.Light?(byte)65:(byte)205,p.Light?(byte)89:(byte)223);
         resources["MutedText"]=resources["Brush.Ink2"];
         Brush("Brush.Lyric",p.Light?(byte)91:(byte)199,p.Light?(byte)71:(byte)190,p.Light?(byte)201:(byte)255);
         White("Brush.Control",p.Light?.50:p.Clear?.14:.08);White("Brush.ControlHover",p.Light?.68:p.Clear?.22:.13);

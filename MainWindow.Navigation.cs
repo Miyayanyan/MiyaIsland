@@ -1,5 +1,4 @@
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -13,13 +12,12 @@ public partial class MainWindow
     {
         var panels = new UIElement[] { MusicPanel, ReminderPanel, DownloadPanel, ScreenshotPanel, SettingsPanel };
         _selectedTab = Array.IndexOf(panels, panel);
-        var buttons = new[] { NavMusic, NavTasks, NavDownload, NavScreenshot, NavSettings };
         var icons=new[]{NavMusicIcon,NavTasksIcon,NavDownloadIcon,NavScreenshotIcon,NavSettingsIcon};
         var keys=new[]{"Music","Tasks","Download","Screenshot","Settings"};
-        for (var i = 0; i < buttons.Length; i++)
+        for (var i = 0; i < icons.Length; i++)
         {
-            buttons[i].SetResourceReference(Control.ForegroundProperty, i == _selectedTab ? "Brush.Ink" : "Brush.Ink2");
-            icons[i].Filled=i==_selectedTab;icons[i].Data=(Geometry)FindResource("Icon."+keys[i]+(i==_selectedTab?"Filled":""));
+            icons[i].Filled = i == _selectedTab;
+            icons[i].Data = (Geometry)FindResource("Icon." + keys[i] + (i == _selectedTab ? "Filled" : ""));
         }
         var width = ExpandedContent.Width / 5 - .8;
         NavLens.BeginAnimation(WidthProperty, new DoubleAnimation(width, TimeSpan.FromMilliseconds(240)));
