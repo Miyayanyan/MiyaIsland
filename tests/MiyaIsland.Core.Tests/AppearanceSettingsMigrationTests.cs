@@ -56,8 +56,19 @@ public class AppearanceSettingsMigrationTests
     public void UpgradedDefaultUsesEmbeddedFontAndExplicitChoicesArePreserved()
     {
         Assert.Equal(AppearanceSettings.BuiltInFont, AppearanceSettingsMigration.Deserialize("""{"FontFamily":"Segoe UI"}""").FontFamily);
+        Assert.Equal(AppearanceSettings.BuiltInFont, AppearanceSettingsMigration.Deserialize("""{"FontFamily":"Miya Sans","ShowIslandOnStartup":true}""").FontFamily);
         Assert.Equal("Tahoma", AppearanceSettingsMigration.Deserialize("""{"FontFamily":"Tahoma"}""").FontFamily);
         var settings = new AppearanceSettings { FontFamily = "Segoe UI" };
         Assert.Equal("Segoe UI", AppearanceSettingsMigration.Deserialize(JsonSerializer.Serialize(settings)).FontFamily);
+    }
+
+    [Fact]
+    public void UpgradedBlurUsesSoftModeUnlessRefractionWasExplicitlyChosen()
+    {
+        var upgraded = AppearanceSettingsMigration.Deserialize("""{"BackgroundBlur":true}""");
+        Assert.True(upgraded.BackgroundBlur);
+        Assert.False(upgraded.LiquidRefraction);
+        var chosen = AppearanceSettingsMigration.Deserialize("""{"BackgroundBlur":true,"LiquidRefraction":true}""");
+        Assert.True(chosen.LiquidRefraction);
     }
 }

@@ -15,14 +15,15 @@ public static class ThemeService
         void White(string key,double a)=>Brush(key,255,255,255,a);
         Brush("Brush.IslandBase",p.R,p.G,p.B,p.Opacity*(settings.BackgroundBlur?.6:1));
         resources["IslandBackground"]=resources["Brush.IslandBase"];
-        Brush("Brush.SettingsBase",p.Clear?(byte)22:p.R,p.Clear?(byte)20:p.G,p.Clear?(byte)30:p.B,Math.Max(.9,p.Opacity)*(settings.BackgroundBlur?.6:1));
+        var settingsOpacity = settings.BackgroundBlur ? (p.Light ? .42 : .55) : Math.Max(.9,p.Opacity);
+        Brush("Brush.SettingsBase",p.Clear?(byte)22:p.R,p.Clear?(byte)20:p.G,p.Clear?(byte)30:p.B,settingsOpacity);
         Brush("Brush.PopupBase",p.Clear?(byte)22:p.R,p.Clear?(byte)20:p.G,p.Clear?(byte)30:p.B,Math.Max(.9,p.Opacity));
         var r=p.Light?(byte)42:(byte)255;var g=p.Light?(byte)34:(byte)255;var b=p.Light?(byte)48:(byte)255;
-        Brush("Brush.Ink",r,g,b);Brush("Brush.Ink2",r,g,b,p.Light?.66:.68);Brush("Brush.Ink3",r,g,b,.44);
+        Brush("Brush.Ink",r,g,b);Brush("Brush.Ink2",r,g,b,p.Light?.84:.78);Brush("Brush.Ink3",r,g,b,p.Light?.71:.62);
         resources["MutedText"]=resources["Brush.Ink2"];
         Brush("Brush.Lyric",p.Light?(byte)91:(byte)199,p.Light?(byte)71:(byte)190,p.Light?(byte)201:(byte)255);
         White("Brush.Control",p.Light?.50:p.Clear?.14:.08);White("Brush.ControlHover",p.Light?.68:p.Clear?.22:.13);
-        White("Brush.ControlPressed",p.Light?.40:.05);White("Brush.Well",p.Light?.40:p.Clear?.10:.06);
+        White("Brush.ControlPressed",p.Light?.40:.05);White("Brush.Well",p.Light?.22:p.Clear?.10:.06);
         White("Brush.Lens",p.Light?.55:p.Clear?.22:.14);
         Brush("Brush.Separator",p.Light?(byte)40:(byte)255,p.Light?(byte)20:(byte)255,p.Light?(byte)60:(byte)255,p.Clear?.18:.10);
         resources["Brush.IslandBorder"]=resources["Brush.Separator"];
@@ -45,7 +46,7 @@ public static class ThemeService
     {
         var combo=new ComboBox {Width=160,VerticalAlignment=VerticalAlignment.Center};
         foreach(var name in GlassPalette.Names)
-        {var p=GlassPalette.Resolve(new(){GlassPreset=name});var row=new StackPanel {Orientation=Orientation.Horizontal};row.Children.Add(new Border {Width=12,Height=12,CornerRadius=new(3),Background=new SolidColorBrush(Color.FromRgb(p.R,p.G,p.B)),BorderBrush=Brushes.Gray,BorderThickness=new(1),Margin=new(0,0,7,0)});row.Children.Add(new TextBlock {Text=name});combo.Items.Add(new ComboBoxItem {Content=row,Tag=name});}
+        {var p=GlassPalette.Resolve(new(){GlassPreset=name});var row=new StackPanel {Orientation=Orientation.Horizontal};row.Children.Add(new Border {Width=12,Height=12,CornerRadius=new(3),Background=new SolidColorBrush(Color.FromRgb(p.R,p.G,p.B)),BorderBrush=Brushes.Gray,BorderThickness=new(1),Margin=new(0,0,7,0)});row.Children.Add(new TextBlock {Text=name=="Smoke"?"烟紫":name});combo.Items.Add(new ComboBoxItem {Content=row,Tag=name});}
         combo.SelectedIndex=Math.Max(0,Array.IndexOf(GlassPalette.Names,settings.GlassPreset));
         combo.SelectionChanged+=(_,_)=>{if(combo.SelectedItem is ComboBoxItem {Tag:string name}){settings.GlassPreset=name;settings.CustomTint=null;settings.GlassOpacity=null;changed();}};return combo;
     }

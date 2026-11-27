@@ -12,7 +12,7 @@ public partial class FloatingLyricsWindow
         _backdrop.SetEnabled(_preferences.BackgroundBlur, _preferences.HideFromCapture);
         var height = LyricHost.ActualHeight > 0 ? LyricHost.ActualHeight : CollapsedHeight;
         _glassBackdrop.Update(new Rect(CanvasMargin, CanvasMargin, LyricWidth, height),
-            LyricBorder.CornerRadius.TopLeft, _preferences.BlurStrength,
+            LyricBorder.CornerRadius.TopLeft, _preferences.BlurStrength, _preferences.LiquidRefraction,
             !_preferences.ReduceMotion && !_preferences.QuietMode);
         BackdropLayer.Visibility=_backdrop.Enabled?Visibility.Visible:Visibility.Collapsed;
         ShadowPlate.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty,"Brush.IslandBase");

@@ -4,6 +4,7 @@ using System.Runtime.ExceptionServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using MiyaIsland;
 using MiyaIsland.Controls;
@@ -56,6 +57,8 @@ public class GlassInteractionTests
                 Step("tabs");Call(island,"Collapse");Pump(400);
                 var task=new TaskItem {Title="Reminder first"};((List<TaskItem>)Field(island,"_tasks")!).Add(task);((Queue<(TaskItem Task,DateTime Occurrence)>)Field(island,"_reminderQueue")!).Enqueue((task,DateTime.Now));Call(island,"ShowNextReminder");island.BeginStartupGreeting();Pump(1800);Assert.False((bool)Field(island,"_greetingVisible")!);Call(island,"ResolveReminder","已完成",null!);Pump(1800);Assert.True((bool)Field(island,"_greetingVisible")!);Assert.NotNull(prefs.LastGreetingAt);
                 Step("reminder then greeting");BackdropCaptureTests.VerifyLifecycle();Step("backdrop");
+                SaveAppearanceReview(island, prefs);
+                Step("appearance review");
             }
             catch(Exception ex){error=ex;}
             finally
@@ -71,15 +74,93 @@ public class GlassInteractionTests
     }
     private static void AssertEmbeddedFont(FontFamily family)
     {
-        foreach (var weight in new[] { FontWeights.Normal, FontWeights.Bold })
+        var face = new Typeface(family, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+        Assert.True(face.TryGetGlyphTypeface(out var glyphs));
+        Assert.Contains("MiyaRound-Regular", glyphs.FontUri.OriginalString, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(FontWeights.Normal, glyphs.Weight);
+        Assert.True(glyphs.CharacterToGlyphMap.ContainsKey('A'));
+        Assert.True(glyphs.CharacterToGlyphMap.ContainsKey('字'));
+    }
+
+    private static void SaveAppearanceReview(MainWindow island, AppearanceSettings prefs)
+    {
+        prefs.GlassPreset = "Lavender";
+        prefs.BackgroundBlur = false;
+        Call(island, "Collapse");
+        Pump(400);
+        Call(island, "Expand");
+        Call(island, "ShowPanel", (Grid)island.FindName("DownloadPanel"));
+        ThemeService.Apply(prefs);
+        Pump(450);
+        var heading = (TextBlock)island.FindName("DownloadHeading");
+        Assert.Equal(((SolidColorBrush)Application.Current.FindResource("Brush.Ink")).Color, ((SolidColorBrush)heading.Foreground).Color);
+        Assert.Equal(FontWeights.Normal, heading.FontWeight);
+        AssertEmbeddedFont(heading.FontFamily);
+
+        var path = Environment.GetEnvironmentVariable("MIYA_APPEARANCE_REVIEW");
+        if (string.IsNullOrWhiteSpace(path)) return;
+
+        var settings = new SettingsWindow(prefs, () => { });
+        try
         {
-            var face = new Typeface(family, FontStyles.Normal, weight, FontStretches.Normal);
-            Assert.True(face.TryGetGlyphTypeface(out var glyphs));
-            Assert.Contains("MiyaSans-", glyphs.FontUri.OriginalString, StringComparison.OrdinalIgnoreCase);
-            Assert.Equal(weight, glyphs.Weight);
-            Assert.True(glyphs.CharacterToGlyphMap.ContainsKey('A'));
-            Assert.True(glyphs.CharacterToGlyphMap.ContainsKey('字'));
+            settings.Show();
+            settings.Left = settings.Top = -20000;
+            Pump(200);
+            prefs.BackgroundBlur = true;
+            ThemeService.Apply(prefs);
+            settings.Refresh();
+            Pump(80);
+
+            const int width = 760;
+            const int height = 920;
+            var wallpaper = new DrawingVisual();
+            using (var dc = wallpaper.RenderOpen())
+            {
+                dc.DrawRectangle(new LinearGradientBrush(Color.FromRgb(30, 42, 86), Color.FromRgb(118, 70, 96), 45),
+                    null, new Rect(0, 0, width, height));
+                var bands = new Pen(new SolidColorBrush(Color.FromArgb(155, 230, 215, 255)), 8);
+                for (var i = -height; i < width; i += 72)
+                    dc.DrawLine(bands, new Point(i, 0), new Point(i + height, height));
+            }
+            var image = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            image.Render(wallpaper);
+            image.Freeze();
+
+            var islandPosition = new Rect((width - island.ActualWidth) / 2, 520, island.ActualWidth, island.ActualHeight);
+            var settingsPosition = new Rect(0, 0, settings.ActualWidth, settings.ActualHeight);
+            SetReviewBackdrop(settings, image, settingsPosition);
+            SetReviewBackdrop(island, image, islandPosition);
+
+            var drawing = new DrawingVisual();
+            using (var dc = drawing.RenderOpen())
+            {
+                dc.DrawImage(image, new Rect(0, 0, width, height));
+                dc.DrawRectangle(new VisualBrush((Visual)settings.Content), null, settingsPosition);
+                dc.DrawRectangle(new VisualBrush((Visual)island.Content), null, islandPosition);
+            }
+            var frame = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            frame.Render(drawing);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            using var file = File.Create(path);
+            var png = new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create(frame));
+            png.Save(file);
         }
+        finally
+        {
+            settings.Close();
+        }
+    }
+
+    private static void SetReviewBackdrop(Window window, BitmapSource wallpaper, Rect bounds)
+    {
+        var image = (Image)window.FindName("BackdropImage");
+        image.Source = new CroppedBitmap(wallpaper, new Int32Rect((int)Math.Round(bounds.X),
+            (int)Math.Round(bounds.Y), (int)Math.Round(bounds.Width), (int)Math.Round(bounds.Height)));
+        image.Visibility = Visibility.Visible;
+        ((Grid)window.FindName("BackdropLayer")).Visibility = Visibility.Visible;
+        Assert.IsType<System.Windows.Media.Effects.BlurEffect>(image.Effect);
+        window.UpdateLayout();
     }
 
     private static object? Field(object target,string name)=>target.GetType().GetField(name,BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(target);

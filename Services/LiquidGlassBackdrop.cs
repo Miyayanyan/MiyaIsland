@@ -32,23 +32,21 @@ internal sealed class LiquidGlassBackdrop
         };
     }
 
-    public void Update(Rect lens, double radius, double blurStrength, bool pointerEnabled, double motion = 0)
+    public void Update(Rect lens, double radius, double blurStrength, bool refract, bool pointerEnabled, double motion = 0)
     {
         _capture.SetRadius(lens.Height, blurStrength);
-        if (!_capture.Enabled || _shaderFailed || lens.Width <= 0 || lens.Height <= 0)
+        if (!refract || !_capture.Enabled || _shaderFailed || lens.Width <= 0 || lens.Height <= 0)
         {
             _pointerEnabled = false;
             _effect?.SetPointer(default, 0);
+            _capture.RestoreBlurEffect();
             return;
         }
 
         try
         {
-            if (_effect is null)
-            {
-                _effect = new LiquidGlassEffect();
-                _image.Effect = _effect;
-            }
+            _effect ??= new LiquidGlassEffect();
+            if (_image.Effect != _effect) _image.Effect = _effect;
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException
             or BadImageFormatException or InvalidOperationException or ArgumentException

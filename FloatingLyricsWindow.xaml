@@ -7,7 +7,7 @@
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True"
         FontFamily="{StaticResource Font.UI}" UseLayoutRounding="True"
-        SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="Grayscale" TextOptions.TextHintingMode="Fixed"
+        SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="Grayscale" TextOptions.TextHintingMode="Fixed"
         Loaded="Window_Loaded">
   <Window.Resources>
     <Style x:Key="LyricButton" TargetType="Button">
@@ -88,7 +88,7 @@
             <StackPanel Grid.Column="1" x:Name="LyricTextArea" VerticalAlignment="Center">
               <TextBlock x:Name="CurrentLyricText" Text="播放音乐后显示歌词"
                          Foreground="{DynamicResource Brush.Ink}" FontSize="{StaticResource FontSize.FloatLyric}"
-                         FontWeight="SemiBold" HorizontalAlignment="Center" TextAlignment="Center"
+                         HorizontalAlignment="Center" TextAlignment="Center"
                          TextTrimming="CharacterEllipsis">
                 <TextBlock.RenderTransform>
                   <TranslateTransform x:Name="CurrentLyricShift" />
@@ -102,7 +102,7 @@
 
             <Grid Grid.Column="2">
               <TextBlock x:Name="ClockText" Text="下午 6:59" Foreground="{DynamicResource Brush.Ink2}"
-                         FontSize="{StaticResource FontSize.Caption}" FontWeight="SemiBold"
+                         FontSize="{StaticResource FontSize.Caption}"
                          Typography.NumeralAlignment="Tabular"
                          HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0" />
               <StackPanel x:Name="ControlStrip" Orientation="Horizontal" Opacity="0" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0">

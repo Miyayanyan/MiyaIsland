@@ -5,9 +5,9 @@ namespace MiyaIsland.Services;
 
 internal static class UiFonts
 {
-    private const string Fallback = "Segoe UI, Microsoft YaHei UI";
+    private const string Fallback = "Microsoft YaHei UI, Segoe UI";
     private static readonly FontFamily Embedded = new(
-        new Uri("pack://application:,,,/"), "/MiyaIsland;component/Assets/Fonts/#Miya Sans, " + Fallback);
+        new Uri("pack://application:,,,/"), "/MiyaIsland;component/Assets/Fonts/#Miya Round, " + Fallback);
 
     private static readonly Lazy<string[]> Available = new(() => [
         AppearanceSettings.BuiltInFont,

@@ -23,7 +23,7 @@ public sealed class AvatarCropWindow : Window
         var shell=new Grid {Margin=new Thickness(8)};Content=shell;
         shell.Children.Add(MiyaIsland.Services.ThemeService.Dynamic(new Border {CornerRadius=new CornerRadius(24),Effect=new System.Windows.Media.Effects.DropShadowEffect {BlurRadius=24,ShadowDepth=4,Opacity=.3}},Border.BackgroundProperty,"Brush.PopupBase"));
         shell.Children.Add(MiyaIsland.Services.ThemeService.Dynamic(new Border {CornerRadius=new CornerRadius(24)},Border.BackgroundProperty,"Brush.GlassSheen"));shell.Children.Add(panel);
-        panel.Children.Add(new TextBlock {Text="拖动调整头像",FontSize=17,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,0,16)});
+        panel.Children.Add(new TextBlock {Text="拖动调整头像",FontSize=17,Margin=new Thickness(0,0,0,16)});
         _preview=new Canvas {Width=240,Height=240,Background=(Brush)Application.Current.FindResource("Brush.Well"),Clip=new RectangleGeometry(new Rect(0,0,240,240))};
         _image=new Image {Source=source,Stretch=Stretch.Fill};_preview.Children.Add(_image);
         _preview.Children.Add(new System.Windows.Shapes.Path {Data=new CombinedGeometry(GeometryCombineMode.Exclude,new RectangleGeometry(new Rect(0,0,240,240)),new EllipseGeometry(new Point(120,120),120,120)),Fill=(Brush)Application.Current.FindResource("Brush.CropMask"),IsHitTestVisible=false});

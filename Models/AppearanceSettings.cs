@@ -6,6 +6,7 @@ public sealed class AppearanceSettings
     public string? CustomTint { get; set; }
     public double? GlassOpacity { get; set; }
     public bool BackgroundBlur { get; set; }
+    public bool LiquidRefraction { get; set; }
     public double BlurStrength { get; set; } = 50;
     public bool HideFromCapture { get; set; }
 
@@ -51,7 +52,7 @@ public sealed class AppearanceSettings
     public string? IslandMonitor { get; set; }
     public string? FloatingLyricsMonitor { get; set; }
     public string Title { get; set; } = "Miya Island";
-    public const string BuiltInFont = "Miya Sans";
+    public const string BuiltInFont = "Miya Round";
     public string FontFamily { get; set; } = BuiltInFont;
     public bool UseCustomTitleColor { get; set; }
     public string TitleColor { get; set; } = "#FFFFFFFF";

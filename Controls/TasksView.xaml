@@ -19,7 +19,7 @@
       <Grid Margin="12"><Border Background="{DynamicResource Brush.PopupBase}" CornerRadius="12" IsHitTestVisible="False"><Border.Effect><DropShadowEffect BlurRadius="28" ShadowDepth="10" Opacity=".32"/></Border.Effect></Border>
         <Border Background="{DynamicResource Brush.GlassSheen}" CornerRadius="12" BorderBrush="{DynamicResource Brush.IslandBorder}" BorderThickness="1" Padding="12" Width="300">
           <StackPanel>
-            <TextBlock Text="提醒时间" Foreground="{DynamicResource Brush.Ink}" FontWeight="SemiBold"/>
+            <TextBlock Text="提醒时间" Foreground="{DynamicResource Brush.Ink}"/>
             <ComboBox x:Name="Preset" SelectedIndex="0" SelectionChanged="Preset_Changed" Margin="0,6"><ComboBoxItem Content="不提醒"/><ComboBoxItem Content="今天（下一个整点或半点）"/><ComboBoxItem Content="明天 09:00"/><ComboBoxItem Content="自定义"/></ComboBox>
             <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="75"/></Grid.ColumnDefinitions>
               <TextBox x:Name="DateInput" c:Placeholder.Text="yyyy-MM-dd"/><TextBox x:Name="TimeInput" Grid.Column="1" c:Placeholder.Text="HH:mm" Margin="5,0,0,0"/>

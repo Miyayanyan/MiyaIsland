@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 using System.Windows.Threading;
 using MiyaIsland.Services;
 namespace MiyaIsland.Windows.Tests;
@@ -16,9 +17,17 @@ internal static class BackdropCaptureTests
         {
                 var area=SystemParameters.WorkArea;
                 background=new Window {Width=260,Height=180,Left=area.Left+30,Top=area.Top+30,WindowStyle=WindowStyle.None,ShowInTaskbar=false,Background=Brushes.LimeGreen};background.Show();
-                var image=new Image();window=new Window {Width=180,Height=100,Left=area.Left+60,Top=area.Top+60,WindowStyle=WindowStyle.None,AllowsTransparency=true,Background=Brushes.Transparent,ShowInTaskbar=false,Content=new Grid {Background=Brushes.Red,Children={image}}};
+                var image=new Image {Width=180,Height=100};window=new Window {Width=180,Height=100,Left=area.Left+60,Top=area.Top+60,WindowStyle=WindowStyle.None,AllowsTransparency=true,Background=Brushes.Transparent,ShowInTaskbar=false,Content=new Grid {Background=Brushes.Red,Children={image}}};
                 var failed=false;using var capture=new BackdropCapture(window,image,()=>8,()=>failed=true);window.Show();capture.SetEnabled(true);Pump(350);
                 if(!capture.Enabled){Assert.True(failed || !BackdropCapture.IsSupported);return;}
+                var optics = new LiquidGlassBackdrop((FrameworkElement)window.Content, image, capture);
+                var lens = new System.Windows.Rect(0, 0, 180, 100);
+                optics.Update(lens, 18, 50, refract: false, pointerEnabled: false);
+                Assert.IsType<BlurEffect>(image.Effect);
+                optics.Update(lens, 18, 50, refract: true, pointerEnabled: false);
+                Assert.IsType<LiquidGlassEffect>(image.Effect);
+                optics.Update(lens, 18, 50, refract: false, pointerEnabled: false);
+                Assert.IsType<BlurEffect>(image.Effect);
                 var hwnd=new WindowInteropHelper(window).Handle;Assert.True(GetWindowDisplayAffinity(hwnd,out var affinity));Assert.Equal(0x11u,affinity);
                 capture.CaptureFrame();var bitmap=capture.Bitmap;Assert.NotNull(bitmap);Assert.True(capture.FrameCount>0);capture.CaptureFrame();Assert.Same(bitmap,capture.Bitmap);
                 Assert.True(GetWindowRect(hwnd,out var rect));Assert.Equal((rect.Right-rect.Left+1)/2,bitmap.PixelWidth);Assert.Equal((rect.Bottom-rect.Top+1)/2,bitmap.PixelHeight);

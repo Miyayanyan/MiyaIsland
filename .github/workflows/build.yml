@@ -35,7 +35,17 @@ jobs:
       - name: Test
         if: hashFiles('tests/**/*.csproj') != ''
         shell: pwsh
+        env:
+          MIYA_APPEARANCE_REVIEW: ${{ github.event_name == 'pull_request' && github.head_ref == 'feat/liquid-glass-v0.7.1' && format('{0}/appearance-review/MiyaIsland-Windows-preview.png', github.workspace) || '' }}
         run: Get-ChildItem tests -Recurse -Filter *.csproj | ForEach-Object { dotnet test $_.FullName -c Release -nologo; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
+
+      - name: Upload Windows appearance review
+        if: github.event_name == 'pull_request' && github.head_ref == 'feat/liquid-glass-v0.7.1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: MiyaIsland-Windows-appearance
+          path: appearance-review/MiyaIsland-Windows-preview.png
+          if-no-files-found: error
 
       # 用真实歌曲测一下在线歌词命中率，只打印结果，不影响构建
       - name: Lyric probe

@@ -15,7 +15,7 @@ public static class AppearanceSettingsMigration
         if (settings.RestStyle is not ("Normal" or "Pill" or "Orb"))
             settings.RestStyle = "Normal";
         if (string.IsNullOrWhiteSpace(settings.Title)) settings.Title = "Miya Island";
-        if (string.IsNullOrWhiteSpace(settings.FontFamily) ||
+        if (string.IsNullOrWhiteSpace(settings.FontFamily) || settings.FontFamily == "Miya Sans" ||
             (settings.FontFamily == "Segoe UI" && !document.RootElement.TryGetProperty(nameof(AppearanceSettings.ShowIslandOnStartup), out _)))
             settings.FontFamily = AppearanceSettings.BuiltInFont;
         settings.Nickname = (settings.Nickname ?? "").Trim();

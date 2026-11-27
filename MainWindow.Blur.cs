@@ -14,11 +14,11 @@ public partial class MainWindow
         BackdropLayer.Visibility=_backdrop.Enabled?Visibility.Visible:Visibility.Collapsed;
         var x = (CanvasWidth - _currentShape.Width) / 2;
         BackdropImage.Margin = new Thickness(-x, -CanvasMargin, 0, 0);
-        var interactive = !_appearance.ReduceMotion && !_appearance.QuietMode;
+        var interactive = _appearance.LiquidRefraction && !_appearance.ReduceMotion && !_appearance.QuietMode;
         var motion = interactive && _morphing ? Math.Sin(Math.PI * Math.Clamp(MorphProgress, 0, 1)) : 0;
         _glassBackdrop.Update(new Rect(x, CanvasMargin, _currentShape.Width, _currentShape.Height),
-            _currentShape.Radius, _appearance.BlurStrength, interactive, motion);
+            _currentShape.Radius, _appearance.BlurStrength, _appearance.LiquidRefraction, interactive, motion);
         ShadowPlate.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty,"Brush.IslandBase");
     }
-    public void NotifyBackdropFailure() => ShowCompact("实时玻璃背景暂时不可用");
+    public void NotifyBackdropFailure() => ShowCompact("背景模糊暂时不可用");
 }

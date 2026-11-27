@@ -232,7 +232,6 @@
     <Setter Property="Padding" Value="12,0" />
     <Setter Property="FontFamily" Value="{StaticResource Font.UI}" />
     <Setter Property="FontSize" Value="{StaticResource FontSize.Caption}" />
-    <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Foreground" Value="{DynamicResource Brush.Ink}" />
     <Setter Property="Background" Value="{DynamicResource Brush.Control}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Brush.Separator}" />
@@ -245,12 +244,13 @@
   </Style>
   <Style x:Key="Button.Glass" TargetType="{x:Type Button}" BasedOn="{StaticResource {x:Type Button}}" />
   <Style x:Key="Button.Primary" TargetType="{x:Type Button}" BasedOn="{StaticResource {x:Type Button}}">
-    <Setter Property="Background" Value="{DynamicResource Brush.Primary}" />
-    <Setter Property="Foreground" Value="{DynamicResource Brush.ControlWhite}" />
+    <Setter Property="Background" Value="{DynamicResource Brush.MediaPlay}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.MediaPlayInk}" />
     <Setter Property="Template" Value="{StaticResource Button.AccentTemplate}" />
   </Style>
   <Style x:Key="Button.Danger" TargetType="{x:Type Button}" BasedOn="{StaticResource Button.Primary}">
     <Setter Property="Background" Value="{DynamicResource Brush.Danger}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.ControlWhite}" />
   </Style>
   <Style x:Key="Button.Ghost" TargetType="{x:Type Button}" BasedOn="{StaticResource {x:Type Button}}">
     <Setter Property="Background" Value="{DynamicResource Brush.ControlTransparent}" />
