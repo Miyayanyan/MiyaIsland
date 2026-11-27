@@ -8,12 +8,9 @@
     当前数值 = Midnight（默认 preset，最接近 v0.6.1）。
   -->
 
-  <!--
-    字体：系统字体，不打包。
-    不用 Segoe UI Variable：它是可变字体，WPF 不支持字体变体，小字号缺少 hinting，会出现锯齿。
-  -->
-  <FontFamily x:Key="Font.UI">Segoe UI, Microsoft YaHei UI</FontFamily>
-  <FontFamily x:Key="Font.Display">Segoe UI, Microsoft YaHei UI</FontFamily>
+  <!-- 内置静态字体优先，Windows 字体补足未打包字形。 -->
+  <FontFamily x:Key="Font.UI">/MiyaIsland;component/Assets/Fonts/#Miya Sans, Segoe UI, Microsoft YaHei UI</FontFamily>
+  <FontFamily x:Key="Font.Display">/MiyaIsland;component/Assets/Fonts/#Miya Sans, Segoe UI, Microsoft YaHei UI</FontFamily>
 
   <!-- 字号（DIP） -->
   <sys:Double x:Key="FontSize.Micro">11</sys:Double>
@@ -31,6 +28,8 @@
   <Color x:Key="Color.PrimaryEnd">#FFD884C0</Color>
   <Color x:Key="Color.DangerStart">#FFD74F74</Color>
   <Color x:Key="Color.DangerEnd">#FFE0466F</Color>
+  <SolidColorBrush x:Key="Brush.MediaPlay" Color="#FFE3BDFF"/>
+  <SolidColorBrush x:Key="Brush.MediaPlayInk" Color="#FF2B123C"/>
   <SolidColorBrush x:Key="Brush.Accent" Color="{StaticResource Color.Accent}" />
   <SolidColorBrush x:Key="Brush.Success" Color="#FF4FBF8E" />
   <SolidColorBrush x:Key="Brush.Warning" Color="#FFF0B878" />
@@ -82,7 +81,6 @@
   <SolidColorBrush x:Key="Brush.PopupBase" Color="#E6100F16" />
   <Color x:Key="Color.GlassShadow">#FF000000</Color>
   <sys:Double x:Key="Glass.ShadowOpacity">0.32</sys:Double>
-  <DropShadowEffect x:Key="Effect.GlassText" Opacity="0"/>
   <!-- 圆角 -->
   <CornerRadius x:Key="Radius.XL">26</CornerRadius>
   <CornerRadius x:Key="Radius.L">24</CornerRadius>

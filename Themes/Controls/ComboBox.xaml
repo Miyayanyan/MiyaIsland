@@ -5,10 +5,6 @@
   <ResourceDictionary.MergedDictionaries>
     <ResourceDictionary Source="Focus.xaml" />
   </ResourceDictionary.MergedDictionaries>
-  <DataTemplate x:Key="FontFamilyItemTemplate">
-    <TextBlock Text="{Binding Source}" FontFamily="{Binding}" FontSize="{StaticResource FontSize.Caption}"
-               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-  </DataTemplate>
   <Style x:Key="ComboBox.DropDownToggle" TargetType="{x:Type p:ToggleButton}">
     <Setter Property="Focusable" Value="False" />
     <Setter Property="ClickMode" Value="Press" />

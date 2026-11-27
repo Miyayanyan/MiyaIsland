@@ -27,13 +27,12 @@ public partial class App : Application
         MiyaIsland.Controls.InputModality.Initialize();
         _appearance = _settings.Load();
         ThemeService.Apply(_appearance);
-        // 上次把小岛和歌词都隐藏了的话，启动时仍显示小岛，避免看起来像没打开
-        if (!e.Args.Contains("--autostart", StringComparer.OrdinalIgnoreCase) && !_appearance.ShowIsland && !_appearance.ShowLyrics) _appearance.ShowIsland = true;
+        var autostart = e.Args.Contains("--autostart", StringComparer.OrdinalIgnoreCase);
         _music = new MusicSession();
         _island = new MainWindow(_music, _appearance);
         MainWindow = _island;
         CreateTray();
-        if (_appearance.ShowIsland) _island.Show();
+        if (_appearance.ShouldShowIslandOnStartup(autostart)) _island.Show();
         if (_appearance.ShowLyrics) SetLyricsVisible(true);
         _island.BeginStartupGreeting();
         await _music.StartAsync();
@@ -43,9 +42,7 @@ public partial class App : Application
     public void SetIslandVisible(bool visible)
     {
         if (_island is null) return;
-        _appearance.ShowIsland = visible;
         if (visible) { _island.Show(); _island.Activate(); } else _island.Hide();
-        SaveSettings();
     }
     public void SetLyricsVisible(bool visible)
     {
@@ -57,7 +54,7 @@ public partial class App : Application
             _lyrics.HideRequested += () => SetLyricsVisible(false);
             _lyrics.PositionChangedByUser += (left, top) => { _appearance.FloatingLyricsLeft = left; _appearance.FloatingLyricsTop = top; _appearance.FloatingLyricsMonitor = WindowPosition.Screen(_lyrics).DeviceName; SaveSettings(); };
             _lyrics.LockChangedByUser += locked => { _appearance.FloatingLyricsLocked = locked; SaveSettings(); };
-            UpdateLyricsFont(new System.Windows.Media.FontFamily(_appearance.FontFamily));
+            UpdateLyricsFont(UiFonts.Resolve(_appearance.FontFamily));
         }
         _appearance.ShowLyrics = visible;
         if (visible) _lyrics!.Show(); else _lyrics?.Hide();
@@ -107,7 +104,7 @@ public partial class App : Application
     private System.Windows.Forms.ContextMenuStrip CreateTrayMenu()
     {
         var menu = new System.Windows.Forms.ContextMenuStrip();
-        var island = menu.Items.Add("隐藏灵动岛"); island.Click += (_, _) => Dispatcher.Invoke(() => SetIslandVisible(!_appearance.ShowIsland));
+        var island = menu.Items.Add("隐藏灵动岛"); island.Click += (_, _) => Dispatcher.Invoke(() => SetIslandVisible(_island?.IsVisible != true));
         var lyrics = menu.Items.Add("显示悬浮歌词"); lyrics.Click += (_, _) => Dispatcher.Invoke(() => SetLyricsVisible(!_appearance.ShowLyrics));
         menu.Items.Add("截图").Click += async (_, _) => await _island!.TakeScreenshotAsync();
         var quiet=new System.Windows.Forms.ToolStripMenuItem("安静模式");menu.Items.Add(quiet);quiet.Click+=(_,_)=>Dispatcher.Invoke(()=>{_appearance.QuietMode=!_appearance.QuietMode;ApplySharedSettings();_settingsWindow?.Refresh();});
@@ -118,7 +115,7 @@ public partial class App : Application
         menu.Items.Add("设置").Click += (_, _) => Dispatcher.Invoke(ShowSettings);
         menu.Items.Add("重新居中").Click += (_, _) => Dispatcher.Invoke(() => _island?.CenterAtTop());
         menu.Items.Add("退出").Click += (_, _) => Dispatcher.Invoke(ExitApplication);
-        menu.Opening += (_, _) => { quiet.Checked=_appearance.QuietMode;hide.Checked=_appearance.IsHiddenFromCapture();hide.Enabled=BackdropCapture.IsSupported;blur.Checked=_appearance.BackgroundBlur;blur.Enabled=BackdropCapture.IsSupported;blur.ToolTipText=BackdropCapture.IsSupported?"截图时可临时关闭":"需要 Windows 10 2004 或更新版本";island.Text = _appearance.ShowIsland ? "隐藏灵动岛" : "显示灵动岛"; lyrics.Text = _appearance.ShowLyrics ? "隐藏悬浮歌词" : "显示悬浮歌词"; };
+        menu.Opening += (_, _) => { quiet.Checked=_appearance.QuietMode;hide.Checked=_appearance.IsHiddenFromCapture();hide.Enabled=BackdropCapture.IsSupported;blur.Checked=_appearance.BackgroundBlur;blur.Enabled=BackdropCapture.IsSupported;blur.ToolTipText=BackdropCapture.IsSupported?"截图时可临时关闭":"需要 Windows 10 2004 或更新版本";island.Text = _island?.IsVisible == true ? "隐藏灵动岛" : "显示灵动岛"; lyrics.Text = _appearance.ShowLyrics ? "隐藏悬浮歌词" : "显示悬浮歌词"; };
         return menu;
     }
     [DllImport("user32.dll")] private static extern bool DestroyIcon(IntPtr handle);

@@ -22,7 +22,7 @@ public partial class SettingsWindow : Window
     {
         InitializeComponent(); _settings = settings; _apply = apply;
         ApplyBackdrop();
-        foreach (var (name, index) in new[] { ("常规",0), ("外观",1), ("头像与问候",2), ("悬浮歌词",3), ("任务",4), ("高级",5) })
+        foreach (var (name, index) in new[] { ("常规",0), ("外观",1), ("头像",2), ("歌词",3), ("任务",4), ("高级",5), ("启动",6) })
         {
             var button = ActionButton(name, () => ShowPage(index));
             button.HorizontalContentAlignment = HorizontalAlignment.Left; button.Height = 38;
@@ -30,7 +30,7 @@ public partial class SettingsWindow : Window
         }
         Activated += (_, _) => Refresh();
         Closing += (_, _) => { _settings.SettingsLeft = Left; _settings.SettingsTop = Top; _apply(); };
-        ShowPage(0);
+        ShowPage(1);
     }
     public void Refresh() => ShowPage(_page);
     public void ShowPage(int index)
@@ -42,9 +42,6 @@ public partial class SettingsWindow : Window
         switch(index)
         {
             case 0:
-                BuildAutostart(panel);
-                Toggle(panel,"启动时显示小岛",_settings.ShowIsland,v=>_settings.ShowIsland=v);
-                Toggle(panel,"启动时显示歌词",_settings.ShowLyrics,v=>_settings.ShowLyrics=v);
                 Toggle(panel,"自动收起",_settings.AutoCollapse,v=>_settings.AutoCollapse=v);
                 Toggle(panel,"安静模式",_settings.QuietMode,v=>{_settings.QuietMode=v;Dispatcher.BeginInvoke(new Action(Refresh));});
                 if(_settings.QuietMode)Row(panel,"收起样式",Label("安静模式中","Brush.Ink3"));else Choice(panel,"收起样式",new[]{"普通条","小胶囊","小圆"},_settings.RestStyle switch {"Pill"=>1,"Orb"=>2,_=>0},i=>_settings.RestStyle=new[]{"Normal","Pill","Orb"}[i]);
@@ -53,8 +50,7 @@ public partial class SettingsWindow : Window
             case 1:
                 BuildGlass(panel);
                 Text(panel,"待机标题",_settings.Title,80,v=>_settings.Title=v);
-                var fonts=Fonts.SystemFontFamilies.Select(f=>f.Source).OrderBy(f=>f).ToArray();
-                Choice(panel,"标题字体",fonts,Math.Max(0,Array.IndexOf(fonts,_settings.FontFamily)),i=>_settings.FontFamily=fonts[i]);
+                Choice(panel,"标题与悬浮歌词字体",UiFonts.Choices,UiFonts.ChoiceIndex(_settings.FontFamily),i=>_settings.FontFamily=UiFonts.Choices[i]);
                 panel.Children.Add(ActionButton("文字颜色",()=>PickColor(false)));
                 Toggle(panel,"呼吸灯",_settings.BreathingEnabled,v=>_settings.BreathingEnabled=v);
                 BuildIndicatorColor(panel);
@@ -71,6 +67,12 @@ public partial class SettingsWindow : Window
                 panel.Children.Add(ActionButton("打开数据文件夹",()=>{var directory=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MiyaIsland");System.IO.Directory.CreateDirectory(directory);Process.Start(new ProcessStartInfo(directory){UseShellExecute=true});}));
                 panel.Children.Add(ActionButton("恢复所有默认",ResetAll));
                 panel.Children.Add(Label("版本 "+typeof(App).Assembly.GetName().Version,"Brush.Ink3"));break;
+            case 6:
+                BuildAutostart(panel);
+                Toggle(panel,"启动时显示桌面小岛",_settings.ShowIslandOnStartup,v=>_settings.ShowIslandOnStartup=v,
+                    "在托盘临时隐藏小岛时，开机显示选项仍按这里设置。");
+                Toggle(panel,"启动时显示歌词",_settings.ShowLyrics,v=>_settings.ShowLyrics=v);
+                break;
         }
         _loading = false;
     }

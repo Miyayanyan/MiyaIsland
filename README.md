@@ -15,8 +15,10 @@ Windows 10/11 桌面上的小岛：音乐、任务与提醒、下载、截图，
 - **下载**：粘贴直接下载链接，选保存位置，查看进度。
 - **截图**：小岛先收起，再打开 Windows 截图工具（也可以按 Win + Shift + S）。
 - **悬浮歌词**：独立于小岛，可以单行或双行显示。拖到屏幕中线附近会自动吸附并显示参考线（按住 Alt 不吸附）；「⋯」菜单里有一键「水平居中」、锁定位置、字号、对齐、时钟和封面。
-- **外观**：Milk / Rose / Lavender / Midnight / Clear Glass 五种玻璃风格，也可以自定义颜色和浓度；实时液态玻璃和模糊强度；呼吸灯颜色；头像与开机问候；安静模式。
+- **外观**：烟紫 / Milk / Rose / Lavender / Midnight / Clear Glass 五种玻璃风格，也可以自定义颜色和浓度；实时液态玻璃和模糊强度；呼吸灯颜色；头像与开机问候；安静模式。
 - **截图和录屏时隐藏小岛**：可以在设置或托盘菜单里开关。开启「实时液态玻璃」后，主岛和悬浮歌词会实时折射身后的画面，边缘有色散，鼠标移入和按下时高光随位置变化。效果沿用 v0.7.1 的背景模糊开关和截图保护。关闭截图保护时，实时效果会一起暂停。
+- **启动**：在「设置 → 启动」选择是否开机自启动，以及启动时是否显示桌面小岛。托盘的临时隐藏由当前窗口记忆。
+- **字体**：默认内置 Miya Sans，覆盖界面、英文和常用简体中文。罕用字由 Windows 字体补齐。设置中可以继续为主岛标题和悬浮歌词选择系统字体。
 - 找不到窗口时，去任务栏右下角的托盘找小岛图标。
 
 音乐软件需要把正在播放的歌曲告诉 Windows（系统媒体控制）。简单的判断方法：放歌时按一下键盘的音量键，如果音量弹窗里能看到歌名和封面，小岛就能识别。Spotify、浏览器里的网页播放器等都支持；部分音乐软件的旧版本不支持，更新到最新版通常就好了。
@@ -42,6 +44,7 @@ dotnet publish MiyaIsland.csproj -c Release -r win-x64 --self-contained true -p:
 ## 致谢
 
 - 玻璃效果的视觉参考来自 JoyTaung 的 Figma 社区文件「iOS 26 Liquid Glass Simulation」。本项目的设计稿和代码是另外实现的，没有使用其中的素材。
+- Miya Sans 是 [Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc) 的静态字重子集，包含常用简体中文、拉丁字母和界面文字，按 [SIL Open Font License 1.1](Assets/Fonts/OFL.txt) 分发。
 - 音频控制使用 [NAudio](https://github.com/naudio/NAudio)（MIT）。
 - 在线歌词来自 [LRCLIB](https://lrclib.net)。
 - 由 Miyayanyan 设计和测试，Claude 与 Codex 协作开发。

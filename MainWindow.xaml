@@ -7,12 +7,12 @@
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True"
         FontFamily="{StaticResource Font.UI}" UseLayoutRounding="True"
-        TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="Grayscale"
+        SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="Grayscale" TextOptions.TextHintingMode="Fixed"
         Loaded="Window_Loaded">
   <Window.Resources>
     <Style x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource Button.Ghost}">
       <Setter Property="Height" Value="30"/><Setter Property="Margin" Value="0"/><Setter Property="Padding" Value="0"/>
-      <Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="FontSize" Value="13"/><Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Foreground" Value="{DynamicResource Brush.Ink2}"/>
     </Style>
     <Style x:Key="SettingRow" TargetType="Border"><Setter Property="MinHeight" Value="38"/><Setter Property="BorderBrush" Value="{DynamicResource Brush.Separator}"/><Setter Property="BorderThickness" Value="0,0,0,1"/></Style>
@@ -85,7 +85,7 @@
         <DockPanel Grid.Column="1" Margin="9,0,7,0">
           <c:IconView x:Name="RestLockIcon" DockPanel.Dock="Right" Width="12" Height="12" Margin="4,0,0,0" Foreground="{DynamicResource Brush.Ink3}" Data="{StaticResource Icon.Lock}" Visibility="Collapsed"/>
           <c:IconView x:Name="CompactIcon" DockPanel.Dock="Left" Width="14" Height="14" Margin="0,0,7,0" VerticalAlignment="Center" Foreground="{DynamicResource Brush.Ink2}" Data="{StaticResource Icon.Music}" Visibility="Collapsed"/>
-          <Grid VerticalAlignment="Center"><TextBlock x:Name="CompactText" Text="Miya Island" Foreground="{DynamicResource Brush.Ink}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock x:Name="HeaderTitleNext" Foreground="{DynamicResource Brush.Ink2}" FontSize="13" FontWeight="SemiBold" FontFamily="{Binding FontFamily, ElementName=CompactText}" Opacity="0" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"/></Grid>
+          <Grid VerticalAlignment="Center"><TextBlock x:Name="CompactText" Text="Miya Island" Foreground="{DynamicResource Brush.Ink}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock x:Name="HeaderTitleNext" Foreground="{DynamicResource Brush.Ink2}" FontSize="13" FontWeight="SemiBold" FontFamily="{Binding FontFamily, ElementName=CompactText}" Opacity="0" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"/></Grid>
         </DockPanel>
         <Button x:Name="IslandLockButton" Grid.Column="2" Style="{StaticResource Button.Icon}" Width="28" Height="28" Padding="0" ToolTip="锁定灵动岛位置" Click="IslandLock_Click" Visibility="Collapsed"><c:IconView x:Name="IslandLockIcon" Width="18" Height="18" Data="{StaticResource Icon.Unlock}"/></Button>
         <Button x:Name="HeaderCollapseButton" Grid.Column="4" Style="{StaticResource Button.Icon}" Width="28" Height="28" Padding="0" ToolTip="收起" Click="CompactMode_Click" Visibility="Collapsed"><c:IconView x:Name="HeaderChevron" Width="18" Height="18" Data="{StaticResource Icon.ChevronUp}"/></Button>
@@ -115,48 +115,66 @@
           <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <Border Height="34" VerticalAlignment="Top" CornerRadius="17" Background="{DynamicResource Brush.Well}" Padding="2">
+        <Border Height="34" VerticalAlignment="Top" CornerRadius="13" Background="{DynamicResource Brush.Well}" Padding="2">
           <Grid x:Name="NavTrack" PreviewKeyDown="NavTrack_KeyDown">
-            <Border x:Name="NavLens" Height="32" Width="79.6" HorizontalAlignment="Left" VerticalAlignment="Center" CornerRadius="16" Background="{DynamicResource Brush.Lens}" BorderBrush="{DynamicResource Brush.LensBorder}" BorderThickness="1" IsHitTestVisible="False">
+            <Border x:Name="NavLens" Height="32" Width="79.6" HorizontalAlignment="Left" VerticalAlignment="Center" CornerRadius="11" Background="{DynamicResource Brush.Lens}" BorderBrush="{DynamicResource Brush.LensBorder}" BorderThickness="1" IsHitTestVisible="False">
               <Border.RenderTransform><TranslateTransform x:Name="NavLensPosition"/></Border.RenderTransform>
-              <Border CornerRadius="16" BorderBrush="{DynamicResource Brush.LensInnerHighlight}" BorderThickness="0,1,0,0"/>
+              <Border CornerRadius="11" BorderBrush="{DynamicResource Brush.LensInnerHighlight}" BorderThickness="0,1,0,0"/>
             </Border>
-            <UniformGrid Columns="5"><Button x:Name="NavMusic" Style="{StaticResource NavButton}" Click="MusicTab_Click" ToolTip="音乐" AutomationProperties.Name="音乐"><c:IconView x:Name="NavMusicIcon" Width="20" Height="20" Data="{StaticResource Icon.Music}"/></Button><Button x:Name="NavTasks" Style="{StaticResource NavButton}" Click="ReminderTab_Click" ToolTip="任务" AutomationProperties.Name="任务"><c:IconView x:Name="NavTasksIcon" Width="20" Height="20" Data="{StaticResource Icon.Tasks}"/></Button><Button x:Name="NavDownload" Style="{StaticResource NavButton}" Click="DownloadTab_Click" ToolTip="下载" AutomationProperties.Name="下载"><c:IconView x:Name="NavDownloadIcon" Width="20" Height="20" Data="{StaticResource Icon.Download}"/></Button><Button x:Name="NavScreenshot" Style="{StaticResource NavButton}" Click="ScreenshotTab_Click" ToolTip="截图" AutomationProperties.Name="截图"><c:IconView x:Name="NavScreenshotIcon" Width="20" Height="20" Data="{StaticResource Icon.Screenshot}"/></Button><Button x:Name="NavSettings" Style="{StaticResource NavButton}" Click="SettingsTab_Click" ToolTip="设置" AutomationProperties.Name="设置"><c:IconView x:Name="NavSettingsIcon" Width="20" Height="20" Data="{StaticResource Icon.Settings}"/></Button></UniformGrid></Grid></Border>
+            <UniformGrid Columns="5"><Button x:Name="NavMusic" Style="{StaticResource NavButton}" Click="MusicTab_Click" ToolTip="音乐" AutomationProperties.Name="音乐"><StackPanel Orientation="Horizontal"><c:IconView x:Name="NavMusicIcon" Width="14" Height="14" Margin="0,0,4,0" Data="{StaticResource Icon.Music}"/><TextBlock Text="音乐" VerticalAlignment="Center"/></StackPanel></Button><Button x:Name="NavTasks" Style="{StaticResource NavButton}" Click="ReminderTab_Click" ToolTip="任务" AutomationProperties.Name="任务"><StackPanel Orientation="Horizontal"><c:IconView x:Name="NavTasksIcon" Width="14" Height="14" Margin="0,0,4,0" Data="{StaticResource Icon.Tasks}"/><TextBlock Text="任务" VerticalAlignment="Center"/></StackPanel></Button><Button x:Name="NavDownload" Style="{StaticResource NavButton}" Click="DownloadTab_Click" ToolTip="下载" AutomationProperties.Name="下载"><StackPanel Orientation="Horizontal"><c:IconView x:Name="NavDownloadIcon" Width="14" Height="14" Margin="0,0,4,0" Data="{StaticResource Icon.Download}"/><TextBlock Text="下载" VerticalAlignment="Center"/></StackPanel></Button><Button x:Name="NavScreenshot" Style="{StaticResource NavButton}" Click="ScreenshotTab_Click" ToolTip="截图" AutomationProperties.Name="截图"><StackPanel Orientation="Horizontal"><c:IconView x:Name="NavScreenshotIcon" Width="14" Height="14" Margin="0,0,4,0" Data="{StaticResource Icon.Screenshot}"/><TextBlock Text="截图" VerticalAlignment="Center"/></StackPanel></Button><Button x:Name="NavSettings" Style="{StaticResource NavButton}" Click="SettingsTab_Click" ToolTip="设置" AutomationProperties.Name="设置"><StackPanel Orientation="Horizontal"><c:IconView x:Name="NavSettingsIcon" Width="14" Height="14" Margin="0,0,4,0" Data="{StaticResource Icon.Settings}"/><TextBlock Text="设置" VerticalAlignment="Center"/></StackPanel></Button></UniformGrid></Grid></Border>
 
         <Grid Grid.Row="1">
           <Grid x:Name="MusicPanel">
-            <Grid.RowDefinitions><RowDefinition Height="20"/><RowDefinition Height="50"/><RowDefinition Height="24"/><RowDefinition Height="Auto"/><RowDefinition Height="36"/></Grid.RowDefinitions>
-            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" MaxWidth="260"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-              <TextBlock x:Name="SongTitle" Text="没有正在播放的音乐" Foreground="{DynamicResource Brush.Ink}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-              <TextBlock x:Name="SongArtist" Grid.Column="1" Text="" Foreground="{DynamicResource Brush.Ink2}" FontSize="12" Margin="8,1,0,0" TextTrimming="CharacterEllipsis"/>
-            </Grid>
-            <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,6,0,4">
-              <Button Style="{StaticResource Button.Icon}" Width="28" Height="28" Margin="0,0,14,0" ToolTip="上一首" Click="Previous_Click"><c:IconView Width="18" Height="18" Data="{StaticResource Icon.Prev}"/></Button>
-              <Button x:Name="PlayButton" Style="{StaticResource Button.Lens}" Width="40" Height="40" Margin="0" ToolTip="播放 / 暂停" Click="Play_Click"><c:IconView x:Name="PlayIcon" Width="20" Height="20" Data="{StaticResource Icon.Play}"/></Button>
-              <Button Style="{StaticResource Button.Icon}" Width="28" Height="28" Margin="14,0,0,0" ToolTip="下一首" Click="Next_Click"><c:IconView Width="18" Height="18" Data="{StaticResource Icon.Next}"/></Button>
-            </StackPanel>
-            <Grid Grid.Row="2"><Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/><ColumnDefinition Width="36"/></Grid.ColumnDefinitions>
-              <c:IconView Width="16" Height="16" Data="{StaticResource Icon.Volume}" Foreground="{DynamicResource Brush.Ink2}" VerticalAlignment="Center" HorizontalAlignment="Left"/>
-              <Slider x:Name="VolumeSlider" Grid.Column="1" Minimum="0" Maximum="100" Margin="8,0" ValueChanged="VolumeSlider_ValueChanged"/>
-              <TextBlock x:Name="VolumeText" Grid.Column="2" FontSize="11" Foreground="{DynamicResource Brush.Ink2}" Text="0%" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" HorizontalAlignment="Right"/>
-            </Grid>
-            <Border x:Name="LyricWell" Grid.Row="3" Background="{DynamicResource Brush.Well}" CornerRadius="14" Margin="0,8,0,0" Padding="12,8" MouseLeftButtonUp="LyricWell_MouseLeftButtonUp">
-              <StackPanel>
-                <TextBlock x:Name="PreviousLyricText" Text="" Foreground="{DynamicResource Brush.Ink3}" FontSize="11" Height="16" TextAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                <TextBlock x:Name="CurrentLyricText" Text="播放音乐后自动匹配歌词" Foreground="{DynamicResource Brush.Lyric}" FontSize="15" Height="22" FontWeight="SemiBold" Margin="0,2" TextAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                <TextBlock x:Name="NextLyricText" Text="" Foreground="{DynamicResource Brush.Ink3}" FontSize="11" Height="16" TextAlignment="Center" TextTrimming="CharacterEllipsis"/>
-              </StackPanel>
+            <Border Background="{DynamicResource Brush.Well}" BorderBrush="{DynamicResource Brush.Separator}" BorderThickness="1" CornerRadius="18" Padding="13">
+              <Grid>
+                <Grid.RowDefinitions><RowDefinition Height="58"/><RowDefinition Height="30"/><RowDefinition Height="*"/><RowDefinition Height="32"/></Grid.RowDefinitions>
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="64"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <Border x:Name="MusicCover" Width="54" Height="54" CornerRadius="12" HorizontalAlignment="Left" Background="{DynamicResource Brush.Primary}"/>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                    <TextBlock x:Name="SongTitle" Text="没有正在播放的音乐" Foreground="{DynamicResource Brush.Ink}" FontSize="19" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="SongArtist" Foreground="{DynamicResource Brush.Ink2}" FontSize="13" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource Button.Icon}" Width="29" Height="29" Margin="0" ToolTip="上一首" AutomationProperties.Name="上一首" Click="Previous_Click"><c:IconView Width="15" Height="15" Data="{StaticResource Icon.Prev}"/></Button>
+                    <Button x:Name="PlayButton" Style="{StaticResource Button.Lens}" Width="40" Height="40" Margin="2,0" Background="{DynamicResource Brush.MediaPlay}" ToolTip="播放 / 暂停" AutomationProperties.Name="播放 / 暂停" Click="Play_Click"><c:IconView x:Name="PlayIcon" Width="17" Height="17" Foreground="{DynamicResource Brush.MediaPlayInk}" Data="{StaticResource Icon.Play}"/></Button>
+                    <Button Style="{StaticResource Button.Icon}" Width="29" Height="29" Margin="0" ToolTip="下一首" AutomationProperties.Name="下一首" Click="Next_Click"><c:IconView Width="15" Height="15" Data="{StaticResource Icon.Next}"/></Button>
+                  </StackPanel>
+                </Grid>
+                <StackPanel Grid.Row="1" Margin="0,5,0,0">
+                  <ProgressBar x:Name="PlaybackProgress" Height="4" Maximum="100" AutomationProperties.Name="播放进度"/>
+                  <TextBlock x:Name="PlaybackTimeText" Text="0:00 / 0:00" Foreground="{DynamicResource Brush.Ink2}" FontSize="11" Margin="0,3,0,0" Typography.NumeralAlignment="Tabular"/>
+                </StackPanel>
+                <Border x:Name="LyricWell" Grid.Row="2" Background="Transparent" CornerRadius="12" MouseLeftButtonUp="LyricWell_MouseLeftButtonUp">
+                  <StackPanel VerticalAlignment="Center" Margin="4,0">
+                    <TextBlock x:Name="PreviousLyricText" Foreground="{DynamicResource Brush.Ink3}" FontSize="12" Height="18" TextAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="CurrentLyricText" Text="播放音乐后自动匹配歌词" Foreground="{DynamicResource Brush.Lyric}" FontSize="16" Height="24" FontWeight="SemiBold" TextAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="NextLyricText" Foreground="{DynamicResource Brush.Ink3}" FontSize="12" Height="18" TextAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                  </StackPanel>
+                </Border>
+                <Grid Grid.Row="3">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="50"/><ColumnDefinition Width="36"/></Grid.ColumnDefinitions>
+                  <Button x:Name="FloatingLyricsButton" Height="28" Margin="0,0,5,0" Click="FloatingLyrics_Click"><StackPanel Orientation="Horizontal"><c:IconView Width="14" Height="14" Margin="0,0,4,0" Data="{StaticResource Icon.Lyrics}"/><TextBlock Text="悬浮歌词"/></StackPanel></Button>
+                  <Button Grid.Column="1" Height="28" Margin="0" Click="ImportLyrics_Click"><StackPanel Orientation="Horizontal"><c:IconView Width="14" Height="14" Margin="0,0,4,0" Data="{StaticResource Icon.Add}"/><TextBlock Text="导入 LRC"/></StackPanel></Button>
+                  <c:IconView Grid.Column="3" Width="14" Height="14" Data="{StaticResource Icon.Volume}" Foreground="{DynamicResource Brush.Ink2}" VerticalAlignment="Center"/>
+                  <Slider x:Name="VolumeSlider" Grid.Column="4" Minimum="0" Maximum="100" Margin="3,0,0,0" ValueChanged="VolumeSlider_ValueChanged" AutomationProperties.Name="系统音量"/>
+                  <TextBlock x:Name="VolumeText" Grid.Column="5" FontSize="11" Foreground="{DynamicResource Brush.Ink2}" Text="0%" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                </Grid>
+              </Grid>
             </Border>
-            <Grid Grid.Row="4" Margin="0,8,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-              <TextBlock x:Name="PlaybackTimeText" Text="0:00 / 0:00" Foreground="{DynamicResource Brush.Ink3}" FontSize="11" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
-              <Button x:Name="FloatingLyricsButton" Grid.Column="1" Height="28" Margin="0,0,6,0" Click="FloatingLyrics_Click"><StackPanel Orientation="Horizontal"><c:IconView Width="15" Height="15" Margin="0,0,5,0" Data="{StaticResource Icon.Lyrics}"/><TextBlock Text="悬浮歌词"/></StackPanel></Button>
-              <Button Grid.Column="2" Height="28" Margin="0" Click="ImportLyrics_Click"><StackPanel Orientation="Horizontal"><c:IconView Width="15" Height="15" Margin="0,0,5,0" Data="{StaticResource Icon.Add}"/><TextBlock Text="导入 LRC"/></StackPanel></Button>
-            </Grid>
           </Grid>
 
-          <Grid x:Name="ReminderPanel" Visibility="Collapsed"><c:TasksView x:Name="TasksPanel"/></Grid>
+          <Border Background="{DynamicResource Brush.Well}" BorderBrush="{DynamicResource Brush.Separator}" BorderThickness="1" CornerRadius="18" IsHitTestVisible="False"
+                  Visibility="{Binding Visibility, ElementName=ReminderPanel}"/>
+          <Border Background="{DynamicResource Brush.Well}" BorderBrush="{DynamicResource Brush.Separator}" BorderThickness="1" CornerRadius="18" IsHitTestVisible="False"
+                  Visibility="{Binding Visibility, ElementName=DownloadPanel}"/>
+          <Border Background="{DynamicResource Brush.Well}" BorderBrush="{DynamicResource Brush.Separator}" BorderThickness="1" CornerRadius="18" IsHitTestVisible="False"
+                  Visibility="{Binding Visibility, ElementName=ScreenshotPanel}"/>
+          <Border Background="{DynamicResource Brush.Well}" BorderBrush="{DynamicResource Brush.Separator}" BorderThickness="1" CornerRadius="18" IsHitTestVisible="False"
+                  Visibility="{Binding Visibility, ElementName=SettingsPanel}"/>
+          <Grid x:Name="ReminderPanel" Margin="13" Visibility="Collapsed"><c:TasksView x:Name="TasksPanel"/></Grid>
 
-                    <Grid x:Name="DownloadPanel" Visibility="Collapsed">
+                    <Grid x:Name="DownloadPanel" Margin="13" Visibility="Collapsed">
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto" />
               <RowDefinition Height="Auto" />
@@ -174,14 +192,14 @@
             </Border>
           </Grid>
 
-          <Grid x:Name="ScreenshotPanel" Visibility="Collapsed"><StackPanel>
+          <Grid x:Name="ScreenshotPanel" Margin="13" Visibility="Collapsed"><StackPanel>
             <TextBlock Text="截图" Foreground="{DynamicResource Brush.Ink}" FontSize="{StaticResource FontSize.Headline}" FontWeight="SemiBold"/>
             <TextBlock FontSize="12" Text="框选区域、窗口或整个屏幕，截完会自动复制到剪贴板。" Foreground="{DynamicResource Brush.Ink2}" TextWrapping="Wrap" Margin="0,8,0,12"/>
             <Button Style="{StaticResource Button.Primary}" HorizontalAlignment="Left" Click="Screenshot_Click"><StackPanel Orientation="Horizontal"><c:IconView Width="16" Height="16" Data="{StaticResource Icon.Screenshot}" Margin="0,0,6,0"/><TextBlock Text="开始截图"/></StackPanel></Button>
             <TextBlock Text="也可以随时按 Win + Shift + S" Foreground="{DynamicResource Brush.Ink3}" Margin="0,12,0,0"/>
           </StackPanel></Grid>
 
-          <Grid x:Name="SettingsPanel" Visibility="Collapsed">
+          <Grid x:Name="SettingsPanel" Margin="13" Visibility="Collapsed">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
               <StackPanel Margin="0,0,5,0">
                 <Border Style="{StaticResource SettingRow}"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -204,7 +222,7 @@
                 <Expander x:Name="LegacyAppearanceControls" Visibility="Collapsed" Header="更多外观设置" Foreground="{DynamicResource Brush.Ink2}" Margin="0,6">
                   <StackPanel>
                     <TextBlock Text="待机标题" Foreground="{DynamicResource Brush.Ink2}"/><TextBox x:Name="TitleInput" c:Placeholder.Text="Miya Island" TextChanged="AppearanceControl_Changed"/>
-                    <TextBlock Text="标题字体" Foreground="{DynamicResource Brush.Ink2}" Margin="0,6,0,0"/><ComboBox x:Name="FontFamilyCombo" ItemTemplate="{StaticResource FontFamilyItemTemplate}" SelectionChanged="AppearanceControl_Changed"/>
+                    <TextBlock Text="标题字体" Foreground="{DynamicResource Brush.Ink2}" Margin="0,6,0,0"/><ComboBox x:Name="FontFamilyCombo" SelectionChanged="AppearanceControl_Changed"/>
                     <StackPanel Orientation="Horizontal" Margin="0,6"><Button x:Name="TitleColorButton" Content="文字颜色" Click="ChooseTitleColor_Click"/><Button x:Name="IndicatorColorButton" Content="指示灯颜色" Click="ChooseIndicatorColor_Click"/><Button Content="恢复默认" Click="ResetAppearance_Click"/></StackPanel>
                   </StackPanel>
                 </Expander>

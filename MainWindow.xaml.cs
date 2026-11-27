@@ -13,7 +13,6 @@ using MiyaIsland.Services;
 using Color = System.Windows.Media.Color;
 using ColorConverter = System.Windows.Media.ColorConverter;
 using Brushes = System.Windows.Media.Brushes;
-using FontFamily = System.Windows.Media.FontFamily;
 using MouseEventArgs = System.Windows.Input.MouseEventArgs;
 using OpenFileDialog = Microsoft.Win32.OpenFileDialog;
 using SaveFileDialog = Microsoft.Win32.SaveFileDialog;
@@ -26,7 +25,7 @@ public partial class MainWindow : Window
     private const double CollapsedHeight = 42;
     private const double ExpandedWidth = 430;
     private const double ExpandedHeight = 352;
-    private const double ExpandedRadius = 26;
+    private const double ExpandedRadius = 29;
     // 固定画布四周的阴影边距（未缩放的 DIP）
     private const double CanvasMargin = 24;
     private const double CanvasWidth = ExpandedWidth + CanvasMargin * 2;
@@ -84,6 +83,7 @@ public partial class MainWindow : Window
     private string _floatingCurrentText = "播放音乐后显示歌词";
     private string _floatingNextText = string.Empty;
     private bool _lastMediaPlaying;
+    private System.Windows.Media.Imaging.BitmapSource? _musicCover;
     private double _horizontalCenter = double.NaN;
 
     public MainWindow(MusicSession music, AppearanceSettings appearance, string? dataDirectory = null, bool startTimers = true)
@@ -97,7 +97,7 @@ public partial class MainWindow : Window
         _appearance = appearance;
         _music = music;
         _music.StateChanged += RenderMusic;
-        FontFamilyCombo.ItemsSource = Fonts.SystemFontFamilies.OrderBy(font => font.Source).ToList();
+        FontFamilyCombo.ItemsSource = UiFonts.Choices;
         LoadAppearanceControls();
         ApplyAppearance(resizeWindow: true);
         UpdateIslandLockVisual();
@@ -374,6 +374,14 @@ public partial class MainWindow : Window
         _currentTrackKey = state.TrackKey; _currentTrackTitle = state.Title; _currentTrackArtist = state.Artist;
         SongTitle.Text = state.Title; SongArtist.Text = state.Artist;
         PlayIcon.Data = IconGeometry(state.IsPlaying ? "Icon.Pause" : "Icon.Play");
+        if (!ReferenceEquals(_musicCover, state.Cover))
+        {
+            _musicCover = state.Cover;
+            if (_musicCover is null) MusicCover.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "Brush.Primary");
+            else MusicCover.Background = new ImageBrush(_musicCover) { Stretch = Stretch.UniformToFill };
+        }
+        PlaybackProgress.Value = state.Duration.TotalSeconds > 0
+            ? Math.Clamp(state.Position.TotalSeconds / state.Duration.TotalSeconds * 100, 0, 100) : 0;
         PlaybackTimeText.Text = $"{FormatTime(state.Position)} / {FormatTime(state.Duration)}";
         PreviousLyricText.Text = state.PreviousLine; CurrentLyricText.Text = state.CurrentLine; NextLyricText.Text = state.NextLine;
         var canRetry = _music.CanRetryLyrics;
@@ -525,10 +533,7 @@ public partial class MainWindow : Window
     {
         TitleInput.Text = string.IsNullOrWhiteSpace(_appearance.Title) ? "Miya Island" : _appearance.Title;
 
-        var selectedFont = FontFamilyCombo.Items
-            .OfType<FontFamily>()
-            .FirstOrDefault(font => string.Equals(font.Source, _appearance.FontFamily, StringComparison.OrdinalIgnoreCase));
-        FontFamilyCombo.SelectedItem = selectedFont ?? FontFamilyCombo.Items.OfType<FontFamily>().FirstOrDefault();
+        FontFamilyCombo.SelectedIndex = UiFonts.ChoiceIndex(_appearance.FontFamily);
 
         BreathingCheck.IsChecked = _appearance.BreathingEnabled;
         BreathingSpeedCombo.SelectedIndex = _appearance.BreathingSpeed switch
@@ -552,8 +557,8 @@ public partial class MainWindow : Window
     private void ReadAppearanceControls()
     {
         _appearance.Title = string.IsNullOrWhiteSpace(TitleInput.Text) ? "Miya Island" : TitleInput.Text.Trim();
-        if (FontFamilyCombo.SelectedItem is FontFamily font)
-            _appearance.FontFamily = font.Source;
+        if (FontFamilyCombo.SelectedItem is string font)
+            _appearance.FontFamily = font;
 
         _appearance.BreathingEnabled = BreathingCheck.IsChecked == true;
         _appearance.BreathingSpeed = (BreathingSpeedCombo.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content?.ToString() ?? "正常";
@@ -564,8 +569,7 @@ public partial class MainWindow : Window
 
     private void ApplyAppearance(bool resizeWindow)
     {
-        var fontName = string.IsNullOrWhiteSpace(_appearance.FontFamily) ? "Segoe UI" : _appearance.FontFamily;
-        CompactText.FontFamily = new FontFamily(fontName);
+        CompactText.FontFamily = UiFonts.Resolve(_appearance.FontFamily);
         ((App)Application.Current).UpdateLyricsFont(CompactText.FontFamily);
         ThemeService.Apply(_appearance);
         CompactText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty,"Brush.Ink");
@@ -732,7 +736,7 @@ public partial class MainWindow : Window
         _appearanceReady = false;
         var defaults = new AppearanceSettings();
         foreach (var property in typeof(AppearanceSettings).GetProperties())
-            if (property.Name is not ("ShowIsland" or "ShowLyrics" or "IslandLeft" or "IslandCenter" or "IslandTop" or "IslandMonitor" or "FloatingLyricsLeft" or "FloatingLyricsTop" or "FloatingLyricsMonitor")) property.SetValue(_appearance, property.GetValue(defaults));
+            if (property.Name is not ("ShowIsland" or "ShowIslandOnStartup" or "ShowLyrics" or "IslandLeft" or "IslandCenter" or "IslandTop" or "IslandMonitor" or "FloatingLyricsLeft" or "FloatingLyricsTop" or "FloatingLyricsMonitor")) property.SetValue(_appearance, property.GetValue(defaults));
         LoadAppearanceControls();
         UpdateIslandLockVisual();
         _appearanceReady = true;

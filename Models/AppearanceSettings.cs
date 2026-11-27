@@ -2,7 +2,7 @@ namespace MiyaIsland.Models;
 
 public sealed class AppearanceSettings
 {
-    public string GlassPreset { get; set; } = "Midnight";
+    public string GlassPreset { get; set; } = "Smoke";
     public string? CustomTint { get; set; }
     public double? GlassOpacity { get; set; }
     public bool BackgroundBlur { get; set; }
@@ -34,7 +34,12 @@ public sealed class AppearanceSettings
     public double? SettingsTop { get; set; }
     public string DefaultReminderTime { get; set; } = "09:00";
     public int CompletedRetentionDays { get; set; } = 30;
+    // Older versions also wrote this when hiding the current window.
     public bool ShowIsland { get; set; } = true;
+    public bool ShowIslandOnStartup { get; set; } = true;
+
+    public bool ShouldShowIslandOnStartup(bool autostart) =>
+        ShowIslandOnStartup || (!autostart && !ShowLyrics);
     public bool ShowLyrics { get; set; }
     public string RestStyle { get; set; } = "Normal";
     // Legacy fields retained for reading older settings only.
@@ -46,7 +51,8 @@ public sealed class AppearanceSettings
     public string? IslandMonitor { get; set; }
     public string? FloatingLyricsMonitor { get; set; }
     public string Title { get; set; } = "Miya Island";
-    public string FontFamily { get; set; } = "Segoe UI";
+    public const string BuiltInFont = "Miya Sans";
+    public string FontFamily { get; set; } = BuiltInFont;
     public bool UseCustomTitleColor { get; set; }
     public string TitleColor { get; set; } = "#FFFFFFFF";
     public string IndicatorColor { get; set; } = "#FF8B7CFF";

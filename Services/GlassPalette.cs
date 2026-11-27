@@ -5,11 +5,12 @@ namespace MiyaIsland.Services;
 /// <summary>Preset values from the design document. Opacity overrides are percentages.</summary>
 public sealed record GlassPalette(string Name, byte R, byte G, byte B, double Opacity, bool Light, bool Clear)
 {
-    public static readonly string[] Names = ["Milk", "Rose", "Lavender", "Midnight", "Clear Glass"];
+    public static readonly string[] Names = ["Smoke", "Milk", "Rose", "Lavender", "Midnight", "Clear Glass"];
     public static GlassPalette Resolve(AppearanceSettings settings)
     {
         var palette = settings.GlassPreset switch
         {
+            "Smoke" => new GlassPalette("Smoke",36,24,48,.79,false,false),
             "Milk" => new GlassPalette("Milk",248,245,250,.76,true,false),
             "Rose" => new GlassPalette("Rose",247,218,230,.74,true,false),
             "Lavender" => new GlassPalette("Lavender",228,220,255,.74,true,false),

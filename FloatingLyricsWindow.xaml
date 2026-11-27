@@ -7,7 +7,7 @@
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True"
         FontFamily="{StaticResource Font.UI}" UseLayoutRounding="True"
-        TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="Grayscale"
+        SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="Grayscale" TextOptions.TextHintingMode="Fixed"
         Loaded="Window_Loaded">
   <Window.Resources>
     <Style x:Key="LyricButton" TargetType="Button">

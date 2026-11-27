@@ -33,6 +33,17 @@ public class GlassInteractionTests
                 island=new MainWindow(music,prefs,data,false);SetApp(app,"_island",island);island.Show();island.Left=island.Top=-20000;
                 lyrics=new FloatingLyricsWindow(null,null,false,music,null,prefs);SetApp(app,"_lyrics",lyrics);lyrics.Show();lyrics.Left=lyrics.Top=-20000;
                 Step("windows shown");
+                AssertEmbeddedFont(island.FontFamily);
+                AssertEmbeddedFont(((TextBlock)island.FindName("CompactText")).FontFamily);
+                AssertEmbeddedFont(((TextBlock)lyrics.FindName("CurrentLyricText")).FontFamily);
+                Assert.Equal(TextRenderingMode.Grayscale, TextOptions.GetTextRenderingMode(island));
+                Assert.Equal(TextHintingMode.Fixed, TextOptions.GetTextHintingMode(island));
+                app.SetIslandVisible(false);
+                Assert.True(prefs.ShowIslandOnStartup);
+                app.SetIslandVisible(true);
+                island.Left=island.Top=-20000;
+                Step("typography and visibility");
+
                 foreach(var name in GlassPalette.Names)
                 {prefs.GlassPreset=name;app.ApplySharedSettings();Pump(40);Assert.Equal(((SolidColorBrush)app.FindResource("Brush.Ink")).Color,((SolidColorBrush)((TextBlock)lyrics.FindName("CurrentLyricText")).Foreground).Color);}
                 Step("presets");prefs.QuietMode=true;island.RefreshAppearance();Pump(400);Assert.Equal("Normal",prefs.RestStyle);Assert.True(prefs.GreetingEnabled);Assert.Equal(32,((Grid)island.FindName("IslandHost")).Width);
@@ -58,6 +69,19 @@ public class GlassInteractionTests
         Assert.True(thread.Join(TimeSpan.FromSeconds(90)),"窗口测试超时，已完成的步骤：\n"+string.Join("\n",steps));
         Console.WriteLine(string.Join("\n",steps));if(error is not null)ExceptionDispatchInfo.Capture(error).Throw();
     }
+    private static void AssertEmbeddedFont(FontFamily family)
+    {
+        foreach (var weight in new[] { FontWeights.Normal, FontWeights.Bold })
+        {
+            var face = new Typeface(family, FontStyles.Normal, weight, FontStretches.Normal);
+            Assert.True(face.TryGetGlyphTypeface(out var glyphs));
+            Assert.Contains("MiyaSans-", glyphs.FontUri.OriginalString, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(weight, glyphs.Weight);
+            Assert.True(glyphs.CharacterToGlyphMap.ContainsKey('A'));
+            Assert.True(glyphs.CharacterToGlyphMap.ContainsKey('字'));
+        }
+    }
+
     private static object? Field(object target,string name)=>target.GetType().GetField(name,BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(target);
     private static void SetApp(App app,string name,object value)=>typeof(App).GetField(name,BindingFlags.Instance|BindingFlags.NonPublic)!.SetValue(app,value);
     private static void Call(object target,string name,params object[] args)=>target.GetType().GetMethod(name,BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(target,args);

@@ -1,7 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Effects;
 using MiyaIsland.Models;
 
 namespace MiyaIsland.Services;
@@ -39,8 +38,6 @@ public static class ThemeService
         {var rim=new RadialGradientBrush {GradientOrigin=new(x,y),Center=new(x,y),RadiusX=.7,RadiusY=1.3,Opacity=p.Light?.72:p.Clear?.62:.45};rim.GradientStops.Add(new(Color.FromArgb((byte)Math.Round(255*alpha),255,255,255),0));rim.GradientStops.Add(new(Colors.Transparent,.6));rim.Freeze();resources[key]=rim;}
         resources["Color.GlassShadow"]=p.Light?Color.FromRgb(90,60,120):Colors.Black;
         resources["Glass.ShadowOpacity"]=p.Light?.18:p.Clear?.22:.32;
-        var textShadow=p.Clear?new DropShadowEffect {Color=Colors.Black,ShadowDepth=1,Direction=270,BlurRadius=2,Opacity=.45}:null;
-        resources["Effect.GlassText"]=textShadow ?? new DropShadowEffect {Opacity=0,BlurRadius=0,ShadowDepth=0};
     }
     public static T Dynamic<T>(T element,DependencyProperty property,string key) where T:FrameworkElement
     {element.SetResourceReference(property,key);return element;}

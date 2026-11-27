@@ -40,4 +40,24 @@ public class AppearanceSettingsMigrationTests
     [InlineData("{\"RestStyle\":null,\"StartCompact\":true,\"CompactStyle\":\"Orb\"}")]
     public void MissingOrInvalidStyleFallsBackToNormal(string json) =>
         Assert.Equal("Normal", AppearanceSettingsMigration.Deserialize(json).RestStyle);
+
+    [Fact]
+    public void LegacyHideToTrayDoesNotSuppressAutostart()
+    {
+        var old = AppearanceSettingsMigration.Deserialize("""{"ShowIsland":false,"ShowLyrics":false}""");
+        Assert.True(old.ShouldShowIslandOnStartup(autostart: true));
+
+        var explicitChoice = AppearanceSettingsMigration.Deserialize("""{"ShowIslandOnStartup":false}""");
+        Assert.False(explicitChoice.ShouldShowIslandOnStartup(autostart: true));
+        Assert.True(explicitChoice.ShouldShowIslandOnStartup(autostart: false));
+    }
+
+    [Fact]
+    public void UpgradedDefaultUsesEmbeddedFontAndExplicitChoicesArePreserved()
+    {
+        Assert.Equal(AppearanceSettings.BuiltInFont, AppearanceSettingsMigration.Deserialize("""{"FontFamily":"Segoe UI"}""").FontFamily);
+        Assert.Equal("Tahoma", AppearanceSettingsMigration.Deserialize("""{"FontFamily":"Tahoma"}""").FontFamily);
+        var settings = new AppearanceSettings { FontFamily = "Segoe UI" };
+        Assert.Equal("Segoe UI", AppearanceSettingsMigration.Deserialize(JsonSerializer.Serialize(settings)).FontFamily);
+    }
 }
