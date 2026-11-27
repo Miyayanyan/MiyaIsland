@@ -9,11 +9,14 @@
   -->
 
   <!--
-    字体：系统字体，不打包。
+    字体：系统字体，不打包（之后可换成内嵌字体）。
+    中英文统一用 Microsoft YaHei UI：它的西文字形本身就来自 Segoe 一系，
+    而且中英文走同一套字重。之前 Segoe UI 在前时，英文是真 SemiBold、
+    中文回退到雅黑却没有 SemiBold，只能用 Bold/模拟加粗，导致同一行粗细不一致。
     不用 Segoe UI Variable：它是可变字体，WPF 不支持字体变体，小字号缺少 hinting，会出现锯齿。
   -->
-  <FontFamily x:Key="Font.UI">Segoe UI, Microsoft YaHei UI</FontFamily>
-  <FontFamily x:Key="Font.Display">Segoe UI, Microsoft YaHei UI</FontFamily>
+  <FontFamily x:Key="Font.UI">Microsoft YaHei UI, Segoe UI</FontFamily>
+  <FontFamily x:Key="Font.Display">Microsoft YaHei UI, Segoe UI</FontFamily>
 
   <!-- 字号（DIP） -->
   <sys:Double x:Key="FontSize.Micro">11</sys:Double>
@@ -82,6 +85,7 @@
   <SolidColorBrush x:Key="Brush.PopupBase" Color="#E6100F16" />
   <Color x:Key="Color.GlassShadow">#FF000000</Color>
   <sys:Double x:Key="Glass.ShadowOpacity">0.32</sys:Double>
+  <!-- 保留这个键以免别处引用报错；已不再全局挂到 TextBlock 上 -->
   <DropShadowEffect x:Key="Effect.GlassText" Opacity="0"/>
   <!-- 圆角 -->
   <CornerRadius x:Key="Radius.XL">26</CornerRadius>

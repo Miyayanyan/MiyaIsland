@@ -10,7 +10,11 @@
         <ResourceDictionary Source="Themes/Controls.xaml" />
       </ResourceDictionary.MergedDictionaries>
 
-      <Style TargetType="TextBlock"><Setter Property="Effect" Value="{DynamicResource Effect.GlassText}"/></Style>
+      <!--
+        不再给所有 TextBlock 全局挂 Effect：
+        只要挂了 Effect（哪怕 Opacity=0），WPF 就会把文字先画进离屏位图再合成，
+        小字号会发糊、笔画粗细不均。需要文字微光时，只在个别 TextBlock 上单独加。
+      -->
       <!-- 在 GPT 的玻璃按钮样式上补一个 3 DIP 外边距，沿用 v0.6.1 的按钮间距 -->
       <Style TargetType="Button" BasedOn="{StaticResource Button.Glass}">
         <Setter Property="Margin" Value="3" />
