@@ -96,11 +96,11 @@ public partial class FloatingLyricsWindow : Window
         _currentText = current;
         CurrentLyricText.Text = current;
         NextLyricText.Text = next;
-        // 换句：新句从下方 6px 处淡入
-        var duration = TimeSpan.FromMilliseconds(220);
+        if (_preferences.ReduceMotion) { CurrentLyricText.BeginAnimation(OpacityProperty, null); return; }
+        var duration = TimeSpan.FromMilliseconds(175);
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
         CurrentLyricText.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, duration) { EasingFunction = ease });
-        CurrentLyricShift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(6, 0, duration) { EasingFunction = ease });
+        CurrentLyricShift.Y = 0;
     }
 
     private void LyricBorder_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)

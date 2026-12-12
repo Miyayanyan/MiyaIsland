@@ -18,21 +18,26 @@ public partial class MainWindow
     }
     private void UpdateCompactContent()
     {
+        if (EffectiveRestStyle == "Pill" && _compact && !_expanded) UpdatePillSummary();
+        Equalizer.Visibility=_lastMediaPlaying?Visibility.Visible:Visibility.Collapsed;
+        CompactClock.Text=DateTime.Now.ToString("HH:mm");
+        if(_compact && EffectiveRestStyle=="Pill" && !_appearance.AvatarEnabled)StatusIndicator.Visibility=_lastMediaPlaying?Visibility.Hidden:Visibility.Visible;
+        var animate = _lastMediaPlaying && !_appearance.ReduceMotion && !_appearance.QuietMode;
+        if (_equalizerPlaying == animate) return;
+        UpdateAvatarGeometry();
+        _equalizerPlaying = animate;
+        if (animate)
+            foreach (var (bar, height) in new[] { (Bar1, 5d), (Bar2, 11d), (Bar3, 7d) })
+                bar.BeginAnimation(HeightProperty, new DoubleAnimation(4, height, TimeSpan.FromMilliseconds(450 + height*20)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
+        else foreach (var bar in new[] { Bar1, Bar2, Bar3 }) bar.BeginAnimation(HeightProperty, null);
+    }
+    private void UpdatePillSummary()
+    {
         var summary=_scheduler.GetSummary(DateTime.Now);
         var overdue=summary.OverdueCount>0;
         var due=overdue || _reminderQueue.Count>0 || _activeReminder is not null || (summary.Next?.Time is DateTime at && at<=DateTime.Now.AddMinutes(30));
         _pillHasReminder=due;UpdatePillReminderDot();
         PillReminderDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,overdue?"Brush.Overdue":"Brush.Warning");
-        Equalizer.Visibility=_lastMediaPlaying?Visibility.Visible:Visibility.Collapsed;
-        CompactClock.Text=DateTime.Now.ToString("HH:mm");
-        UpdateAvatarGeometry();
-        if(_compact && EffectiveRestStyle=="Pill" && !_appearance.AvatarEnabled)StatusIndicator.Visibility=_lastMediaPlaying?Visibility.Hidden:Visibility.Visible;
-        if (_equalizerPlaying == _lastMediaPlaying) return;
-        _equalizerPlaying = _lastMediaPlaying;
-        if (_lastMediaPlaying)
-            foreach (var (bar, height) in new[] { (Bar1, 5d), (Bar2, 11d), (Bar3, 7d) })
-                bar.BeginAnimation(HeightProperty, new DoubleAnimation(4, height, TimeSpan.FromMilliseconds(450 + height*20)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
-        else foreach (var bar in new[] { Bar1, Bar2, Bar3 }) bar.BeginAnimation(HeightProperty, null);
     }
     private void Compact_MouseDown(object sender, MouseButtonEventArgs e)
     {

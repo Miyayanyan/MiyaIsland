@@ -16,6 +16,9 @@ public sealed class AppearanceSettings
     public void SetHiddenFromCapture(bool hide) => HideFromCapture = hide;
     public bool QuietMode { get; set; }
     public bool ReduceMotion { get; set; }
+    public bool UseOutlineText { get; set; } = true;
+    public bool AnimateIndicator() => BreathingEnabled && !ReduceMotion && !QuietMode;
+    public bool CanAnimateGlass() => BackgroundBlur && LiquidRefraction && LucentGlass && !ReduceMotion && !QuietMode;
     public bool ExperimentalBlur { get; set; }
     public int LyricFontSize { get; set; } = 18;
     public bool LyricShowNext { get; set; }

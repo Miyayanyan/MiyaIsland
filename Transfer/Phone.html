@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Miya Island · 手机互传</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#292640;background:radial-gradient(ellipse at 98% 0,#ffdfea99,transparent 50%),linear-gradient(155deg,#e7e6ff,#f6f4fb 65%,#e3f1ff) fixed;min-height:100vh;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Noto Sans CJK SC",sans-serif}
+main{max-width:520px;margin:auto;padding:32px 18px max(28px,env(safe-area-inset-bottom))}header,.line,.item,.brand{display:flex;align-items:center;gap:10px}header,.item,.line{justify-content:space-between}.brand{font-size:16px;font-weight:650;letter-spacing:.1px}
+.logo{display:grid;place-items:center;width:41px;height:28px;background:#292640;border-radius:20px}
+.logo:after{content:"";width:11px;height:11px;border-radius:50%;background:linear-gradient(120deg,#fee5ef,#ab93fc);box-shadow:0 0 9px #bd94f8}
+h1{margin:26px 0 4px;letter-spacing:1px;font-size:29px}h2{font-size:17px;margin:0 0 15px}p,small{color:#696680;font-size:13px;margin:0}
+#status{font-size:12px;color:#4e427d;padding:6px 11px;border-radius:22px;background:#ffffffa6}
+section{background:#ffffffcc;border:1px solid white;box-shadow:0 10px 30px #36306a09;border-radius:24px;margin-top:18px;padding:19px}
+button,a{font:inherit;cursor:pointer;border:0;text-decoration:none;padding:11px 17px;border-radius:14px;background:#6250b9;color:white;min-height:44px;white-space:nowrap;touch-action:manipulation}
+button:disabled{opacity:.5}.pick{flex:1;display:flex;flex-direction:column;align-items:center;background:#eeeaff;color:#4d3b95;gap:7px;padding:14px 5px;font-weight:600}.pick+button{background:#e8f1fe;color:#345782}
+svg{width:25px;height:25px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+textarea{display:block;width:100%;font:inherit;font-size:16px;resize:vertical;padding:12px;margin:15px 0 12px;min-height:88px;border:1px solid #e6e3f2;border-radius:14px;background:#faf9fe;color:inherit}
+textarea:focus{outline:2px solid #9280e2}.item{padding:12px 0;border-top:1px solid #eae8f5}.item:last-child{padding-bottom:0}.item>div{min-width:0;overflow-wrap:anywhere;white-space:pre-wrap;max-height:170px;overflow:auto}
+.item a,.item button{background:#eeeaff;color:#514194;padding:11px 15px}.item small{display:block}#notice{color:#833854;margin-top:8px;overflow-wrap:anywhere}footer{margin:20px 6px;color:#716e85;font-size:12px}
+</style>
+<main>
+<header><div class="brand"><span class="logo"></span>Miya Island</div><span id="status" role="status">正在配对</span></header>
+<h1>手机互传</h1>
+<p id="tip">请保持手机和电脑连接同一个 Wi-Fi。</p>
+<p id="notice" role="alert"></p>
+<div id="room" hidden>
+<section>
+<h2>发到电脑</h2>
+<div class="line">
+<button class="pick" id="photoPick"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="4"/><circle cx="8" cy="9" r="2"/><path d="m3 18 5-4 3 2 6-6 5 5"/></svg>照片与视频</button>
+<button class="pick" id="filePick"><svg viewBox="0 0 24 24"><path d="M3 18V6a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18"/></svg>选择文件</button>
+</div>
+<input hidden id="photos" type="file" multiple accept="image/*,video/*">
+<input hidden id="files" type="file" multiple>
+<div id="uploads" aria-live="polite"></div>
+<textarea id="words" aria-label="发到电脑的文字" maxlength="10000" placeholder="在这里输入或粘贴文字"></textarea>
+<div class="line"><small id="sent" role="status">单个文件 ≤ 512 MB</small><button id="send" disabled>发送文字</button></div>
+</section>
+<section>
+<h2>电脑发来 <small id="count"></small></h2>
+<div id="inbox"><p>在电脑上选好照片、文件或发送文字，就能在这里收到。</p></div>
+</section>
+<footer>仅在可信网络使用 · HTTP 明文直传<br>本次最多接收 100 条，手机上传合计不超过 2 GB。电脑端点“结束互传”或隐藏小岛后，连接结束。</footer>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let token='',last='',revision=-1,ended=false,queue=Promise.resolve();
+const pair=location.hash.slice(1);
+history.replaceState(null,'','/');
+const auth=()=>({Authorization:'Bearer '+token});
+function end(){
+  ended=true; token=''; $('room').hidden=true; $('status').textContent='未连接';
+  $('tip').textContent='连接已结束或配对码失效，请在电脑上重新开启互传并扫码。';
+  $('inbox').replaceChildren(); $('uploads').replaceChildren(); $('words').value='';
+  try{sessionStorage.removeItem('miya')}catch{}
+}
+function el(tag,text){const e=document.createElement(tag);e.textContent=text;return e}
+function draw(items){
+  const ids=items.map(x=>x.id).join();
+  if(ids===last)return;
+  last=ids;
+  $('count').textContent=items.length?'· '+items.length:'';
+  const list=$('inbox');list.replaceChildren();
+  if(!items.length)list.append(el('p','暂无共享内容。'));
+  for(const x of items.reverse()){
+    const row=el('div','');row.className='item';
+    const body=el('div',x.name??x.text);row.append(body);
+    if(x.name){
+      body.append(el('small',x.size<1048576?Math.ceil(x.size/1024)+' KB':(x.size/1048576).toFixed(1)+' MB'));
+      const a=el('a','下载');a.href='/download/'+x.id;a.download=x.name;row.append(a);
+    }else{
+      const btn=el('button','复制');
+      btn.onclick=async()=>{
+        try{await navigator.clipboard.writeText(x.text);btn.textContent='已复制';return}catch{}
+        const area=el('textarea','');area.value=x.text;body.replaceChildren(area);
+        area.readOnly=true;area.focus();area.select();area.setSelectionRange(0,x.text.length);
+        try{if(document.execCommand('copy')){btn.textContent='已复制';body.textContent=x.text;return}}catch{}
+        btn.textContent='请长按复制';
+      };
+      row.append(btn);
+    }
+    list.append(row);
+  }
+}
+async function poll(){
+  if(ended)return;
+  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),6500);
+  try{
+    const r=await fetch('/api/list?since='+revision,{headers:auth(),signal:ctrl.signal});
+    if(!r.ok)return end();
+    const data=await r.json(),n=data.remaining;
+    $('room').hidden=false;
+    $('status').textContent='已连接 · '+Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
+    $('tip').textContent='选择后直接发送，请保持此页面打开。';
+    if(data.items)draw(data.items);
+    revision=data.revision;
+  }catch{
+    $('status').textContent='连接中断';
+    $('tip').textContent='正在重连。如果电脑已关闭互传，请重新扫码。';
+    $('room').hidden=true;
+  }finally{clearTimeout(timer);if(!ended)setTimeout(poll,2000)}
+}
+function upload(file){
+  const row=el('div','');row.className='item';
+  const body=el('div',file.name),state=el('small','排队中');body.append(state);row.append(body);
+  $('uploads').prepend(row);
+  if(file.size>536870912){state.textContent='超过 512 MB，未发送';return}
+  queue=queue.then(()=>new Promise(done=>{
+    if(ended)return done();
+    const xhr=new XMLHttpRequest();
+    xhr.open('POST','/api/file');xhr.setRequestHeader('Authorization',auth().Authorization);
+    xhr.setRequestHeader('X-Name',encodeURIComponent(file.name));
+    xhr.upload.onprogress=e=>{state.textContent=e.total?'发送中 '+Math.floor(e.loaded*100/e.total)+'%':'发送中'};
+    xhr.onloadend=()=>{
+      if(xhr.status===200)state.textContent='已保存 · '+xhr.responseText;
+      else if([410,401].includes(xhr.status))end();
+      else{
+        state.textContent=({409:'传输繁忙或已达上限',507:'请检查电脑磁盘空间',400:'请缩短或修改文件名'})[xhr.status]||'未能确认送达';
+        const retry=el('button','重试');retry.onclick=()=>{row.remove();upload(file)};row.append(retry);
+      }
+      done();
+    };
+    xhr.send(file);
+  })).catch(()=>state.textContent='发送失败，请重新选择');
+}
+for(const [pick,id] of [['photoPick','photos'],['filePick','files']]){
+  $(pick).onclick=()=>$(id).click();
+  $(id).onchange=()=>{for(const f of $(id).files)upload(f);$(id).value=''};
+}
+$('words').oninput=()=>{$('send').disabled=!$('words').value.trim();$('sent').textContent=$('words').value.length+' / 10000'};
+$('send').onclick=async()=>{
+  const words=$('words');$('send').disabled=true;words.disabled=true;
+  try{
+    const r=await fetch('/api/text',{method:'POST',headers:auth(),body:words.value});
+    if(!r.ok)throw Error();
+    $('sent').textContent='文字已发送';words.value='';
+  }catch{$('sent').textContent='发送失败，请重试'}
+  finally{words.disabled=false;$('send').disabled=!words.value.trim()}
+};
+(async()=>{
+  try{
+    if(pair){
+      const r=await fetch('/pair',{method:'POST',headers:{Authorization:'Bearer '+pair}});
+      if(!r.ok)return end();
+      token=await r.text();
+      try{sessionStorage.setItem('miya',token)}catch{}
+    }else token=sessionStorage.getItem('miya');
+    if(!token)return end();
+    poll();
+  }catch{end()}
+})();
+</script>
+</html>

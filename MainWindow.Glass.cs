@@ -3,13 +3,7 @@ using System.Windows.Media.Animation;
 namespace MiyaIsland;
 public partial class MainWindow
 {
-    private bool _glassMenuOpen;
     private string EffectiveRestStyle => _appearance.QuietMode?"Orb":_appearance.RestStyle;
-    private void QuietMode_Changed(object sender,RoutedEventArgs e)
-    {
-        if(!_appearanceReady)return;_appearance.QuietMode=QuietModeCheck.IsChecked==true;RefreshAppearance();
-        ApplyAndSaveAppearance(true);
-    }
     private void FlashDispersion()
     {
         Dispersion.BeginAnimation(OpacityProperty,null);Dispersion.Opacity=0;

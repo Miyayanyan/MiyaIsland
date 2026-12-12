@@ -26,14 +26,14 @@ public static class AppearanceSettingsMigration
         if (settings.LyricFontSize is not (16 or 18 or 22)) settings.LyricFontSize = 18;
         if (settings.LyricAlignment is not ("Center" or "Left")) settings.LyricAlignment = "Center";
         if (settings.BreathingStyle is not ("Ring" or "Badge")) settings.BreathingStyle = "Ring";
-        if (!TimeOnly.TryParseExact(settings.DefaultReminderTime, "HH:mm", out _)) settings.DefaultReminderTime = "09:00";
-        settings.CompletedRetentionDays = Math.Clamp(settings.CompletedRetentionDays, 0, 3650);
+        if (!DateTime.TryParseExact(settings.DefaultReminderTime,"HH:mm",System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out _)) settings.DefaultReminderTime = "09:00";
+        settings.CompletedRetentionDays = DesktopCompat.Clamp(settings.CompletedRetentionDays, 0, 3650);
         if(!document.RootElement.TryGetProperty(nameof(AppearanceSettings.UseCustomTitleColor),out _))settings.UseCustomTitleColor=settings.TitleColor!="#FFFFFFFF";
         settings.ExperimentalBlur = false;
         if (!GlassPalette.Names.Contains(settings.GlassPreset)) settings.GlassPreset = "Midnight";
         if (!GlassPalette.TryTint(settings.CustomTint, out _)) settings.CustomTint = null;
-        settings.BlurStrength = double.IsFinite(settings.BlurStrength) ? Math.Clamp(settings.BlurStrength,0,100) : 50;
-        if (settings.GlassOpacity is double opacity) settings.GlassOpacity = double.IsFinite(opacity) ? Math.Clamp(opacity,20,95) : null;
+        settings.BlurStrength = DesktopCompat.IsFinite(settings.BlurStrength) ? DesktopCompat.Clamp(settings.BlurStrength,0,100) : 50;
+        if (settings.GlassOpacity is double opacity) settings.GlassOpacity = DesktopCompat.IsFinite(opacity) ? DesktopCompat.Clamp(opacity,10,95) : null;
         return settings;
     }
 }

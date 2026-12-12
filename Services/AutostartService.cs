@@ -21,7 +21,7 @@ public sealed class AutostartService
     public AutostartService(IAutostartRegistry? registry = null)
     {
         if (registry is not null) _registry = registry;
-        else if (OperatingSystem.IsWindows()) _registry = new CurrentUserRegistry();
+        else if (DesktopCompat.IsWindows) _registry = new CurrentUserRegistry();
         else throw new PlatformNotSupportedException("开机自启动仅支持 Windows。");
     }
 
@@ -55,8 +55,8 @@ public sealed class AutostartService
     private static string? Parse(string? command)
     {
         if (string.IsNullOrWhiteSpace(command)) return null;
-        command = command.Trim();
-        if (!command.StartsWith('"')) return null;
+        command = command!.Trim();
+        if (!command.StartsWith("\"",StringComparison.Ordinal)) return null;
         var end = command.IndexOf('"', 1);
         if (end <= 1 || !string.Equals(command[(end + 1)..].Trim(), "--autostart", StringComparison.Ordinal))
             return null;
@@ -65,9 +65,9 @@ public sealed class AutostartService
     }
 
     private static bool IsAbsoluteWindowsPath(string path) =>
-        (path.Length >= 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] is '\\' or '/') ||
+        (path.Length >= 3 && DesktopCompat.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] is '\\' or '/') ||
         (path.StartsWith(@"\\", StringComparison.Ordinal) &&
-         path[2..].Split('\\', StringSplitOptions.RemoveEmptyEntries).Length >= 3);
+         path[2..].Split(new[]{'\\'}, StringSplitOptions.RemoveEmptyEntries).Length >= 3);
 
     private static void ValidatePath(string path)
     {
@@ -86,7 +86,9 @@ public sealed class AutostartService
         }
     }
 
+#if !NETFRAMEWORK
     [SupportedOSPlatform("windows")]
+#endif
     private sealed class CurrentUserRegistry : IAutostartRegistry
     {
         public string? Read()

@@ -58,6 +58,35 @@ public class AppearanceSettingsMigrationTests
         Assert.Equal("Normal", AppearanceSettingsMigration.Deserialize(json).RestStyle);
 
     [Fact]
+    public void ExistingFontChoiceSurvivesAndOutlineSettingPersists()
+    {
+        var old = AppearanceSettingsMigration.Deserialize("""{"FontFamily":"Tahoma"}""");
+        Assert.True(old.UseOutlineText);
+        old.UseOutlineText = false;
+        var saved = AppearanceSettingsMigration.Deserialize(JsonSerializer.Serialize(old));
+        Assert.False(saved.UseOutlineText);
+        Assert.Equal("Tahoma",saved.FontFamily);
+    }
+
+    [Theory]
+    [InlineData(false,false,true)]
+    [InlineData(false,true,false)]
+    [InlineData(true,false,false)]
+    [InlineData(true,true,false)]
+    public void MotionOverridesRetainUserChoices(bool quiet, bool reduce, bool active)
+    {
+        var preferences = new AppearanceSettings { QuietMode = quiet, ReduceMotion = reduce, BackgroundBlur=true,
+            LiquidRefraction=true, LucentGlass=true, RestStyle="Pill" };
+        Assert.Equal(active, preferences.AnimateIndicator());
+        Assert.Equal(active, preferences.CanAnimateGlass());
+        Assert.True(preferences.GlassMusicWave);
+        Assert.True(preferences.BreathingEnabled);
+        Assert.Equal("Pill",preferences.RestStyle);
+        preferences.BackgroundBlur=false;
+        Assert.False(preferences.CanAnimateGlass());
+    }
+
+    [Fact]
     public void LegacyHideToTrayDoesNotSuppressAutostart()
     {
         var old = AppearanceSettingsMigration.Deserialize("""{"ShowIsland":false,"ShowLyrics":false}""");

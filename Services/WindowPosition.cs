@@ -26,7 +26,7 @@ internal static class WindowPosition
         var timer=new DispatcherTimer { Interval=TimeSpan.FromMilliseconds(16) };
         timer.Tick += (_,_) =>
         {
-            var progress=Math.Clamp(watch.Elapsed.TotalMilliseconds/160,0,1);
+            var progress=DesktopCompat.Clamp(watch.Elapsed.TotalMilliseconds/160,0,1);
             var eased=1-Math.Pow(1-progress,3);
             step(originLeft+(left-originLeft)*eased, originTop+(top-originTop)*eased);
             if(progress>=1) { timer.Stop(); done(); }

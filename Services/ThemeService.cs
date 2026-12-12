@@ -8,9 +8,15 @@ namespace MiyaIsland.Services;
 public static class ThemeService
 {
     public static GlassPalette Current { get; private set; } = GlassPalette.Resolve(new());
+    private static ResourceDictionary? _appliedResources;
+    private static bool _appliedBlur;
     public static void Apply(AppearanceSettings settings)
     {
-        var p=Current=GlassPalette.Resolve(settings);var resources=Application.Current.Resources;
+        var p=GlassPalette.Resolve(settings);var resources=Application.Current.Resources;
+        if (_appliedResources == resources && p == Current && _appliedBlur == settings.BackgroundBlur) return;
+        Current = p;
+        _appliedResources = resources;
+        _appliedBlur = settings.BackgroundBlur;
         void Brush(string key,byte r,byte g,byte b,double a=1) {var brush=new SolidColorBrush(Color.FromArgb((byte)Math.Round(a*255),r,g,b));brush.Freeze();resources[key]=brush;}
         void White(string key,double a)=>Brush(key,255,255,255,a);
         Brush("Brush.IslandBase",p.R,p.G,p.B,p.Opacity*(settings.BackgroundBlur?.6:1));

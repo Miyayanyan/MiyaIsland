@@ -43,7 +43,7 @@ public partial class MainWindow
         }
         enabled &= !_lucentFailed;
         LucentLayer.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
-        _animateGlass = enabled && animate;
+        _animateGlass = enabled && animate && _expanded;
         if (!enabled)
         {
             if (_hover != 0) RestLucent(); else StopLucent();
@@ -131,13 +131,13 @@ public partial class MainWindow
         var now = ((RenderingEventArgs)args).RenderingTime;
         if (_lastLucentFrame == now) return;
         double dt = _lastLucentFrame is TimeSpan last
-            ? Math.Clamp((now - last).TotalSeconds, .001, .05) : 1d / 60;
+            ? DesktopCompat.Clamp((now - last).TotalSeconds, .001, .05) : 1d / 60;
         _lastLucentFrame = now;
         double Blend(double rate) => 1 - Math.Exp(-rate * dt);
         double target = Mouse.LeftButton == MouseButtonState.Pressed ? 1.42 : 1;
         if (_hover == 0) _cursor = next;
         var delta = next - _cursor;
-        _lean = Lerp(_lean, Math.Clamp(delta.X / 24, -1, 1), Blend(16));
+        _lean = Lerp(_lean, DesktopCompat.Clamp(delta.X / 24, -1, 1), Blend(16));
         _cursor += delta * Blend(25);
         _hover = Lerp(_hover, target, Blend(16));
 
@@ -146,7 +146,7 @@ public partial class MainWindow
         if (!music) _volumeSample = 0;
         else if (_volumeSampleAge >= .04)
         {
-            _volumeSample = Math.Sqrt(Math.Clamp(_volume.PlaybackPeak(), 0, 1));
+            _volumeSample = Math.Sqrt(DesktopCompat.Clamp(_volume.PlaybackPeak(), 0, 1));
             _volumeSampleAge = 0;
         }
         _peak = Lerp(_peak, _volumeSample, Blend(_volumeSample > _peak ? 35 : 7));

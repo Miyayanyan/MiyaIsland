@@ -23,11 +23,27 @@ public sealed class BackdropCapture : IDisposable
     private int _width, _height, _smallWidth, _smallHeight;
     private bool _enabled, _hide, _disposed;
     private bool? _affinityApplied;
-    internal bool PauseSampling { get; set; }
+    private int _scale=2, _allocatedScale;
+    private bool _paused;
+    internal bool PauseSampling
+    {
+        get => _paused;
+        set
+        {
+            if (_paused == value) return;
+            _paused = value;
+            if (!value) QueueSnapshot(clear: false);
+        }
+    }
+    // Pre-filter high-frequency desktop text before the Lucent shader samples it.
+    internal void SetLucentBlur(double strength)
+    {
+        _scale = 2 + (int)Math.Round(14 * DesktopCompat.Clamp(strength, 0, 100) / 100);
+    }
     private WriteableBitmap? _bitmap;
-    public static bool IsSupported {get;private set;} = OperatingSystem.IsWindowsVersionAtLeast(10,0,19041);
+    public static bool IsSupported {get;private set;} = Environment.OSVersion.Version >= new Version(10,0,19041);
     public long FrameCount {get;private set;}
-    public bool IsRunning => _timer.IsEnabled;
+    public bool IsRunning => _timer.IsEnabled || (_pending && CanCapture);
     public bool Enabled => _enabled;
     public WriteableBitmap? Bitmap => _bitmap;
     public BackdropCapture(Window window, Image image, Func<int> fps, Action failure)
@@ -40,12 +56,11 @@ public sealed class BackdropCapture : IDisposable
         window.StateChanged+=StateChanged;window.Closed+=Closed;
         _handle=new WindowInteropHelper(window).Handle;
     }
-    // Capture affinity is a user preference. A visible window only needs a
-    // clean sample after showing or moving, never a permanent exclusion.
+    // Keep the capture preference between samples.
     public void SetEnabled(bool enabled, bool hideFromCapture = false)
     {
         if (_disposed) return;
-        if (_enabled == enabled && _hide == hideFromCapture && _affinityApplied == hideFromCapture) return;
+        if (_enabled == enabled && _hide == hideFromCapture && (_affinityApplied == hideFromCapture || _pending)) return;
         _hide = hideFromCapture;
         _enabled = enabled;
         if (enabled && !IsSupported) { Fail(); return; }
@@ -64,7 +79,7 @@ public sealed class BackdropCapture : IDisposable
         _affinityApplied = hide;
         return true;
     }
-    public void SetRadius(double islandHeight,double strength=50) => _effect.Radius=Math.Clamp(.07*islandHeight,3,16)*1.8*GlassPalette.BlurFactor(strength);
+    public void SetRadius(double islandHeight,double strength=50) => _effect.Radius=DesktopCompat.Clamp(.07*islandHeight,3,16)*1.8*GlassPalette.BlurFactor(strength);
     internal void RestoreBlurEffect()
     {
         if (_image.Effect != _effect) _image.Effect = _effect;
@@ -75,41 +90,86 @@ public sealed class BackdropCapture : IDisposable
     private void Closed(object? sender,EventArgs e)=>Dispose();
     private void Moved(object? sender, EventArgs e) => QueueSnapshot();
     private void Resized(object sender, SizeChangedEventArgs e) => QueueSnapshot();
-    private void QueueSnapshot()
+    private void QueueSnapshot(bool clear = true)
     {
-        if (!_enabled || _hide || _disposed) return;
-        _timer.Stop();
-        UpdateRunning();
+        if (!CanCapture) return;
+        if (clear) _image.Source = null;
+        if (!PauseSampling && _timer.Interval.TotalMilliseconds > 24)
+            _timer.Interval = TimeSpan.FromMilliseconds(24);
     }
     private bool CanCapture => !_disposed && _enabled && _handle != IntPtr.Zero &&
         _window.IsVisible && _window.WindowState != WindowState.Minimized;
-    private TimeSpan Interval => _hide ? TimeSpan.FromSeconds(1d / Math.Clamp(_fps(), 1, 30))
-                                       : TimeSpan.FromMilliseconds(140);
+    private TimeSpan Interval => TimeSpan.FromSeconds(1d / DesktopCompat.Clamp(_fps(), 1, _hide ? 30 : 8));
+    // All visible glass windows on this dispatcher share one compositor wait.
+    [ThreadStatic] private static HashSet<BackdropCapture>? _visible;
     private void UpdateRunning()
     {
-        if (!CanCapture) { _timer.Stop(); return; }
-        _timer.Interval = Interval;
+        _visible?.Remove(this);
+        if (!CanCapture) { _timer.Stop(); ReleaseBuffers(); return; }
+        if (!_hide) (_visible ??= new()).Add(this);
+        _timer.Interval = TimeSpan.FromMilliseconds(24);
         _timer.Start();
     }
-    private void Tick(object? sender,EventArgs e)
+    private static bool Recoverable(Exception ex) =>
+        ex is Win32Exception or ExternalException or ArgumentException or InvalidOperationException or OverflowException;
+    private void Failed(Exception ex)
     {
-        if (PauseSampling) return;
-        if (!_hide) _timer.Stop();
+        System.Diagnostics.Trace.TraceWarning("Backdrop capture: "+ex.Message);
+        Fail();
+    }
+    private bool _pending;
+    private async void Tick(object? sender,EventArgs e)
+    {
+        if (!CanCapture) { UpdateRunning(); return; }
+        if (_timer.Interval != Interval) _timer.Interval = Interval;
+        if (PauseSampling || _pending) return;
+        if (_hide || _visible == null)
+        {
+            try { CaptureFrame(); }
+            catch(Exception ex) when(Recoverable(ex)) { Failed(ex); }
+            return;
+        }
+        var batch = _visible.Where(c => c.CanCapture && !c._hide && !c.PauseSampling && !c._pending).ToArray();
+        var errors = new Dictionary<BackdropCapture,Exception>();
         try
         {
-            CaptureFrame();
-            if (_hide && _timer.Interval != Interval) _timer.Interval = Interval;
+            foreach (var c in batch)
+            {
+                c._pending = true;
+                c._timer.Stop();
+                if (!c.ApplyAffinity(true)) errors[c] = new Win32Exception();
+            }
+            // The compositor may need a full refresh cycle. Wait off the input thread.
+            // All HWND state, GDI buffers and WPF objects stay on the dispatcher.
+            Marshal.ThrowExceptionForHR(await Task.Run(DwmFlush));
+            foreach (var c in batch)
+            {
+                if (errors.ContainsKey(c) || !c.CanCapture || c.PauseSampling || c._affinityApplied != true) continue;
+                try { c.ReadDesktop(); }
+                catch (Exception ex) when (Recoverable(ex)) { errors[c] = ex; }
+            }
         }
-        catch(Exception ex) when(ex is Win32Exception or ExternalException or ArgumentException or InvalidOperationException or OverflowException)
-        {System.Diagnostics.Trace.TraceWarning("Backdrop capture: "+ex.Message);Fail();}
+        catch (Exception ex) when (Recoverable(ex)) { foreach (var c in batch) errors[c] = ex; }
+        finally
+        {
+            foreach (var c in batch)
+            {
+                c._pending = false;
+                if (c._disposed) continue;
+                if (!c.ApplyAffinity(c._hide)) errors[c] = new Win32Exception();
+                if (!c.CanCapture || c._timer.IsEnabled) continue;
+                c._timer.Interval = c.Interval;
+                c._timer.Start();
+            }
+        }
+        foreach (var pair in errors) if (pair.Key.CanCapture) pair.Key.Failed(pair.Value);
     }
     public void CaptureFrame()
     {
-        if (!CanCapture || PauseSampling) return;
+        if (!CanCapture || PauseSampling || _pending) return;
         if (_hide) { ReadDesktop(); return; }
 
-        // One clean frame, debounced until the drag has stopped. Never publish a
-        // self-capture and always restore visibility even if allocation fails.
+        // Never publish a self-capture. Restore visibility even if allocation fails.
         if (!ApplyAffinity(true)) throw new Win32Exception();
         try
         {
@@ -126,7 +186,7 @@ public sealed class BackdropCapture : IDisposable
         if(!GetWindowRect(_handle,out var rect))throw new Win32Exception();
         var width=rect.Right-rect.Left;var height=rect.Bottom-rect.Top;
         if(width<1 || height<1 || width>16000 || height>16000)throw new InvalidOperationException("Invalid capture dimensions");
-        if(width!=_width || height!=_height)Allocate(width,height);
+        if(width!=_width || height!=_height || _scale!=_allocatedScale)Allocate(width,height);
         var screen=GetDC(IntPtr.Zero);if(screen==IntPtr.Zero)throw new Win32Exception();
         try
         {
@@ -135,25 +195,31 @@ public sealed class BackdropCapture : IDisposable
             if(!StretchBlt(_smallDc,0,0,_smallWidth,_smallHeight,_fullDc,0,0,width,height,0x00CC0020))throw new Win32Exception();
             GdiFlush();
             _bitmap!.WritePixels(new Int32Rect(0,0,_smallWidth,_smallHeight),_pixels,checked(_smallWidth*_smallHeight*4),_smallWidth*4);
+            if (_image.Source != _bitmap) _image.Source = _bitmap;
             FrameCount++;
         }
         finally {ReleaseDC(IntPtr.Zero,screen);}
     }
     private void Allocate(int width,int height)
     {
-        ReleaseBuffers();_width=width;_height=height;_smallWidth=(width+1)/2;_smallHeight=(height+1)/2;
+        ReleaseBuffers();_width=width;_height=height;_allocatedScale=_scale;
+        _smallWidth=(width+_scale-1)/_scale;_smallHeight=(height+_scale-1)/_scale;
         _fullDc=CreateCompatibleDC(IntPtr.Zero);_smallDc=CreateCompatibleDC(IntPtr.Zero);
         if(_fullDc==IntPtr.Zero || _smallDc==IntPtr.Zero)throw new Win32Exception();
         var full=Info(width,height);_fullBitmap=CreateDIBSection(_fullDc,ref full,0,out _,IntPtr.Zero,0);
         var small=Info(_smallWidth,_smallHeight);_smallBitmap=CreateDIBSection(_smallDc,ref small,0,out _pixels,IntPtr.Zero,0);
         if(_fullBitmap==IntPtr.Zero || _smallBitmap==IntPtr.Zero)throw new Win32Exception();
         _fullOld=SelectObject(_fullDc,_fullBitmap);_smallOld=SelectObject(_smallDc,_smallBitmap);
+        // HALFTONE averages each source block instead of selecting a single pixel.
+        if (_scale > 2 && (SetStretchBltMode(_smallDc,4)==0 || !SetBrushOrgEx(_smallDc,0,0,IntPtr.Zero)))
+            throw new Win32Exception();
         // Bgr32 ignores GDI's unused alpha byte. No per-frame ImageSource, array or bitmap allocation.
         _bitmap=new WriteableBitmap(_smallWidth,_smallHeight,96,96,PixelFormats.Bgr32,null);_image.Source=_bitmap;
     }
     private static BitmapInfo Info(int width,int height)=>new() {Header=new() {Size=40,Width=width,Height=-height,Planes=1,BitCount=32}};
     private void Fail()
     {
+        _visible?.Remove(this);
         _enabled=false;_timer.Stop();_image.Visibility=Visibility.Collapsed;
         if(_handle!=IntPtr.Zero){var hidden=_hide && SetWindowDisplayAffinity(_handle,0x11);if(!hidden)SetWindowDisplayAffinity(_handle,0);_affinityApplied=hidden;}
         ReleaseBuffers();_failure();
@@ -169,7 +235,7 @@ public sealed class BackdropCapture : IDisposable
     }
     public void Dispose()
     {
-        if(_disposed)return;_disposed=true;_timer.Stop();_timer.Tick-=Tick;
+        if(_disposed)return;_disposed=true;_visible?.Remove(this);_timer.Stop();_timer.Tick-=Tick;
         if(_handle!=IntPtr.Zero)SetWindowDisplayAffinity(_handle,0);
         _window.LocationChanged-=Moved;_window.SizeChanged-=Resized;
         _window.SourceInitialized-=SourceInitialized;_window.IsVisibleChanged-=VisibilityChanged;_window.StateChanged-=StateChanged;_window.Closed-=Closed;
@@ -178,6 +244,8 @@ public sealed class BackdropCapture : IDisposable
     [StructLayout(LayoutKind.Sequential)] private struct NativeRect {public int Left,Top,Right,Bottom;}
     [StructLayout(LayoutKind.Sequential)] private struct BitmapHeader {public uint Size;public int Width,Height;public ushort Planes,BitCount;public uint Compression,SizeImage;public int XPels,YPels;public uint Used,Important;}
     [StructLayout(LayoutKind.Sequential)] private struct BitmapInfo {public BitmapHeader Header;public uint Colors;}
+    [DllImport("gdi32.dll",SetLastError=true)] private static extern int SetStretchBltMode(IntPtr dc,int mode);
+    [DllImport("gdi32.dll",SetLastError=true)] private static extern bool SetBrushOrgEx(IntPtr dc,int x,int y,IntPtr old);
     [DllImport("dwmapi.dll")] private static extern int DwmFlush();
     [DllImport("user32.dll",SetLastError=true)] private static extern bool SetWindowDisplayAffinity(IntPtr hwnd,uint affinity);
     [DllImport("user32.dll",SetLastError=true)] private static extern bool GetWindowRect(IntPtr hwnd,out NativeRect rect);

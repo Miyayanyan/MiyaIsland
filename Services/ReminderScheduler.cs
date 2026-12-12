@@ -38,9 +38,9 @@ public sealed class ReminderScheduler
         time = default;
         date = null;
         if (t.Remind is not { } r) return false;
-        if (!TimeOnly.TryParseExact(r.Time, "HH:mm", CultureInfo.InvariantCulture,
+        if (!DateTime.TryParseExact(r.Time, "HH:mm", CultureInfo.InvariantCulture,
             DateTimeStyles.None, out var parsed)) return false;
-        time = parsed.ToTimeSpan();
+        time = parsed.TimeOfDay;
         if (r.Repeat == RepeatKind.Weekly && r.Weekdays is not { Count: > 0 })
             _log("每周提醒未选择星期，按一次性提醒处理。");
         if (!Repeats(t))

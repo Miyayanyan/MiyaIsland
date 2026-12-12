@@ -55,14 +55,21 @@ public partial class App : Application
             _lyrics.PositionChangedByUser += (left, top) => { _appearance.FloatingLyricsLeft = left; _appearance.FloatingLyricsTop = top; _appearance.FloatingLyricsMonitor = WindowPosition.Screen(_lyrics).DeviceName; SaveSettings(); };
             _lyrics.LockChangedByUser += locked => { _appearance.FloatingLyricsLocked = locked; SaveSettings(); };
             UpdateLyricsFont(UiFonts.Resolve(_appearance.FontFamily));
+            _lyrics.ApplyPreferences();
         }
         _appearance.ShowLyrics = visible;
         if (visible) _lyrics!.Show(); else _lyrics?.Hide();
         _island?.UpdateLyricsVisibility();
+        _settingsWindow?.SyncLyricsVisibility();
         SaveSettings();
     }
     public void UpdateLyricsFont(System.Windows.Media.FontFamily font) => _lyrics?.SetLyricFont(font);
 
+    public void ShowTransfer()
+    {
+        SetIslandVisible(true);
+        _island?.OpenTransfer();
+    }
     public void ShowSettings()
     {
         if (_settingsWindow is null)
@@ -112,10 +119,11 @@ public partial class App : Application
         blur.Click+=(_,_)=>Dispatcher.Invoke(()=>{_appearance.BackgroundBlur=!_appearance.BackgroundBlur;ApplySharedSettings();_settingsWindow?.Refresh();});
         var hide=new System.Windows.Forms.ToolStripMenuItem("截图/录屏时隐藏小岛") {CheckOnClick=false};menu.Items.Add(hide);
         hide.Click+=(_,_)=>Dispatcher.Invoke(()=>{_appearance.SetHiddenFromCapture(!_appearance.IsHiddenFromCapture());ApplySharedSettings();_settingsWindow?.Refresh();});
+        menu.Items.Add("手机互传").Click += (_, _) => Dispatcher.Invoke(ShowTransfer);
         menu.Items.Add("设置").Click += (_, _) => Dispatcher.Invoke(ShowSettings);
         menu.Items.Add("重新居中").Click += (_, _) => Dispatcher.Invoke(() => _island?.CenterAtTop());
         menu.Items.Add("退出").Click += (_, _) => Dispatcher.Invoke(ExitApplication);
-        menu.Opening += (_, _) => { quiet.Checked=_appearance.QuietMode;hide.Checked=_appearance.IsHiddenFromCapture();hide.Enabled=BackdropCapture.IsSupported;blur.Checked=_appearance.BackgroundBlur;blur.Enabled=BackdropCapture.IsSupported;blur.ToolTipText=BackdropCapture.IsSupported?"截图可见时使用缓存背景，隐藏时实时刷新":"需要 Windows 10 2004 或更新版本";island.Text = _island?.IsVisible == true ? "隐藏灵动岛" : "显示灵动岛"; lyrics.Text = _appearance.ShowLyrics ? "隐藏悬浮歌词" : "显示悬浮歌词"; };
+        menu.Opening += (_, _) => { quiet.Checked=_appearance.QuietMode;hide.Checked=_appearance.IsHiddenFromCapture();hide.Enabled=BackdropCapture.IsSupported;blur.Checked=_appearance.BackgroundBlur;blur.Enabled=BackdropCapture.IsSupported;blur.ToolTipText=BackdropCapture.IsSupported?"持续刷新玻璃背景，减少动效可降低刷新频率":"需要 Windows 10 2004 或更新版本";island.Text = _island?.IsVisible == true ? "隐藏灵动岛" : "显示灵动岛"; lyrics.Text = _appearance.ShowLyrics ? "隐藏悬浮歌词" : "显示悬浮歌词"; };
         return menu;
     }
     [DllImport("user32.dll")] private static extern bool DestroyIcon(IntPtr handle);

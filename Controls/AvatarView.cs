@@ -22,8 +22,8 @@ public sealed class AvatarView : Grid
         foreach(var element in new[]{_ring,_badge})element.SetBinding(OpacityProperty,new Binding("Opacity"){Source=indicator});
         var original=(ScaleTransform)indicator.RenderTransform;
         var ringScale=new ScaleTransform();_ring.RenderTransform=ringScale;
-        BindingOperations.SetBinding(ringScale,ScaleTransform.ScaleXProperty,new Binding("ScaleX"){Source=original,Converter=new RingScale(settings.BreathingEnabled)});
-        BindingOperations.SetBinding(ringScale,ScaleTransform.ScaleYProperty,new Binding("ScaleY"){Source=original,Converter=new RingScale(settings.BreathingEnabled)});
+        BindingOperations.SetBinding(ringScale,ScaleTransform.ScaleXProperty,new Binding("ScaleX"){Source=original,Converter=new RingScale(settings.AnimateIndicator())});
+        BindingOperations.SetBinding(ringScale,ScaleTransform.ScaleYProperty,new Binding("ScaleY"){Source=original,Converter=new RingScale(settings.AnimateIndicator())});
         var badgeScale=new ScaleTransform();_badge.RenderTransform=badgeScale;
         BindingOperations.SetBinding(badgeScale,ScaleTransform.ScaleXProperty,new Binding("ScaleX"){Source=original});BindingOperations.SetBinding(badgeScale,ScaleTransform.ScaleYProperty,new Binding("ScaleY"){Source=original});
     }
@@ -35,7 +35,7 @@ public sealed class AvatarView : Grid
     }
     private sealed class RingScale(bool enabled):IValueConverter
     {
-        public object Convert(object value,Type targetType,object parameter,CultureInfo culture)=>enabled?1+Math.Clamp(((double)value-.92)/.26,0,1)*.08:1;
+        public object Convert(object value,Type targetType,object parameter,CultureInfo culture)=>enabled?1+DesktopCompat.Clamp(((double)value-.92)/.26,0,1)*.08:1;
         public object ConvertBack(object value,Type targetType,object parameter,CultureInfo culture)=>throw new NotSupportedException();
     }
 }

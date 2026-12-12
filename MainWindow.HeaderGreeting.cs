@@ -10,7 +10,7 @@ public partial class MainWindow
     private void BeginHeaderGreeting()
     {
         StopHeaderGreeting();
-        _headerGreeting=!_appearance.QuietMode && !string.IsNullOrWhiteSpace(_appearance.Nickname);
+        _headerGreeting=_appearance.GreetingEnabled && !_appearance.QuietMode && !string.IsNullOrWhiteSpace(_appearance.Nickname);
         if(!_headerGreeting)return;
         _headerTimer.Tick-=HeaderGreetingExpired;_headerTimer.Tick+=HeaderGreetingExpired;_headerTimer.Start();
     }
@@ -19,8 +19,12 @@ public partial class MainWindow
         _headerTimer.Stop();if(!_expanded)return;
         _headerGreeting=false;_headerTransition=true;var generation=_headerGeneration;
         HeaderTitleNext.Text=_appearance.Title;
-        CompactText.BeginAnimation(OpacityProperty,new DoubleAnimation(1,0,TimeSpan.FromMilliseconds(300)));
-        var fade=new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(300));
+        if (_appearance.ReduceMotion) { StopHeaderGreeting(); UpdateHeaderText(); return; }
+        // Sequential fades prevent two different titles merging into heavy strokes.
+        var ease = new SineEase { EasingMode = EasingMode.EaseInOut };
+        CompactText.BeginAnimation(OpacityProperty,new DoubleAnimation(1,0,TimeSpan.FromMilliseconds(100)) { EasingFunction = ease });
+        var fade=new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(145))
+            { BeginTime = TimeSpan.FromMilliseconds(100), EasingFunction = ease };
         fade.Completed+=(_,_)=>{if(generation!=_headerGeneration)return;StopHeaderGreeting();UpdateHeaderText();};
         HeaderTitleNext.BeginAnimation(OpacityProperty,fade);
     }

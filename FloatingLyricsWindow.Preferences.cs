@@ -14,16 +14,17 @@ public partial class FloatingLyricsWindow
     public event Action? PreferencesChanged;
     public void ApplyPreferences()
     {
+        Controls.IslandText.SetOutlines(this, _preferences.UseOutlineText);
         _expanded=_preferences.LyricShowNext;
         var size=_preferences.LyricFontSize is 16 or 18 or 22?_preferences.LyricFontSize:18;
-        CurrentLyricText.FontSize=size+(_expanded?2:0);NextLyricText.FontSize=size-4;
+        CurrentLyricText.FontSize=size;NextLyricText.FontSize=size-4;
         NextLyricText.Visibility=_expanded?Visibility.Visible:Visibility.Collapsed;
         ClockText.Visibility=_preferences.LyricShowClock?Visibility.Visible:Visibility.Hidden;
         CurrentLyricText.HorizontalAlignment=NextLyricText.HorizontalAlignment=HorizontalAlignment.Stretch;
         CurrentLyricText.TextAlignment=NextLyricText.TextAlignment=_preferences.LyricAlignment=="Left"?TextAlignment.Left:TextAlignment.Center;
         var height=_expanded?ExpandedHeight:CollapsedHeight;
         LyricBorder.CornerRadius=ShadowPlate.CornerRadius=new CornerRadius(_expanded?24:22);
-        GlassEdgeBlur.Radius=Math.Clamp(height*.2,6,22);
+        GlassEdgeBlur.Radius=DesktopCompat.Clamp(height*.2,6,22);
         
         var resize = new DoubleAnimation(height,TimeSpan.FromMilliseconds(240)){EasingFunction=new CubicEase {EasingMode=EasingMode.EaseOut}};
         resize.Completed += (_, _) => ApplyBlur();LyricHost.BeginAnimation(HeightProperty,resize);

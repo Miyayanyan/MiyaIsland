@@ -45,8 +45,8 @@ public partial class TasksView : System.Windows.Controls.UserControl
         var check = new CheckBox { Style = (Style)FindResource("TaskCheck"), IsChecked = TaskPresentation.IsCompleted(task, DateTime.Now), VerticalAlignment = VerticalAlignment.Center };
         check.Click += (_, _) => { if (check.IsChecked == true) _scheduler!.Complete(task, DateTime.Now); else _scheduler!.Uncomplete(task); Commit(); };
         row.Children.Add(check);
-        var title = new TextBlock { Text = task.Title, FontSize = 13, Margin = new Thickness(8,0,8,0), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, ToolTip = task.Title };
-        title.SetResourceReference(TextBlock.ForegroundProperty,"Brush.Ink"); Grid.SetColumn(title, 1); row.Children.Add(title);
+        var title = new IslandText { Text = task.Title, FontSize = 14, Margin = new Thickness(8,0,8,0), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, ToolTip = task.Title };
+        title.SetResourceReference(IslandText.ForegroundProperty,"Brush.Ink"); Grid.SetColumn(title, 1); row.Children.Add(title);
         if (task.Remind is { } rule)
         {
             var text = TaskPresentation.Label(task, DateTime.Now);
@@ -56,7 +56,7 @@ public partial class TasksView : System.Windows.Controls.UserControl
             contents.Children.Add(ThemeService.Dynamic(new IconView { Width = 11, Height = 11, Data = (Geometry)FindResource(rule.Repeat == RepeatKind.None ? "Icon.Bell" : "Icon.Repeat"), Margin = new Thickness(0,0,3,0) },IconView.ForegroundProperty,"Brush.Ink2"));
             var next = _scheduler!.NextOccurrence(task, DateTime.Now);
             var color = text.StartsWith("已过期") ? "Brush.Overdue" : next?.Date == DateTime.Today && !TaskPresentation.IsCompleted(task,DateTime.Now) ? "Brush.Warning" : "Brush.Ink2";
-            contents.Children.Add(ThemeService.Dynamic(new TextBlock { Text = text, FontSize = 11, MaxWidth = 165, TextTrimming = TextTrimming.CharacterEllipsis,Typography={NumeralAlignment=FontNumeralAlignment.Tabular} },TextBlock.ForegroundProperty,color));
+            contents.Children.Add(ThemeService.Dynamic(new IslandText { Text = text, FontSize = 12, MaxWidth = 165, TextTrimming = TextTrimming.CharacterEllipsis,},IslandText.ForegroundProperty,color));
             badge.Child = contents; Grid.SetColumn(badge, 2); row.Children.Add(badge);
         }
         var more = new Button { Style = (Style)FindResource("Button.Icon"), Width = 24, Height = 24, Opacity = 0, Content = new IconView { Width = 15, Height = 15, Data = (Geometry)FindResource("Icon.More") }, ToolTip = "更多" };
@@ -76,9 +76,9 @@ public partial class TasksView : System.Windows.Controls.UserControl
         if (_titleDrafts.ContainsKey(task.Id)) BeginTitleEdit(row, title, task, false);
         return row;
     }
-    private void BeginTitleEdit(Grid row, TextBlock title, TaskItem task, bool focus)
+    private void BeginTitleEdit(Grid row, IslandText title, TaskItem task, bool focus)
     {
-        var input = new TextBox { Text = _titleDrafts.GetValueOrDefault(task.Id,task.Title), VerticalAlignment = VerticalAlignment.Center, FontSize = 13, Margin = new Thickness(8,0,8,0) };
+        var input = new TextBox { Text = _titleDrafts.GetValueOrDefault(task.Id,task.Title), VerticalAlignment = VerticalAlignment.Center, FontSize = 14, Margin = new Thickness(8,0,8,0) };
         _titleDrafts[task.Id] = input.Text;
         input.TextChanged += (_, _) => _titleDrafts[task.Id] = input.Text;
         Grid.SetColumn(input,1);row.Children.Remove(title);row.Children.Add(input);

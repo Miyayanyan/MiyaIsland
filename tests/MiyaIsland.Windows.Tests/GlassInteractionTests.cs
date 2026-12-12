@@ -34,11 +34,78 @@ public class GlassInteractionTests
                 island=new MainWindow(music,prefs,data,false);SetApp(app,"_island",island);island.Show();island.Left=island.Top=-20000;
                 lyrics=new FloatingLyricsWindow(null,null,false,music,null,prefs);SetApp(app,"_lyrics",lyrics);lyrics.Show();lyrics.Left=lyrics.Top=-20000;
                 Step("windows shown");
+                var pages = new SettingsWindow(new AppearanceSettings(), () => {});
+                try
+                {
+                    pages.Show();
+                    pages.Left = pages.Top = -20000;
+                    var names = new HashSet<string>();
+                    foreach (var index in Enumerable.Range(0, 7))
+                    {
+                        pages.ShowPage(index);
+                        pages.UpdateLayout();
+                        Assert.NotEmpty(((StackPanel)pages.FindName("Page")).Children.Cast<UIElement>());
+                        Assert.True(names.Add(((IslandText)pages.FindName("PageName")).Text));
+                        Assert.Equal(FontWeights.Normal, ((IslandText)pages.FindName("PageName")).FontWeight);
+                        var menu = (StackPanel)pages.FindName("Navigation");
+                        var rows = menu.Children.OfType<Grid>().ToArray();
+                        Assert.Equal(7, rows.Length);
+                        var selected = Assert.Single(rows, r => ((Border)r.Children[0]).Opacity > 0);
+                        var button = (Button)selected.Children[1];
+                        Assert.Equal(((IslandText)pages.FindName("PageName")).Text, System.Windows.Automation.AutomationProperties.GetName(button));
+                        Assert.Equal(FontWeights.Normal, button.FontWeight);
+                        Assert.Same(selected, ((Border)selected.Children[0]).Parent);
+                    }
+                    Pump(330);
+                    pages.ShowPage(0);
+                    pages.ShowPage(6);
+                    pages.ShowPage(4);
+                    Pump(250);
+                    var rowsNow = ((StackPanel)pages.FindName("Navigation")).Children.OfType<Grid>();
+                    var active = Assert.Single(rowsNow, row => ((Border)row.Children[0]).Opacity > 0);
+                    Assert.Equal("任务提醒",System.Windows.Automation.AutomationProperties.GetName((Button)active.Children[1]));
+                    Assert.Equal(1d, ((StackPanel)pages.FindName("Page")).Opacity);
+                    Assert.DoesNotContain("手机互传", names);
+                    Assert.Null(island.FindName("NavDownload"));
+                    Assert.NotNull(island.FindName("NavTransfer"));
+                    Assert.NotNull(island.FindName("NavSettings"));
+                    Assert.NotNull(island.FindName("NavScreenshot"));
+                }
+                finally { pages.Close(); }
+                Step("settings navigation");
                 AssertEmbeddedFont(island.FontFamily);
-                AssertEmbeddedFont(((TextBlock)island.FindName("CompactText")).FontFamily);
-                AssertEmbeddedFont(((TextBlock)lyrics.FindName("CurrentLyricText")).FontFamily);
+                AssertEmbeddedFont(((IslandText)island.FindName("CompactText")).FontFamily);
+                AssertEmbeddedFont(((IslandText)lyrics.FindName("CurrentLyricText")).FontFamily);
                 Assert.Equal(TextRenderingMode.Grayscale, TextOptions.GetTextRenderingMode(island));
                 Assert.Equal(TextHintingMode.Fixed, TextOptions.GetTextHintingMode(island));
+                Assert.Equal(TextFormattingMode.Ideal, TextOptions.GetTextFormattingMode(island));
+                foreach (var name in new[] { "SongTitle", "SongArtist", "CurrentLyricText", "FloatingLyricsLabel" })
+                {
+                    var label = (IslandText)island.FindName(name);
+                    Assert.Equal(FontWeights.Normal, label.FontWeight);
+                    AssertEmbeddedFont(label.FontFamily);
+                }
+                // Toggle both paths against the same arranged text at three display scales.
+                foreach (var factor in new[] {1d, 1.5, 2d})
+                {
+                    var sample = new IslandText { FontFamily = island.FontFamily, Foreground = Brushes.Black,
+                        Text = "音乐 任务 互传 Miya Island 09:00", FontSize = 14, TextTrimming = TextTrimming.CharacterEllipsis };
+                    Size? measured = null;
+                    foreach (var outline in new[] {true,false})
+                    {
+                        IslandText.SetOutlines(sample, outline);
+                        sample.Measure(new Size(310, 32));
+                        if (measured.HasValue) Assert.Equal(measured.Value, sample.DesiredSize);
+                        measured = sample.DesiredSize;
+                        sample.Arrange(new Rect(0,0,310,32));
+                        sample.UpdateLayout();
+                        var image = new RenderTargetBitmap((int)(310*factor),(int)(32*factor),96*factor,96*factor,PixelFormats.Pbgra32);
+                        image.Render(sample);
+                        var ink = new byte[image.PixelWidth*image.PixelHeight*4];
+                        image.CopyPixels(ink, image.PixelWidth*4, 0);
+                        Assert.Contains(ink,b=>b!=0);
+                    }
+                }
                 app.SetIslandVisible(false);
                 Assert.True(prefs.ShowIslandOnStartup);
                 app.SetIslandVisible(true);
@@ -46,7 +113,7 @@ public class GlassInteractionTests
                 Step("typography and visibility");
 
                 foreach(var name in GlassPalette.Names)
-                {prefs.GlassPreset=name;app.ApplySharedSettings();Pump(40);Assert.Equal(((SolidColorBrush)app.FindResource("Brush.Ink")).Color,((SolidColorBrush)((TextBlock)lyrics.FindName("CurrentLyricText")).Foreground).Color);}
+                {prefs.GlassPreset=name;app.ApplySharedSettings();Pump(40);Assert.Equal(((SolidColorBrush)app.FindResource("Brush.Ink")).Color,((SolidColorBrush)((IslandText)lyrics.FindName("CurrentLyricText")).Foreground).Color);}
                 Step("presets");
                 Call(island,"ConfigureLucent",true,true,0d);
                 var lens = (System.Windows.Shapes.Rectangle)island.FindName("LucentImage");
@@ -58,6 +125,7 @@ public class GlassInteractionTests
                 Assert.Equal(96d,lens.Height);
                 Assert.Equal(lens.Height/400,brush.Viewbox.Height);
                 Assert.IsType<RectangleGeometry>(((Grid)island.FindName("LucentBody")).Clip);
+                Assert.False((bool)Field(island,"_animateGlass")!);
                 Assert.False((bool)Field(island,"_lucentRendering")!);
                 Call(island,"ConfigureLucent",false,false,0d);
                 surface.Source = null;
@@ -65,9 +133,13 @@ public class GlassInteractionTests
                 prefs.QuietMode=false;island.RefreshAppearance();Pump(400);Assert.Equal(210,((Grid)island.FindName("IslandHost")).Width);
                 Step("quiet mode");foreach(var next in new[]{false,true})foreach(var cover in new[]{false,true})
                 {prefs.LyricShowNext=next;prefs.LyricShowCover=cover;lyrics.ApplyPreferences();Pump(300);var area=(StackPanel)lyrics.FindName("LyricTextArea");Assert.InRange(area.TranslatePoint(new Point(area.ActualWidth/2,0),(Grid)lyrics.FindName("LyricHost")).X,279.5,280.5);}
-                Step("lyric layouts");Call(island,"Expand");Pump(400);Assert.Contains("Miya",((TextBlock)island.FindName("CompactText")).Text);Pump(3300);Assert.Equal("Home",((TextBlock)island.FindName("CompactText")).Text);
-                Step("header greeting");foreach(var name in new[]{"Music","Tasks","Download","Screenshot","Settings"})
+                Step("lyric layouts");Call(island,"Expand");Pump(400);Assert.Contains("Miya",((IslandText)island.FindName("CompactText")).Text);Pump(3300);Assert.Equal("Home",((IslandText)island.FindName("CompactText")).Text);
+                Step("header greeting");foreach(var name in new[]{"Music","Tasks","Transfer"})
                 {Call(island,"ShowPanel",(Grid)island.FindName(name=="Tasks"?"ReminderPanel":name+"Panel"));Assert.True(((IconView)island.FindName("Nav"+name+"Icon")).Filled);}
+                var transfer = (TransferView)island.FindName("TransferSurface");
+                Assert.False(transfer.HoldOpen);
+                Assert.Null(Field(transfer, "_session"));
+                Assert.Equal(Visibility.Visible, ((Grid)island.FindName("TransferPanel")).Visibility);
                 Step("tabs");Call(island,"Collapse");Pump(400);
                 var task=new TaskItem {Title="Reminder first"};((List<TaskItem>)Field(island,"_tasks")!).Add(task);((Queue<(TaskItem Task,DateTime Occurrence)>)Field(island,"_reminderQueue")!).Enqueue((task,DateTime.Now));Call(island,"ShowNextReminder");island.BeginStartupGreeting();Pump(1800);Assert.False((bool)Field(island,"_greetingVisible")!);Call(island,"ResolveReminder","已完成",null!);Pump(1800);Assert.True((bool)Field(island,"_greetingVisible")!);Assert.NotNull(prefs.LastGreetingAt);
                 Step("reminder then greeting");BackdropCaptureTests.VerifyLifecycle();Step("backdrop");
@@ -103,16 +175,16 @@ public class GlassInteractionTests
         Call(island, "Collapse");
         Pump(400);
         Call(island, "Expand");
-        Call(island, "ShowPanel", (Grid)island.FindName("DownloadPanel"));
+        Call(island, "ShowPanel", (Grid)island.FindName("MusicPanel"));
         ThemeService.Apply(prefs);
         Pump(450);
-        var heading = (TextBlock)island.FindName("DownloadHeading");
-        Assert.Equal(((SolidColorBrush)Application.Current.FindResource("Brush.Ink")).Color, ((SolidColorBrush)heading.Foreground).Color);
+        var heading = (IslandText)island.FindName("SongArtist");
+        Assert.Equal(((SolidColorBrush)Application.Current.FindResource("Brush.Ink2")).Color, ((SolidColorBrush)heading.Foreground).Color);
         Assert.Equal(FontWeights.Normal, heading.FontWeight);
         AssertEmbeddedFont(heading.FontFamily);
         var controls = new Control[] {
-            (Control)island.FindName("NavDownload"),
-            (Control)island.FindName("DownloadUrlInput")
+            (Control)island.FindName("NavTransfer"),
+            (Control)island.FindName("NavMusic")
         };
         foreach (var control in controls)
         {
@@ -120,7 +192,7 @@ public class GlassInteractionTests
             Assert.Equal(heading.FontWeight, control.FontWeight);
             AssertEmbeddedFont(control.FontFamily);
         }
-        Assert.Equal(heading.FontSize, ((TextBlock)island.FindName("DownloadStatus")).FontSize);
+        Assert.Equal(heading.FontSize, ((IslandText)island.FindName("CompactText")).FontSize);
         foreach (var key in new[] { "Brush.Ink", "Brush.Ink2", "Brush.Ink3" })
             Assert.Equal(byte.MaxValue, ((SolidColorBrush)Application.Current.FindResource(key)).Color.A);
 

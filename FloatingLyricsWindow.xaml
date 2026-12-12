@@ -7,7 +7,7 @@
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True"
         FontFamily="{StaticResource Font.UI}" UseLayoutRounding="True"
-        SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="Grayscale" TextOptions.TextHintingMode="Fixed"
+        SnapsToDevicePixels="True" FontWeight="Normal" FontSize="{StaticResource FontSize.Body}" TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="Grayscale" TextOptions.TextHintingMode="Fixed"
         Loaded="Window_Loaded">
   <Window.Resources>
     <Style x:Key="LyricButton" TargetType="Button">
@@ -86,22 +86,22 @@
 
             <Border x:Name="AlbumCover" Width="28" Height="28" CornerRadius="8" Background="{DynamicResource Brush.Primary}" Margin="8,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"/>
             <StackPanel Grid.Column="1" x:Name="LyricTextArea" VerticalAlignment="Center">
-              <TextBlock x:Name="CurrentLyricText" Text="播放音乐后显示歌词"
+              <c:IslandText x:Name="CurrentLyricText" Text="播放音乐后显示歌词"
                          Foreground="{DynamicResource Brush.Ink}" FontSize="{StaticResource FontSize.FloatLyric}"
                          HorizontalAlignment="Center" TextAlignment="Center"
                          TextTrimming="CharacterEllipsis">
-                <TextBlock.RenderTransform>
+                <c:IslandText.RenderTransform>
                   <TranslateTransform x:Name="CurrentLyricShift" />
-                </TextBlock.RenderTransform>
-              </TextBlock>
-              <TextBlock x:Name="NextLyricText" Text=""
+                </c:IslandText.RenderTransform>
+              </c:IslandText>
+              <c:IslandText x:Name="NextLyricText" Text=""
                          Foreground="{DynamicResource Brush.Ink2}" FontSize="{StaticResource FontSize.Title}"
                          HorizontalAlignment="Center" TextAlignment="Center" TextTrimming="CharacterEllipsis"
                          Margin="0,2,0,0" Visibility="Collapsed" />
             </StackPanel>
 
             <Grid Grid.Column="2">
-              <TextBlock x:Name="ClockText" Text="下午 6:59" Foreground="{DynamicResource Brush.Ink2}"
+              <c:IslandText x:Name="ClockText" Text="下午 6:59" Foreground="{DynamicResource Brush.Ink2}"
                          FontSize="{StaticResource FontSize.Caption}"
                          Typography.NumeralAlignment="Tabular"
                          HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0" />

@@ -32,7 +32,7 @@ public sealed class AvatarCropWindow : Window
         panel.Children.Add(new TextBlock {Text="缩放 100%–300% · 滚轮也可以",FontSize=11,Margin=new Thickness(0,4,0,12)});
         var buttons=new StackPanel {Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right};panel.Children.Add(buttons);
         var cancel=new Button {Content="取消",Style=(Style)Application.Current.FindResource("Button.Ghost")};cancel.Click+=(_,_)=>DialogResult=false;buttons.Children.Add(cancel);
-        var confirm=new Button {Content="确定",Style=(Style)Application.Current.FindResource("Button.Primary")};confirm.Click+=(_,_)=>{var size=Math.Min(Math.Min(_source.PixelWidth,_source.PixelHeight),(int)Math.Floor(240/_scale));CropRect=new Int32Rect(Math.Clamp((int)Math.Round(-_x/_scale),0,_source.PixelWidth-size),Math.Clamp((int)Math.Round(-_y/_scale),0,_source.PixelHeight-size),size,size);DialogResult=true;};buttons.Children.Add(confirm);
+        var confirm=new Button {Content="确定",Style=(Style)Application.Current.FindResource("Button.Primary")};confirm.Click+=(_,_)=>{var size=Math.Min(Math.Min(_source.PixelWidth,_source.PixelHeight),(int)Math.Floor(240/_scale));CropRect=new Int32Rect(DesktopCompat.Clamp((int)Math.Round(-_x/_scale),0,_source.PixelWidth-size),DesktopCompat.Clamp((int)Math.Round(-_y/_scale),0,_source.PixelHeight-size),size,size);DialogResult=true;};buttons.Children.Add(confirm);
         panel.MouseLeftButtonDown+=(_,e)=>{if(e.OriginalSource is TextBlock && e.LeftButton==MouseButtonState.Pressed)DragMove();};
         PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Escape){DialogResult=false;e.Handled=true;}};
         _zoom.ValueChanged+=(_,_)=>LayoutImage(true);
@@ -48,5 +48,5 @@ public sealed class AvatarCropWindow : Window
         else{_x=(240-_source.PixelWidth*next)/2;_y=(240-_source.PixelHeight*next)/2;}
         _scale=next;_image.Width=_source.PixelWidth*_scale;_image.Height=_source.PixelHeight*_scale;Clamp();
     }
-    private void Clamp(){_x=Math.Clamp(_x,240-_image.Width,0);_y=Math.Clamp(_y,240-_image.Height,0);Canvas.SetLeft(_image,_x);Canvas.SetTop(_image,_y);}
+    private void Clamp(){_x=DesktopCompat.Clamp(_x,240-_image.Width,0);_y=DesktopCompat.Clamp(_y,240-_image.Height,0);Canvas.SetLeft(_image,_x);Canvas.SetTop(_image,_y);}
 }

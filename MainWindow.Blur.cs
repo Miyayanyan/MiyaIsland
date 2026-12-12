@@ -14,9 +14,10 @@ public partial class MainWindow
         _backdrop.SetEnabled(_appearance.BackgroundBlur,_appearance.HideFromCapture);
         var x = (CanvasWidth - _currentShape.Width) / 2;
         var interactive = _appearance.LiquidRefraction && !_appearance.ReduceMotion && !_appearance.QuietMode;
-        var motion = interactive && _morphing ? Math.Sin(Math.PI * Math.Clamp(MorphProgress, 0, 1)) : 0;
+        var motion = interactive && _morphing ? Math.Sin(Math.PI * DesktopCompat.Clamp(MorphProgress, 0, 1)) : 0;
         var lucent = ConfigureLucent(_backdrop.Enabled && _appearance.LiquidRefraction && _appearance.LucentGlass,
             interactive, motion);
+        _backdrop.SetLucentBlur(lucent ? _appearance.BlurStrength : 0);
         bool wasLucent = ClassicFinish.Visibility == Visibility.Collapsed;
         if (lucent && wasLucent) return;
         ClassicFinish.Visibility = ShadowPlate.Visibility = lucent ? Visibility.Collapsed : Visibility.Visible;

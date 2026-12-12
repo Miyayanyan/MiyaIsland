@@ -25,7 +25,7 @@ public sealed class GreetingService
         Func<Stream?> embeddedResource)
     {
         _timeProvider = timeProvider ?? TimeProvider.System;
-        _random = random ?? Random.Shared;
+        _random = random ?? new Random();
         var directory = dataDirectory ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MiyaIsland");
         var path = Path.Combine(directory, "greetings.zh-CN.json");
@@ -57,7 +57,7 @@ public sealed class GreetingService
 
     public GreetingResult? TryGetStartupGreeting(GreetingContext ctx)
     {
-        ArgumentNullException.ThrowIfNull(ctx);
+        if (ctx == null) throw new ArgumentNullException(nameof(ctx));
         var now = Now(ctx);
         if (!ctx.Enabled || (ctx.LastGreetingAt is { } last &&
             now - TaskTime.Local(last) < TimeSpan.FromHours(4))) return null;
@@ -66,7 +66,7 @@ public sealed class GreetingService
 
     public GreetingResult Pick(GreetingContext ctx)
     {
-        ArgumentNullException.ThrowIfNull(ctx);
+        if (ctx == null) throw new ArgumentNullException(nameof(ctx));
         var now = Now(ctx);
         var values = Values(ctx, now);
         var candidates = new List<(string Template, double Weight)>();
@@ -74,7 +74,7 @@ public sealed class GreetingService
         {
             foreach (var line in lines.Where(line => !string.IsNullOrWhiteSpace(line)))
             {
-                if (Placeholder.Matches(line).Any(m => !values.ContainsKey(m.Groups[1].Value))) continue;
+                if (Placeholder.Matches(line).Cast<Match>().Any(m => !values.ContainsKey(m.Groups[1].Value))) continue;
                 candidates.Add((line, weight * (line.Contains("{name}", StringComparison.Ordinal) ? 1.5 : 1)));
             }
         }
@@ -142,10 +142,10 @@ public sealed class GreetingService
             ["overdue"] = ctx.Summary.OverdueCount.ToString(CultureInfo.InvariantCulture),
             ["weekday"] = new[] { "周日", "周一", "周二", "周三", "周四", "周五", "周六" }[(int)now.DayOfWeek]
         };
-        if (!string.IsNullOrWhiteSpace(ctx.Nickname)) values["name"] = ctx.Nickname.Trim();
+        if (!string.IsNullOrWhiteSpace(ctx.Nickname)) values["name"] = ctx.Nickname!.Trim();
         if (!string.IsNullOrWhiteSpace(ctx.Summary.NextTitle))
         {
-            var title = ctx.Summary.NextTitle;
+            var title = ctx.Summary.NextTitle!;
             var indices = StringInfo.ParseCombiningCharacters(title);
             values["next"] = indices.Length > 10 ? title[..indices[10]] + "…" : title;
         }

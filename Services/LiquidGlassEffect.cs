@@ -54,10 +54,10 @@ internal sealed class LiquidGlassEffect : ShaderEffect
     {
         var halfWidth = lens.Width / 2;
         var halfHeight = lens.Height / 2;
-        radius = Math.Clamp(radius, 0, Math.Min(halfWidth, halfHeight));
-        var rimWidth = Math.Clamp(lens.Height * 0.25, 6, 22);
-        if (IsLucent) rimWidth = Math.Max(1, Math.Min(radius, Math.Clamp(lens.Height * .45, 8, 26)));
-        var blur = Math.Clamp(lens.Height * 0.04, 1.5, 9) * GlassPalette.BlurFactor(blurStrength);
+        radius = DesktopCompat.Clamp(radius, 0, Math.Min(halfWidth, halfHeight));
+        var rimWidth = DesktopCompat.Clamp(lens.Height * 0.25, 6, 22);
+        if (IsLucent) rimWidth = Math.Max(1, Math.Min(radius, DesktopCompat.Clamp(lens.Height * .45, 8, 26)));
+        var blur = DesktopCompat.Clamp(lens.Height * 0.04, 1.5, 9) * GlassPalette.BlurFactor(blurStrength);
         SetValue(CanvasProperty, new Point4D(canvas.Width, canvas.Height, 1 / canvas.Width, 1 / canvas.Height));
         SetValue(LensProperty, new Point4D(lens.X + halfWidth, lens.Y + halfHeight, halfWidth, halfHeight));
         SetValue(OpticsProperty, new Point4D(radius, 1 / rimWidth, rimWidth * (IsLucent ? .90 + .18 * motion : .82 + .32 * motion), blur));

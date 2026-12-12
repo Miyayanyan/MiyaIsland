@@ -49,6 +49,8 @@ public sealed class MusicSession : IDisposable
         {
             var snapshot = await _media.GetCurrentAsync();
             if (_disposed) return;
+            var interval = TimeSpan.FromMilliseconds(snapshot.HasSession ? 500 : 1500);
+            if (_timer.Interval != interval) _timer.Interval = interval;
             var key = snapshot.HasSession ? _lyrics.MakeTrackKey(snapshot.Title, snapshot.Artist) : "";
             var changed = !string.Equals(key, State.TrackKey, StringComparison.Ordinal);
             State = State with { Cover = snapshot.Cover, HasSession = snapshot.HasSession, Title = snapshot.Title, Artist = snapshot.Artist,
@@ -78,10 +80,10 @@ public sealed class MusicSession : IDisposable
         {
             var lines = await _lyrics.GetLyricsAsync(title, artist, duration, cancel.Token, ignoreMissCache);
             if (_disposed || revision != _lyricRevision) return;
-            _lines = lines; _status = "暂未找到同步歌词，可导入 LRC";
+            _lines = lines; _status = "暂未找到同步歌词";
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
-        catch { if (revision == _lyricRevision) _status = "歌词获取失败，可稍后重试或导入 LRC"; }
+        catch { if (revision == _lyricRevision) _status = "暂时无法载入歌词"; }
     }
 
     public bool CanRetryLyrics => State.HasSession && _lines.Count == 0 && _status != "正在匹配歌词…";

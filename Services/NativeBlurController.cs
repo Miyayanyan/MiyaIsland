@@ -8,7 +8,7 @@ public sealed class NativeBlurController
 {
     private readonly Window _window;
     private IntPtr _handle;
-    public static bool IsSupported {get;private set;}=OperatingSystem.IsWindows();
+    public static bool IsSupported {get;private set;}=DesktopCompat.IsWindows;
     public NativeBlurController(Window window){_window=window;window.SourceInitialized+=(_,_)=>_handle=new WindowInteropHelper(window).Handle;}
     public bool Apply(bool enabled,Rect bounds,double radius)
     {

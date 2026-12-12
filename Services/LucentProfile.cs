@@ -61,8 +61,8 @@ internal sealed class LucentProfile
         for (int i = 0; i < _lift.Length; i++)
         {
             double slope = .5 * (_lift[Math.Min(i + 1, _lift.Length - 1)] - _lift[Math.Max(0, i - 1)]);
-            _row[i*4+1] = (byte)Math.Clamp(Math.Round(128 + 128 * slope), 0, 255);
-            _row[i*4+2] = (byte)Math.Clamp(Math.Round(128 + 8 * _lift[i]), 0, 255);
+            _row[i*4+1] = (byte)DesktopCompat.Clamp(Math.Round(128 + 128 * slope), 0, 255);
+            _row[i*4+2] = (byte)DesktopCompat.Clamp(Math.Round(128 + 8 * _lift[i]), 0, 255);
             _row[i*4+3] = 255;
         }
         _map.WritePixels(new Int32Rect(0, 0, _map.PixelWidth, 1), _row, _row.Length, 0);
@@ -70,29 +70,29 @@ internal sealed class LucentProfile
 
     internal double LiftAt(double x)
     {
-        double pos = Math.Clamp(x - .5, 0, _lift.Length - 1);
+        double pos = DesktopCompat.Clamp(x - .5, 0, _lift.Length - 1);
         int a = (int)pos;
         return _lift[a] + (_lift[Math.Min(a + 1, _lift.Length - 1)] - _lift[a]) * (pos - a);
     }
 
     public Geometry Draw(Rect box, double radius, double cursor, double strength, double lean, double peak, double time)
     {
-        var r = Math.Clamp(radius, 0, Math.Min(box.Width, box.Height) * .5);
+        var r = DesktopCompat.Clamp(radius, 0, Math.Min(box.Width, box.Height) * .5);
         // Music modulates an active hover only. Never leave a residual normal
         // in the shader after returning to the exact rounded rectangle.
         if (strength <= 0)
         {
             if (_hasLift)
             {
-                Array.Clear(_lift);
+                Array.Clear(_lift,0,_lift.Length);
                 Upload();
                 _hasLift = false;
             }
             return new RectangleGeometry(box, r, r);
         }
         _hasLift = true;
-        Array.Clear(_lift);
-        double sigma = Math.Clamp(box.Width * .115, 8, 32);
+        Array.Clear(_lift,0,_lift.Length);
+        double sigma = DesktopCompat.Clamp(box.Width * .115, 8, 32);
         double scale = Math.Min(1, box.Width / 105);
         for (int i = Math.Max(0, (int)box.Left); i < Math.Min(_lift.Length, box.Right); ++i)
         {
@@ -107,7 +107,7 @@ internal sealed class LucentProfile
                 double b = .5 + .5 * Math.Sin(ax / 24 + time * 3.1);
                 wave = peak * 6 * (.6*a*a + .4*b);
             }
-            double t = Math.Clamp(Math.Min(x-box.Left, box.Right-x) / Math.Max(r, 1), 0, 1);
+            double t = DesktopCompat.Clamp(Math.Min(x-box.Left, box.Right-x) / Math.Max(r, 1), 0, 1);
             // A positive crest only. Its shoulders never indent the rim.
             _lift[i] = scale * t*t*(3-2*t) * 7 * Math.Tanh((bead*strength*.8 + wave) / 7);
         }

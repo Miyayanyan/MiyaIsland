@@ -128,7 +128,7 @@ public sealed class TaskStore
 
     public void Save(IEnumerable<TaskItem> tasks)
     {
-        ArgumentNullException.ThrowIfNull(tasks);
+        if (tasks == null) throw new ArgumentNullException(nameof(tasks));
         lock (_gate)
         {
             Directory.CreateDirectory(_directory);

@@ -38,7 +38,7 @@ public sealed class VolumeService : IDisposable
     {
         var device = GetDevice();
         if (device is not null)
-            device.AudioEndpointVolume.MasterVolumeLevelScalar = Math.Clamp(value, 0, 1);
+            device.AudioEndpointVolume.MasterVolumeLevelScalar = DesktopCompat.Clamp(value, 0, 1);
     }
 
     public void Dispose()

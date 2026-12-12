@@ -28,7 +28,7 @@ public sealed class AvatarService
         var scaled=new TransformedBitmap(cropped,new ScaleTransform(256d/cropRect.Width,256d/cropRect.Height));
         var encoded=new PngBitmapEncoder();encoded.Frames.Add(BitmapFrame.Create(scaled));Directory.CreateDirectory(_directory);
         var temporary=Path.Combine(_directory,"avatar-"+Guid.NewGuid()+".tmp");
-        try{using(var stream=File.Create(temporary))encoded.Save(stream);File.Move(temporary,Path.Combine(_directory,"avatar.png"),true);}
+        try{using(var stream=File.Create(temporary))encoded.Save(stream);var target=Path.Combine(_directory,"avatar.png"); if(File.Exists(target))File.Replace(temporary,target,null);else File.Move(temporary,target);}
         finally{if(File.Exists(temporary))File.Delete(temporary);}
     }
     public void ResetToDefault(){var path=Path.Combine(_directory,"avatar.png");if(File.Exists(path))File.Delete(path);}

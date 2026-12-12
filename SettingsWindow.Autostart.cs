@@ -6,7 +6,7 @@ public partial class SettingsWindow
 {
     partial void BuildAutostart(StackPanel panel)
     {
-        var service=new AutostartService();var path=Environment.ProcessPath;
+        var service=new AutostartService();var path=System.Reflection.Assembly.GetEntryAssembly()?.Location;
         var status=Label("默认关闭","Brush.Ink3");
         try
         {
@@ -21,7 +21,7 @@ public partial class SettingsWindow
             }
             check.Checked+=(_,_)=>Update(true);check.Unchecked+=(_,_)=>Update(false);
             if(stale)panel.Children.Add(ActionButton("路径已变化，点击修复",()=>{try{service.Enable(path!);Refresh();}catch(Exception ex){MessageBox.Show(this,ex.Message,"开机自启动");}}));
-            else status.Text=service.IsEnabled()?"已启用":"默认关闭";
+            return;
         }
         catch(Exception ex){status.Text=ex.Message;}
         panel.Children.Add(status);

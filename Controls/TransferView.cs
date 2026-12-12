@@ -1,0 +1,465 @@
+using System.Diagnostics;
+using System.IO;
+using System.Net.NetworkInformation;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using MiyaIsland.Transfer;
+using QRCoder;
+
+using MiyaIsland.Services;
+
+namespace MiyaIsland.Controls;
+
+public sealed class TransferView : Grid
+{
+    internal static string Inbox => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        "Downloads", "MiyaIsland");
+    private readonly DispatcherTimer _ticker = new() { Interval = TimeSpan.FromMilliseconds(800) };
+    private NearbySession? _session;
+    private bool _starting, _closed;
+    private string _draft = "", _message = "";
+    private IslandText? _status, _check;
+    private int _generation;
+    private readonly StackPanel _body = new();
+    private readonly ScrollViewer _scroll;
+    private Window Owner => Window.GetWindow(this)!;
+    private bool _showHelp;
+    private bool _networkOpen;
+    private bool _picking;
+    public bool HoldOpen => _starting || _session != null || _networkOpen || _picking;
+    public event Action<bool>? SessionChanged;
+
+    public TransferView()
+    {
+        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        RowDefinitions.Add(new RowDefinition());
+        _scroll = new ScrollViewer
+        {
+            Content = _body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+        };
+        SetRow(_scroll, 1);
+        Children.Add(_scroll);
+    }
+
+    public void Visit()
+    {
+        if (_session == null || _status == null) BuildTransfer();
+        else UpdateTransfer();
+    }
+
+    private IslandText Label(string text, string ink = "Brush.Ink", double size = 14) =>
+        ThemeService.Dynamic(new IslandText { Text = text, TextWrapping = TextWrapping.Wrap,
+            FontSize = size, VerticalAlignment = VerticalAlignment.Center }, Control.ForegroundProperty, ink);
+
+    private Button ActionButton(string text, Action action, string key = "Button.Glass")
+    {
+        var button = new Button { Style = (Style)FindResource(key), Content = text,
+            Height = 30, Padding = new Thickness(10,0,10,0) };
+        button.Click += (_,_) => action();
+        return button;
+    }
+    private StackPanel? _items;
+    private bool _connected;
+    private int _shownRevision = -1;
+
+    private void OpenDirectory(string path)
+    {
+        try
+        {
+            Directory.CreateDirectory(path);
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch (Exception ex) { MessageBox.Show(Owner, ex.Message, "打开文件夹"); }
+    }
+
+    private void Copy(string text, Button button)
+    {
+        try { Clipboard.SetText(text); button.Content = "已复制"; }
+        catch (Exception) { button.Content = "重试复制"; }
+    }
+
+    private static Image Qr(string link)
+    {
+        using var data = QRCodeGenerator.GenerateQrCode(link, QRCodeGenerator.ECCLevel.M);
+        using var code = new PngByteQRCode(data);
+        using var bytes = new MemoryStream(code.GetGraphic(8));
+        var bitmap = new BitmapImage();
+        bitmap.BeginInit();
+        bitmap.CacheOption = BitmapCacheOption.OnLoad;
+        bitmap.StreamSource = bytes;
+        bitmap.EndInit();
+        bitmap.Freeze();
+        var image = new Image { Width = 147, Height = 147, Source = bitmap, Margin = new Thickness(0, 1, 14, 0) };
+        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.NearestNeighbor);
+        return image;
+    }
+
+    private LocalNetwork? _binding;
+    private bool _watching;
+    private readonly DispatcherTimer _networkDelay = new() { Interval = TimeSpan.FromMilliseconds(650) };
+
+    private void WatchNetwork()
+    {
+        if (_watching) return;
+        try
+        {
+            NetworkChange.NetworkAddressChanged += AddressChanged;
+            _networkDelay.Tick += RefreshNetwork;
+            _watching = true;
+        }
+        catch (NetworkInformationException) { /* Refresh manually or when starting. */ }
+    }
+
+    private void AddressChanged(object? sender, EventArgs e)
+    {
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (_closed) return;
+            _networkDelay.Stop();
+            _networkDelay.Start();
+        });
+    }
+
+    private void RefreshNetwork(object? sender, EventArgs e)
+    {
+        _networkDelay.Stop();
+        if (_closed || _starting) return;
+        if (_session != null && _binding != null)
+        {
+            if (!StillAvailable(_binding))
+                _ = StopTransfer("网络已切换，请重新开启并扫码。");
+        }
+        else if (IsVisible) BuildTransfer();
+    }
+
+    private static bool StillAvailable(LocalNetwork chosen)
+    {
+        try { return LocalNetwork.Scan().Any(chosen.SameBinding); }
+        catch (NetworkInformationException) { return false; }
+    }
+
+    private void BuildNetworkChoice()
+    {
+        WatchNetwork();
+        LocalNetwork[] networks = [];
+        try { networks = LocalNetwork.Scan(); }
+        catch (NetworkInformationException) { _message = "暂时无法读取网络，请刷新。"; }
+        var automatic = LocalNetwork.Automatic(networks);
+        var title = Label("手机互传", "Brush.Ink", 16);
+        var head = new DockPanel();
+        var open = ActionButton("接收文件夹", () => OpenDirectory(Inbox), "Button.Ghost");
+        DockPanel.SetDock(open, Dock.Right);
+        head.Children.Add(open);
+        head.Children.Add(title);
+        _body.Children.Add(head);
+        var caption = Label("手机和电脑连同一个家庭 Wi-Fi，扫码收发照片、文件和文字。", "Brush.Ink2", 13);
+        caption.Margin = new Thickness(0, 4, 0, 8);
+        _body.Children.Add(caption);
+        var net = new DockPanel();
+        var refresh = ActionButton("刷新", () => { _message = ""; BuildTransfer(); }, "Button.Ghost");
+        refresh.IsEnabled = !_starting;
+        DockPanel.SetDock(refresh, Dock.Right);
+        net.Children.Add(refresh);
+        var list = new ComboBox
+        {
+            ItemsSource = networks.Select(n => n.Label).ToArray(), SelectedIndex = automatic == null ? -1 : 0,
+            IsEnabled = !_starting && networks.Length > 0, VerticalAlignment = VerticalAlignment.Center
+        };
+        System.Windows.Automation.AutomationProperties.SetName(list, "互传网络");
+        list.DropDownOpened += (_,_) => _networkOpen = true;
+        list.DropDownClosed += (_,_) => _networkOpen = false;
+        var start = ActionButton(_starting ? "正在启动…" : "开启互传  ·  15 分钟", () =>
+        {
+            if (list.SelectedIndex >= 0) _ = StartTransfer(networks[list.SelectedIndex]);
+        }, "Button.Primary");
+        start.IsEnabled = !_starting && automatic != null;
+        start.Height = 35;
+        start.Margin = new Thickness(0, 10, 0, 6);
+        list.SelectionChanged += (_,_) => start.IsEnabled = !_starting && list.SelectedIndex >= 0;
+        if (networks.Length == 0)
+            net.Children.Add(Label("请连接家庭 Wi-Fi 后刷新", "Brush.Ink2"));
+        else
+        {
+            net.Children.Add(list);
+            if (automatic == null) _body.Children.Add(Label("请选择家庭网络", "Brush.Lyric", 12));
+        }
+        _body.Children.Add(net);
+        if (_message.Length > 0) _body.Children.Add(Label(_message, "Brush.Lyric", 13));
+        if (networks.Length != 0) _body.Children.Add(start);
+        _body.Children.Add(Label("仅限一台手机 · 局域网明文传输，请勿在公共网络使用。", "Brush.Ink3", 12));
+        if (_message.Length > 0 && list.SelectedIndex >= 0) AddHelp(networks[list.SelectedIndex]);
+    }
+
+    private void BuildTransfer()
+    {
+        if (_closed) return;
+        while (Children.Count > 1) Children.RemoveAt(1);
+        _body.Children.Clear();
+        _networkOpen = false;
+        _scroll.ScrollToTop();
+        _items = null;
+        _status = _check = null;
+        _shownRevision = -1;
+        _connected = _session?.Paired == true;
+        if (_session is not { } session) { BuildNetworkChoice(); return; }
+
+        var top = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
+        var stop = ActionButton("结束互传", () => _ = StopTransfer("已结束互传。"));
+        DockPanel.SetDock(stop, Dock.Right);
+        top.Children.Add(stop);
+        _status = Label("", "Brush.Ink", 13);
+        top.Children.Add(_status);
+        Children.Add(top);
+        if (!_connected)
+        {
+            var row = new DockPanel();
+            row.Children.Add(Qr(session.Link));
+            var right = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            right.Children.Add(Label("用手机相机扫码", "Brush.Ink", 15));
+            var address = Label(session.Address, "Brush.Ink2", 12);
+            address.Margin = new Thickness(0,4,0,4);
+            right.Children.Add(address);
+            _check = Label("", "Brush.Ink2", 12);
+            right.Children.Add(_check);
+            var copy = ActionButton("复制配对链接", () => { });
+            copy.Margin = new Thickness(0,7,0,4);
+            copy.Click += (_, _) => Copy(session.Link, copy);
+            right.Children.Add(copy);
+            right.Children.Add(Label("二维码和链接请勿转发", "Brush.Ink3", 12));
+            row.Children.Add(right);
+            _body.Children.Add(row);
+            AddHelp(_binding!);
+        }
+        else
+        {
+            var line = new DockPanel();
+            var folder = ActionButton("接收文件夹", () => OpenDirectory(Inbox), "Button.Ghost");
+            DockPanel.SetDock(folder, Dock.Right);
+            line.Children.Add(folder);
+            line.Children.Add(ActionButton("发送照片或文件", () => OfferFiles(session), "Button.Primary"));
+            _body.Children.Add(line);
+            var sendRow = new DockPanel { Margin = new Thickness(0,7,0,6) };
+            var input = new TextBox { MaxLength = NearbySession.MaxText, Text = _draft, Height = 42, AcceptsReturn = true,
+                TextWrapping = TextWrapping.Wrap, Padding = new Thickness(8,4,8,4), VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                VerticalContentAlignment = VerticalAlignment.Center };
+            Placeholder.SetText(input, "输入或粘贴文字");
+            var send = ActionButton("发送", () =>
+            {
+                try { session.OfferText(input.Text); input.Clear(); UpdateTransfer(); }
+                catch (Exception ex) { MessageBox.Show(Owner, ex.Message, "发送文字"); }
+            });
+            send.Margin = new Thickness(6,0,0,0);
+            send.IsEnabled = !string.IsNullOrWhiteSpace(_draft);
+            input.TextChanged += (_, _) => { _draft = input.Text; send.IsEnabled = !string.IsNullOrWhiteSpace(_draft); };
+            DockPanel.SetDock(send, Dock.Right);
+            sendRow.Children.Add(send);
+            sendRow.Children.Add(input);
+            _body.Children.Add(sendRow);
+            _body.Children.Add(Label("本次收发   ·   单个文件最多 512 MB", "Brush.Ink2", 12));
+            _items = new StackPanel { Margin = new Thickness(0,4,5,0) };
+            _body.Children.Add(_items);
+        }
+        UpdateTransfer();
+    }
+
+    private void AddHelp(LocalNetwork network)
+    {
+        var generation = _generation;
+        var diagnostics = new StackPanel { Margin = new Thickness(0,6,6,0) };
+        var more = new Expander { Header = "连不上？查看网络诊断", Content = diagnostics,
+            Margin = new Thickness(0,4,0,0) };
+        more.SetResourceReference(Control.ForegroundProperty, "Brush.Ink");
+        var result = Label("", "Brush.Ink2", 13);
+        diagnostics.Children.Add(result);
+        var buttons = new WrapPanel { Margin = new Thickness(0,6,0,6) };
+        var check = ActionButton("重新检查", () => { });
+        async Task Diagnose()
+        {
+            if (!check.IsEnabled) return;
+            check.IsEnabled = false;
+            result.Text = "正在检查网络权限…";
+            var details = await Task.Run(() => TransferDiagnostics.Inspect(network));
+            if (!_closed && generation == _generation) result.Text = details;
+            check.IsEnabled = true;
+        }
+        check.Click += (_,_) => _ = Diagnose();
+        buttons.Children.Add(check);
+        buttons.Children.Add(ActionButton("查看防火墙", OpenFirewall));
+        var path = ActionButton("复制程序路径", () => { });
+        path.Click += (_,_) => Copy(TransferDiagnostics.Executable, path);
+        buttons.Children.Add(path);
+        diagnostics.Children.Add(buttons);
+        diagnostics.Children.Add(Label("同一 Wi-Fi 仍转圈时，检查电脑 VPN 是否允许访问本地网络。仅在可信家庭网络核对当前程序的专用网络权限。请勿关闭防火墙或开启代理共享。", "Brush.Ink2", 12));
+        more.Expanded += (_,_) =>
+        {
+            _showHelp = true;
+            _ = Diagnose();
+            Dispatcher.InvokeAsync(() => { if (more.IsExpanded) _scroll.ScrollToEnd(); },
+                DispatcherPriority.Loaded);
+        };
+        more.Collapsed += (_,_) => { _showHelp = false; _scroll.ScrollToTop(); };
+        _body.Children.Add(more);
+        if (_showHelp) more.IsExpanded = true;
+    }
+
+    private void OpenFirewall()
+    {
+        try
+        {
+            var panel = Path.Combine(Environment.SystemDirectory, "control.exe");
+            Process.Start(new ProcessStartInfo(panel, "/name Microsoft.WindowsFirewall /page pageConfigureApps") { UseShellExecute = true });
+        }
+        catch (Exception) { MessageBox.Show(Owner,"请在 Windows 安全中心打开“防火墙和网络保护”，选择“允许应用通过防火墙”。","网络权限"); }
+    }
+
+    private void OfferFiles(NearbySession session)
+    {
+        var picker = new Microsoft.Win32.OpenFileDialog { Multiselect = true, Title = "选择发给手机的照片或文件" };
+        _picking = true;
+        try { if (picker.ShowDialog(Owner) != true || _session != session) return; }
+        finally { _picking = false; }
+        var failed = new List<string>();
+        foreach (var file in picker.FileNames)
+        {
+            try { session.OfferFile(file); }
+            catch (Exception ex) { failed.Add(Path.GetFileName(file) + " · " + ex.Message); }
+        }
+        UpdateTransfer();
+        if (failed.Count > 0) MessageBox.Show(Owner, string.Join("\n", failed.Take(6)), $"未发送 {failed.Count} 个文件");
+    }
+
+    private void TickTransfer(object? sender, EventArgs e) => UpdateTransfer();
+
+    private void UpdateTransfer()
+    {
+        if (_session is not { } session) return;
+        if (session.Expired) { _ = StopTransfer("本次互传已到期，请重新扫码。"); return; }
+        if (!session.Listening) { _ = StopTransfer("服务已停止，请重新开启。"); return; }
+        if (session.Paired != _connected) { BuildTransfer(); return; }
+        var left = session.Until - DateTimeOffset.UtcNow;
+        if (_status != null)
+            _status.Text = (session.Busy ? "正在接收" : _connected ? "已配对" : session.PageOpened ? "已收到访问 · 等待配对" : "等待扫码") + $@"    ·    {left:mm\:ss}";
+        if (_check != null)
+            _check.Text = session.PageOpened ? "请用相机扫完整二维码" : session.Check switch
+            {
+                LocalCheck.Passed => "电脑自检通过",
+                LocalCheck.Checking => "互传已开启",
+                LocalCheck.NoReply => "本机回连未成功，仍可扫码",
+                _ => "本机响应异常，仍可扫码"
+            };
+        if (_items == null) return;
+        var revision = session.Revision;
+        if (_shownRevision == revision) return;
+        _shownRevision = revision;
+        var history = session.History;
+        _items.Children.Clear();
+        if (history.Length == 0) _items.Children.Add(Label("收到的文件和文字会出现在这里。", "Brush.Ink2"));
+        foreach (var item in Enumerable.Reverse(history))
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 5, 0, 5) };
+            var action = ActionButton(item.FromPhone ? "复制" : "撤下", () => { });
+            DockPanel.SetDock(action, Dock.Right);
+            if (item.FromPhone && item.Text != null) action.Click += (_, _) => Copy(item.Text, action);
+            else if (!item.FromPhone) action.Click += (_, _) => { session.Withdraw(item.Id); UpdateTransfer(); };
+            else action.Visibility = Visibility.Collapsed;
+            row.Children.Add(action);
+            var words = new StackPanel { Margin = new Thickness(0, 0, 8, 0) };
+            words.Children.Add(Label(item.FromPhone ? "来自手机" : "已共享给手机", "Brush.Ink2"));
+            // Only shape a compact preview. Clipboard actions keep the original text.
+            var preview = item.Text ?? item.Name!;
+            if (preview.Length > 120)
+            {
+                int limit = char.IsHighSurrogate(preview[119]) ? 119 : 120;
+                preview = preview.Substring(0, limit) + "…";
+            }
+            var content = Label(preview.Replace('\r',' ').Replace('\n',' '));
+            content.MaxHeight = 64;
+            content.ClipToBounds = true;
+            content.TextTrimming = TextTrimming.CharacterEllipsis;
+            words.Children.Add(content);
+            row.Children.Add(words);
+            _items.Children.Add(row);
+        }
+    }
+
+    private async Task StartTransfer(LocalNetwork chosen)
+    {
+        if (_starting || _session != null) return;
+        _starting = true;
+        _showHelp = false;
+        var generation = ++_generation;
+        _message = "";
+        BuildTransfer();
+        try
+        {
+            if (!StillAvailable(chosen)) { _message = "网络已变化，请重新开启。"; return; }
+            var session = await NearbySession.StartAsync(chosen.Address, Inbox);
+            if (_closed || generation != _generation)
+            {
+                await session.DisposeAsync();
+                return;
+            }
+            if (!StillAvailable(chosen) || !session.Listening)
+            {
+                _message = session.Listening ? "网络已变化，请重新开启。" : "服务未能保持监听，请刷新后重试。";
+                await session.DisposeAsync();
+                return;
+            }
+            _binding = chosen;
+            _session = session;
+            _ticker.Tick += TickTransfer;
+            _ticker.Start();
+            SessionChanged?.Invoke(true);
+        }
+        catch (System.Net.Sockets.SocketException ex) { _message = $"此地址无法监听（{ex.ErrorCode}），请刷新或更换网络。"; }
+        catch (Exception ex) { _message = "互传未启动。" + ex.Message; }
+        finally
+        {
+            _starting = false;
+            if (!_closed && IsVisible) BuildTransfer();
+        }
+    }
+
+    public void EndOnHide()
+    {
+        if (_session != null || _starting) _ = StopTransfer("");
+    }
+
+    public void CloseTransfer()
+    {
+        _closed = true;
+        if (_watching) NetworkChange.NetworkAddressChanged -= AddressChanged;
+        _networkDelay.Stop();
+        _networkDelay.Tick -= RefreshNetwork;
+        _ = StopTransfer("");
+    }
+
+    private async Task StopTransfer(string message)
+    {
+        _generation++;
+        _networkOpen = false;
+        _showHelp = false;
+        _ticker.Stop();
+        _ticker.Tick -= TickTransfer;
+        var previous = _session;
+        _session = null;
+        _binding = null;
+        _draft = "";
+        _message = message;
+        _body.Children.Clear();
+        while (Children.Count > 1) Children.RemoveAt(1);
+        _items = null;
+        _status = _check = null;
+        SessionChanged?.Invoke(false);
+        if (!_closed && IsVisible) BuildTransfer();
+        if (previous != null)
+        {
+            try { await previous.DisposeAsync(); }
+            catch (Exception ex) { Trace.TraceWarning(ex.Message); }
+        }
+    }
+}

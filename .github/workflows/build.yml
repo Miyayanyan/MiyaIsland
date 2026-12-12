@@ -21,13 +21,15 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: 10.0.x
 
       - name: Build
         run: dotnet build MiyaIsland.csproj -c Release -nologo
@@ -55,87 +57,55 @@ jobs:
           LYRIC_PROBE: "1"
         run: dotnet test tests/MiyaIsland.Core.Tests -c Release -nologo --filter "FullyQualifiedName~LiveProbe" --logger "console;verbosity=detailed"
 
-      # 正式发布和开发预览用同一套单文件打包参数。
-      - name: Publish preview exe
-        if: (github.event_name == 'push' && (github.ref_name == 'gpt/lucent-glass-0.7.2' || startsWith(github.ref_name, 'claude/') || startsWith(github.ref, 'refs/tags/v'))) || (github.event_name == 'workflow_dispatch' && inputs.release != '') || (github.event_name == 'pull_request' && github.head_ref == 'feat/liquid-glass-v0.7.1')
-        run: dotnet publish MiyaIsland.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish -nologo
+      - name: Package Pocket and verify contents
+        run: python tools/package-pocket.py
 
-      - name: Upload Liquid Glass preview
-        if: github.event_name == 'pull_request' && github.head_ref == 'feat/liquid-glass-v0.7.1'
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: MiyaIsland-LiquidGlass-win-x64
-          path: publish/MiyaIsland.exe
+          name: MiyaIsland-Pocket
+          path: bin/MiyaIsland-*-Pocket.zip
           if-no-files-found: error
 
-      - name: Archive Lucent preview
-        if: github.event_name == 'push' && github.ref_name == 'gpt/lucent-glass-0.7.2'
-        uses: actions/upload-artifact@v4
+  release:
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    if: >-
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'release: v0.7.7') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release != '')
+    steps:
+      - uses: actions/checkout@v4
         with:
-          name: MiyaIsland-Lucent-win-x64
-          path: publish/MiyaIsland.exe
-          if-no-files-found: error
-
-      - name: Publish tested Lucent preview
-        if: github.event_name == 'push' && github.ref_name == 'gpt/lucent-glass-0.7.2'
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: MiyaIsland-Pocket
+          path: packaged
+      - name: Publish verified Pocket ZIP
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          MANUAL_TAG: ${{ inputs.release }}
+          SUBJECT: ${{ github.event.head_commit.message }}
         run: |
-          $tag = "lucent-" + $env:GITHUB_SHA.Substring(0, 10)
-          $file = "publish/MiyaIsland.exe"
-          $hash = (Get-FileHash $file -Algorithm SHA256).Hash
-          $notes = "Windows x64 独立预览版。完整设置 → 外观 → 开启背景模糊 → 小岛与歌词的玻璃效果 → Lucent 液态玻璃。可单独关闭音乐律动，旧预设仍可用。详见仓库 README 和 THIRD-PARTY/Lucent.txt。 SHA-256 $hash"
-          gh release create $tag $file THIRD-PARTY/Lucent.txt --prerelease --target $env:GITHUB_SHA --title 'Miya Island · Lucent 液态玻璃预览版' --notes $notes
+          $version = ([xml](Get-Content MiyaIsland.csproj -Raw)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          $version = $version.Split('-')[0]
+          $tag = "v$version"
+          if ($tag -notmatch '^v\d+\.\d+\.\d+$') { throw 'Invalid project version' }
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
+            if ($env:MANUAL_TAG -ne $tag) { throw 'Wrong version' }
+          } elseif ($env:GITHUB_REF_TYPE -eq 'tag') {
+            if ($env:GITHUB_REF_NAME -ne $tag) { throw 'Wrong tag' }
+          } elseif (($env:SUBJECT -split '\r?\n')[0] -ne "release: $tag") { throw 'Wrong release commit' }
+          $file = "MiyaIsland-$version-Pocket.zip"
+          $hash = (Get-FileHash "packaged/$file" -Algorithm SHA256).Hash.ToLowerInvariant()
+          $notes = Get-Content "docs/release-notes/$tag.md" -Raw -Encoding utf8 -ErrorAction Stop
+          Set-Content -Path notes.md -Value ($notes + "`n`nSHA-256  " + $hash) -Encoding utf8
+          gh release create $tag "packaged/$file" --target $env:GITHUB_SHA --title "Miya Island $tag · Pocket" --notes-file notes.md
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          gh release download $tag --pattern MiyaIsland.exe --dir verify
-          if ((Get-FileHash verify/MiyaIsland.exe -Algorithm SHA256).Hash -ne $hash) { throw 'Download verification failed' }
+          gh release download $tag --pattern $file --dir verified
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ((Get-FileHash "verified/$file" -Algorithm SHA256).Hash -ne $hash) { throw 'Download verification failed' }
           Write-Host "Verified $tag $hash"
-
-      - name: Update preview release
-        if: github.event_name == 'push' && startsWith(github.ref_name, 'claude/')
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HEAD_MSG: ${{ github.event.head_commit.message }}
-        run: |
-          Copy-Item publish/MiyaIsland.exe MiyaIsland-v0.7-preview.exe
-          $short = "${{ github.sha }}".Substring(0, 7)
-          $title = ($env:HEAD_MSG -split "`n")[0]
-          $time = (Get-Date).ToUniversalTime().AddHours(8).ToString("yyyy-MM-dd HH:mm")
-          $notes = @"
-          测试用预览版，不是正式版本。
-
-          - 代码版本：$short（$time，北京时间）
-          - 用法：下载下面的 MiyaIsland-v0.7-preview.exe，先退出正在运行的旧版小岛，再双击打开。
-          - 如果 Windows 提示“已保护你的电脑”，点“更多信息”→“仍要运行”。
-          - 设置和提醒数据与旧版共用，不会丢。
-
-          最新提交：$title
-          "@
-          gh release delete v0.7-preview --cleanup-tag --yes 2>$null
-          gh release create v0.7-preview MiyaIsland-v0.7-preview.exe --prerelease --target ${{ github.sha }} --title "Miya Island v0.7 预览版（测试用）" --notes $notes
-
-      # 发布正式版：推送 v 开头的标签，或者手动运行工作流并填写 release（例如 v0.7.0）
-      - name: Create release
-        if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.release != '')
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.release || github.ref_name }}
-        run: |
-          Copy-Item publish/MiyaIsland.exe MiyaIsland.exe
-          Copy-Item 先看这里.txt ReadMe.txt  # GitHub 会把中文附件名改成 default.txt
-          # 轻量版：不内置 .NET 运行时（约 27 MB，主要是 Windows SDK 组件）；没装 .NET 8 桌面运行时的电脑第一次打开会提示去微软官网安装
-          dotnet publish MiyaIsland.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o publish-lite -nologo
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Copy-Item publish-lite/MiyaIsland.exe MiyaIsland-Lite.exe
-          $tag = $env:RELEASE_TAG
-          if ($tag -notmatch '^v\d+\.\d+\.\d+$') { throw "标签格式不对：$tag" }
-          $notes = Get-Content "docs/release-notes/$tag.md" -Raw -Encoding utf8 -ErrorAction SilentlyContinue
-          if (-not $notes) { $notes = "Miya Island $tag" }
-          $assets = @("MiyaIsland.exe#完整版（推荐，直接打开）", "MiyaIsland-Lite.exe#轻量版（需要 .NET 8 桌面运行时）", "ReadMe.txt#使用说明")
-          gh release view $tag *> $null
-          if ($LASTEXITCODE -eq 0) { gh release upload $tag @assets --clobber }
-          else { gh release create $tag @assets --target ${{ github.sha }} --title "Miya Island $tag" --notes $notes }
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }

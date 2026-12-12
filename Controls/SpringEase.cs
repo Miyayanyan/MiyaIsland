@@ -20,6 +20,9 @@ public sealed class SpringEase : IEasingFunction
         var omega = AngularFrequency;
         var damped = omega * Math.Sqrt(1 - zeta * zeta);
         var decay = Math.Exp(-zeta * omega * normalizedTime);
-        return 1 - decay * (Math.Cos(damped * normalizedTime) + zeta * omega / damped * Math.Sin(damped * normalizedTime));
+        // Fade the remaining displacement to zero, avoiding a final sub-pixel jump.
+        var tail = Math.Max(0, (normalizedTime - .78) / .22);
+        var weight = 1 - tail * tail * (3 - 2 * tail);
+        return 1 - weight * decay * (Math.Cos(damped * normalizedTime) + zeta * omega / damped * Math.Sin(damped * normalizedTime));
     }
 }

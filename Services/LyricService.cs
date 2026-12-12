@@ -103,7 +103,7 @@ public sealed class LyricService
                 responded = true;
                 if (response.StatusCode == HttpStatusCode.NotFound) return;
                 response.EnsureSuccessStatusCode();
-                await using var stream = await response.Content.ReadAsStreamAsync(token);
+                using var stream = await response.Content.ReadAsStreamAsync();
                 using var document = await JsonDocument.ParseAsync(stream, cancellationToken: token);
                 if (document.RootElement.ValueKind != JsonValueKind.Array) return;
                 foreach (var item in document.RootElement.EnumerateArray())
@@ -141,7 +141,7 @@ public sealed class LyricService
         if (Best() is { } free) return free;
 
         // 只有“纯音乐”结果，并且它是最匹配的那一个时，才显示纯音乐提示
-        if (candidates.Count > 0 && candidates.MaxBy(c => c.Score).Instrumental) return InstrumentalLrc;
+        if (candidates.Count > 0 && candidates.OrderByDescending(c => c.Score).First().Instrumental) return InstrumentalLrc;
 
         if (!responded && lastError is not null) throw new HttpRequestException("lrclib 无法访问", lastError);
         return null;
@@ -207,7 +207,7 @@ public sealed class LyricService
         request.Headers.UserAgent.ParseAdd(BrowserAgent);
         using var response = await _client.SendAsync(request, timeout.Token);
         if (!response.IsSuccessStatusCode) return null;
-        var text = (await response.Content.ReadAsStringAsync(timeout.Token)).TrimStart();
+        var text = (await response.Content.ReadAsStringAsync()).TrimStart();
         if (text.Length == 0 || text[0] != '{') return null;
         var document = JsonDocument.Parse(text);
         if (document.RootElement.TryGetProperty("code", out var code) && code.TryGetInt32(out var value) && value != 200)
@@ -226,7 +226,7 @@ public sealed class LyricService
         string sourceFile,
         CancellationToken token = default)
     {
-        var content = await File.ReadAllTextAsync(sourceFile, token);
+        var content = await Task.Run(() => File.ReadAllText(sourceFile), token);
         var parsed = Parse(content);
         if (parsed.Count == 0) return [];
         await WriteCacheAsync(MakeTrackKey(title, artist), content, token);
@@ -263,7 +263,7 @@ public sealed class LyricService
         if (!File.Exists(path)) return [];
         try
         {
-            return Parse(await File.ReadAllTextAsync(path, token));
+            return Parse(await Task.Run(() => File.ReadAllText(path), token));
         }
         catch
         {
@@ -273,7 +273,7 @@ public sealed class LyricService
 
     private async Task WriteCacheAsync(string key, string content, CancellationToken token)
     {
-        await File.WriteAllTextAsync(GetCachePath(key), content, Encoding.UTF8, token);
+        await Task.Run(() => File.WriteAllText(GetCachePath(key), content, Encoding.UTF8), token);
         ForgetMiss(key);
     }
 
@@ -295,7 +295,7 @@ public sealed class LyricService
 
     private string GetCachePath(string key)
     {
-        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key))).ToLowerInvariant();
+        var hash = DesktopCompat.Hash(Encoding.UTF8.GetBytes(key)).ToLowerInvariant();
         return Path.Combine(_cacheFolder, hash + ".lrc");
     }
 

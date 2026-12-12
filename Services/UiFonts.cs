@@ -21,6 +21,7 @@ internal static class UiFonts
 
     public static FontFamily Resolve(string? family)
     {
+        if (string.IsNullOrWhiteSpace(family) || family == AppearanceSettings.BuiltInFont) return Embedded;
         var index = ChoiceIndex(family);
         return index == 0 ? Embedded : new FontFamily(Choices[index] + ", " + Fallback);
     }

@@ -8,42 +8,33 @@ public partial class SettingsWindow
     public void ApplyBackdrop()
     {
         _backdrop??=new BackdropCapture(this,BackdropImage,()=>_settings.ReduceMotion?4:8,()=>((App)Application.Current).BackgroundBlurFailed());
-        _backdrop.SetEnabled(_settings.BackgroundBlur,_settings.HideFromCapture);_backdrop.SetRadius(520,_settings.BlurStrength);
+        _backdrop.SetEnabled(_settings.BackgroundBlur,_settings.HideFromCapture);
+        _backdrop.SetRadius(520,_settings.BlurStrength);
         BackdropLayer.Visibility=_backdrop.Enabled?Visibility.Visible:Visibility.Collapsed;
     }
     partial void BuildBlur(StackPanel panel)
     {
-        var check=new CheckBox {Style=(Style)FindResource("ToggleSwitch"),IsChecked=_settings.BackgroundBlur,IsEnabled=BackdropCapture.IsSupported,VerticalAlignment=VerticalAlignment.Center};
-        check.Checked+=(_,_)=>{_settings.BackgroundBlur=true;Changed();};check.Unchecked+=(_,_)=>{_settings.BackgroundBlur=false;Changed();};
-        Row(panel,"背景模糊",check,BackdropCapture.IsSupported?"柔化小岛背后的桌面画面":"需要 Windows 10 2004 或更新版本");
-        var optics = new ComboBox { ItemsSource = new[] { "柔和模糊", "液态折射（经典）", "Lucent 液态玻璃" },
-            SelectedIndex = _settings.LiquidRefraction ? (_settings.LucentGlass ? 2 : 1) : 0, Width = 160, IsEnabled = check.IsChecked == true };
-        var wave = new CheckBox { Style = (Style)FindResource("ToggleSwitch"), IsChecked = _settings.GlassMusicWave };
-        wave.Checked += (_, _) => { _settings.GlassMusicWave = true; Changed(); };
-        wave.Unchecked += (_, _) => { _settings.GlassMusicWave = false; Changed(); };
-        void SyncWave() => wave.IsEnabled = optics.IsEnabled && optics.SelectedIndex == 2;
-        optics.IsEnabledChanged += (_, _) => SyncWave();
-        optics.SelectionChanged += (_, _) =>
+        if (BackdropCapture.IsSupported)
         {
-            _settings.LiquidRefraction = optics.SelectedIndex > 0;
-            _settings.LucentGlass = optics.SelectedIndex == 2;
-            SyncWave();
-            Changed();
-        };
-        SyncWave();
-        check.Checked += (_, _) => optics.IsEnabled = true;
-        check.Unchecked += (_, _) => optics.IsEnabled = false;
-        Row(panel, "小岛与歌词的玻璃效果", optics);
-        Row(panel, "音乐律动", wave, "鼠标悬停时，玻璃边缘随音乐起伏。移开后恢复平滑。");
-        var group=new StackPanel {Orientation=Orientation.Horizontal,IsEnabled=_settings.BackgroundBlur && BackdropCapture.IsSupported};
-        var value=new TextBlock {Text=$"{_settings.BlurStrength:0}%",Width=40,VerticalAlignment=VerticalAlignment.Center};value.SetResourceReference(TextBlock.ForegroundProperty,"Brush.Ink2");
-        var slider=new Slider {Minimum=0,Maximum=100,Value=_settings.BlurStrength,Width=125};
-        slider.ValueChanged+=(_,e)=>{_settings.BlurStrength=Math.Round(e.NewValue);value.Text=$"{_settings.BlurStrength:0}%";Changed();};
-        check.Checked+=(_,_)=>group.IsEnabled=true;check.Unchecked+=(_,_)=>group.IsEnabled=false;
-        group.Children.Add(slider);group.Children.Add(value);Row(panel,"模糊强度",group);
-        var hide=new CheckBox {Style=(Style)FindResource("ToggleSwitch"),IsChecked=_settings.IsHiddenFromCapture(),IsEnabled=BackdropCapture.IsSupported,VerticalAlignment=VerticalAlignment.Center};
-        hide.Checked+=(_,_)=>{_settings.SetHiddenFromCapture(true);Changed();};
-        hide.Unchecked+=(_,_)=>{_settings.SetHiddenFromCapture(false);Changed();};
-        Row(panel,"截图和录屏时隐藏小岛",hide,"关闭后保留模糊，背景在移动结束后刷新。开启后实时刷新。");
+            int current = !_settings.BackgroundBlur ? 0 : !_settings.LiquidRefraction ? 1 : _settings.LucentGlass ? 3 : 2;
+            Choice(panel,"背景效果",["关闭","柔和模糊","经典折射","Lucent 液态玻璃"],current,i =>
+            {
+                _settings.BackgroundBlur = i != 0;
+                if (i != 0) { _settings.LiquidRefraction = i >= 2; _settings.LucentGlass = i == 3; }
+                Dispatcher.InvokeAsync(Refresh);
+            });
+            if (_settings.BackgroundBlur)
+                Percent(panel,"模糊强度",0,100,_settings.BlurStrength,v=>_settings.BlurStrength=v);
+        }
+        else panel.Children.Add(Hint("背景采样需要 Windows 10 2004 或更新版本。"));
+        Toggle(panel,"减少动态效果",_settings.ReduceMotion,v=>
+        {
+            _settings.ReduceMotion=v;Dispatcher.InvokeAsync(Refresh);
+        },"停止律动和呼吸，简化展开与切换");
+        if (_settings.CanAnimateGlass())
+            Toggle(panel,"音乐律动",_settings.GlassMusicWave,v=>_settings.GlassMusicWave=v,"展开后，鼠标悬停时玻璃边缘随音乐起伏");
+        if (BackdropCapture.IsSupported)
+            Toggle(panel,"截图和录屏时隐藏",_settings.HideFromCapture,v=>_settings.SetHiddenFromCapture(v),
+                "作用于小岛、歌词和设置。关闭时，背景采样仍可能短暂影响录屏。");
     }
 }

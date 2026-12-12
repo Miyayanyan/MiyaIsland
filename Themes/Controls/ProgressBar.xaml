@@ -41,20 +41,20 @@
           </Trigger>
           <Trigger Property="IsMouseOver" Value="True">
             <Trigger.EnterActions><BeginStoryboard><Storyboard>
-              <DoubleAnimation Storyboard.TargetName="HoverSurface" Storyboard.TargetProperty="Opacity" To=".06" Duration="0:0:0.12" />
+              <DoubleAnimation Storyboard.TargetName="HoverSurface" Storyboard.TargetProperty="Opacity" To=".06" Duration="0:0:0.17" DecelerationRatio=".82" />
             </Storyboard></BeginStoryboard></Trigger.EnterActions>
             <Trigger.ExitActions><BeginStoryboard><Storyboard>
-              <DoubleAnimation Storyboard.TargetName="HoverSurface" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.12" />
+              <DoubleAnimation Storyboard.TargetName="HoverSurface" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.17" DecelerationRatio=".82" />
             </Storyboard></BeginStoryboard></Trigger.ExitActions>
           </Trigger>
           <EventTrigger RoutedEvent="PreviewMouseLeftButtonDown"><BeginStoryboard><Storyboard>
-            <DoubleAnimation Storyboard.TargetName="PressedSurface" Storyboard.TargetProperty="Opacity" To=".12" Duration="0:0:0.12" />
+            <DoubleAnimation Storyboard.TargetName="PressedSurface" Storyboard.TargetProperty="Opacity" To=".12" Duration="0:0:0.17" DecelerationRatio=".82" />
           </Storyboard></BeginStoryboard></EventTrigger>
           <EventTrigger RoutedEvent="PreviewMouseLeftButtonUp"><BeginStoryboard><Storyboard>
-            <DoubleAnimation Storyboard.TargetName="PressedSurface" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.12" />
+            <DoubleAnimation Storyboard.TargetName="PressedSurface" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.17" DecelerationRatio=".82" />
           </Storyboard></BeginStoryboard></EventTrigger>
           <EventTrigger RoutedEvent="MouseLeave"><BeginStoryboard><Storyboard>
-            <DoubleAnimation Storyboard.TargetName="PressedSurface" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.12" />
+            <DoubleAnimation Storyboard.TargetName="PressedSurface" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.17" DecelerationRatio=".82" />
           </Storyboard></BeginStoryboard></EventTrigger>
           <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Root" Property="Opacity" Value=".4" /></Trigger>
         </ControlTemplate.Triggers>

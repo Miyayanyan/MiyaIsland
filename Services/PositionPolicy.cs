@@ -22,7 +22,7 @@ public static class PositionPolicy
         return (snapCenter ? area.Center : center, snapTop ? defaultTop : top, snapCenter, snapTop);
     }
     public static bool CanRestore(double left, double top, double width, double height, WorkArea area)
-        => double.IsFinite(left) && double.IsFinite(top) &&
+        => DesktopCompat.IsFinite(left) && DesktopCompat.IsFinite(top) &&
         Math.Min(left+width,area.Right)-Math.Max(left,area.Left) >= Math.Min(80,width) &&
         Math.Min(top+height,area.Bottom)-Math.Max(top,area.Top) >= Math.Min(30,height);
 }

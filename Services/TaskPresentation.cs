@@ -30,7 +30,7 @@ public static class TaskPresentation
         error = string.Empty;
         if (!DateTime.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
             error = "日期请用 yyyy-MM-dd";
-        else if (!TimeOnly.TryParseExact(time, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+        else if (!DateTime.TryParseExact(time, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
             error = "时间请用 HH:mm";
         var days = weekdays.Distinct().ToList();
         if (error.Length == 0 && repeat == RepeatKind.Weekly && days.Count == 0) error = "请选择至少一个星期";
