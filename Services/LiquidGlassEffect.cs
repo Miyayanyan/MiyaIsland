@@ -13,6 +13,8 @@ internal sealed class LiquidGlassEffect : ShaderEffect
     private static readonly Lazy<PixelShader> Lucent = new(() => CompileShader("LucentGlass"));
     private static readonly DependencyProperty ProfileProperty =
         RegisterPixelShaderSamplerProperty("Profile", typeof(LiquidGlassEffect), 1, SamplingMode.Bilinear);
+    private static readonly DependencyProperty MeniscusProperty =
+        RegisterPixelShaderSamplerProperty("Meniscus", typeof(LiquidGlassEffect), 2, SamplingMode.Bilinear);
     public bool IsLucent { get; }
 
     private static readonly DependencyProperty InputProperty =
@@ -33,6 +35,8 @@ internal sealed class LiquidGlassEffect : ShaderEffect
         {
             SetValue(ProfileProperty, profile ?? LucentProfile.FlatBrush());
             UpdateShaderValue(ProfileProperty);
+            SetValue(MeniscusProperty, LucentProfile.Meniscus.Value);
+            UpdateShaderValue(MeniscusProperty);
         }
         UpdateShaderValue(InputProperty);
         UpdateShaderValue(CanvasProperty);
@@ -57,7 +61,9 @@ internal sealed class LiquidGlassEffect : ShaderEffect
         SetValue(CanvasProperty, new Point4D(canvas.Width, canvas.Height, 1 / canvas.Width, 1 / canvas.Height));
         SetValue(LensProperty, new Point4D(lens.X + halfWidth, lens.Y + halfHeight, halfWidth, halfHeight));
         SetValue(OpticsProperty, new Point4D(radius, 1 / rimWidth, rimWidth * (IsLucent ? .90 + .18 * motion : .82 + .32 * motion), blur));
-        SetValue(AspectProperty, new Point4D(1 / halfWidth, 1 / halfHeight, 0, 0));
+        SetValue(AspectProperty, IsLucent
+            ? new Point4D(radius - halfWidth, radius - halfHeight, 1 / Math.Max(1, radius), 0)
+            : new Point4D(1 / halfWidth, 1 / halfHeight, 0, 0));
     }
 
     public void SetPointer(Point point, double intensity) =>

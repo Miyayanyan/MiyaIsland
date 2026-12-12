@@ -30,6 +30,31 @@ internal sealed class LucentProfile
         return flat;
     }
 
+    // One quadrant of the rounded lens. Store the vector multiplied by the
+    // refraction curve (RG) and the Fresnel weight (B), shared across all frames.
+    internal static readonly Lazy<ImageBrush> Meniscus = new(() =>
+    {
+        const int size = 256;
+        var pixels = new byte[size*size*4];
+        for (int y = 0; y < size; ++y)
+        for (int x = 0; x < size; ++x)
+        {
+            double length = Math.Sqrt(x*x + y*y);
+            double t = Math.Min(1, length / (size-1));
+            double rim = 1 - Math.Sqrt(1 - t*t);
+            double bend = Math.Pow(rim, 1.85) / Math.Max(1, length);
+            int at = (y*size+x)*4;
+            pixels[at] = (byte)Math.Round(255 * rim);
+            pixels[at+1] = (byte)Math.Round(255 * y * bend);
+            pixels[at+2] = (byte)Math.Round(255 * x * bend);
+            pixels[at+3] = 255;
+        }
+        var brush = new ImageBrush(BitmapSource.Create(size, size, 96, 96,
+            PixelFormats.Bgra32, null, pixels, size*4));
+        brush.Freeze();
+        return brush;
+    });
+
     private void Upload()
     {
         for (int i = 0; i < _lift.Length; i++)
