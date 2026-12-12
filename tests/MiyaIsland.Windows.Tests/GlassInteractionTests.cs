@@ -47,7 +47,21 @@ public class GlassInteractionTests
 
                 foreach(var name in GlassPalette.Names)
                 {prefs.GlassPreset=name;app.ApplySharedSettings();Pump(40);Assert.Equal(((SolidColorBrush)app.FindResource("Brush.Ink")).Color,((SolidColorBrush)((TextBlock)lyrics.FindName("CurrentLyricText")).Foreground).Color);}
-                Step("presets");prefs.QuietMode=true;island.RefreshAppearance();Pump(400);Assert.Equal("Normal",prefs.RestStyle);Assert.True(prefs.GreetingEnabled);Assert.Equal(32,((Grid)island.FindName("IslandHost")).Width);
+                Step("presets");
+                Call(island,"ConfigureLucent",true,true,0d);
+                var lens = (System.Windows.Shapes.Rectangle)island.FindName("LucentImage");
+                var surface = (Image)island.FindName("BackdropImage");
+                surface.Source = BitmapSource.Create(1,1,96,96,PixelFormats.Bgra32,null,new byte[]{0,0,0,255},4);
+                Pump(60);
+                var brush = Assert.IsType<ImageBrush>(lens.Fill);
+                Assert.Same(surface.Source,brush.ImageSource);
+                Assert.Equal(96d,lens.Height);
+                Assert.Equal(lens.Height/400,brush.Viewbox.Height);
+                Assert.IsType<RectangleGeometry>(((Grid)island.FindName("LucentBody")).Clip);
+                Assert.False((bool)Field(island,"_lucentRendering")!);
+                Call(island,"ConfigureLucent",false,false,0d);
+                surface.Source = null;
+                Step("idle Lucent");prefs.QuietMode=true;island.RefreshAppearance();Pump(400);Assert.Equal("Normal",prefs.RestStyle);Assert.True(prefs.GreetingEnabled);Assert.Equal(32,((Grid)island.FindName("IslandHost")).Width);
                 prefs.QuietMode=false;island.RefreshAppearance();Pump(400);Assert.Equal(210,((Grid)island.FindName("IslandHost")).Width);
                 Step("quiet mode");foreach(var next in new[]{false,true})foreach(var cover in new[]{false,true})
                 {prefs.LyricShowNext=next;prefs.LyricShowCover=cover;lyrics.ApplyPreferences();Pump(300);var area=(StackPanel)lyrics.FindName("LyricTextArea");Assert.InRange(area.TranslatePoint(new Point(area.ActualWidth/2,0),(Grid)lyrics.FindName("LyricHost")).X,279.5,280.5);}

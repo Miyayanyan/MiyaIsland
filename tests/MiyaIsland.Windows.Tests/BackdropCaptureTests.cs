@@ -18,7 +18,7 @@ internal static class BackdropCaptureTests
                 var area=SystemParameters.WorkArea;
                 background=new Window {Width=260,Height=180,Left=area.Left+30,Top=area.Top+30,WindowStyle=WindowStyle.None,ShowInTaskbar=false,Background=Brushes.LimeGreen};background.Show();
                 var image=new Image {Width=180,Height=100};window=new Window {Width=180,Height=100,Left=area.Left+60,Top=area.Top+60,WindowStyle=WindowStyle.None,AllowsTransparency=true,Background=Brushes.Transparent,ShowInTaskbar=false,Content=new Grid {Background=Brushes.Red,Children={image}}};
-                var failed=false;using var capture=new BackdropCapture(window,image,()=>8,()=>failed=true);window.Show();capture.SetEnabled(true);Pump(350);
+                var failed=false;using var capture=new BackdropCapture(window,image,()=>8,()=>failed=true);window.Show();capture.SetEnabled(true,true);Pump(350);
                 if(!capture.Enabled){Assert.True(failed || !BackdropCapture.IsSupported);return;}
                 var optics = new LiquidGlassBackdrop((FrameworkElement)window.Content, image, capture);
                 var lens = new System.Windows.Rect(0, 0, 180, 100);
@@ -32,7 +32,21 @@ internal static class BackdropCaptureTests
                 capture.CaptureFrame();var bitmap=capture.Bitmap;Assert.NotNull(bitmap);Assert.True(capture.FrameCount>0);capture.CaptureFrame();Assert.Same(bitmap,capture.Bitmap);
                 Assert.True(GetWindowRect(hwnd,out var rect));Assert.Equal((rect.Right-rect.Left+1)/2,bitmap.PixelWidth);Assert.Equal((rect.Bottom-rect.Top+1)/2,bitmap.PixelHeight);
                 window.Hide();Assert.False(capture.IsRunning);var frames=capture.FrameCount;Pump(180);Assert.Equal(frames,capture.FrameCount);
-                window.Show();Assert.True(capture.IsRunning);capture.SetEnabled(false);Assert.False(capture.IsRunning);Assert.True(GetWindowDisplayAffinity(hwnd,out affinity));Assert.Equal(0u,affinity);
+                window.Show();Assert.True(capture.IsRunning);
+                capture.SetEnabled(true,false);
+                Assert.True(GetWindowDisplayAffinity(hwnd,out affinity));Assert.Equal(0u,affinity);
+                var before=capture.FrameCount;
+                capture.PauseSampling=true;capture.CaptureFrame();Assert.Equal(before,capture.FrameCount);
+                capture.PauseSampling=false;Pump(380);
+                Assert.True(capture.Enabled);Assert.NotNull(capture.Bitmap);Assert.False(capture.IsRunning);
+                Assert.True(capture.FrameCount>before);
+                Assert.True(GetWindowDisplayAffinity(hwnd,out affinity));Assert.Equal(0u,affinity);
+                var cached=capture.FrameCount;
+                capture.SetEnabled(true,false);Pump(200);Assert.Equal(cached,capture.FrameCount);
+                window.Left+=10;Pump(380);Assert.True(capture.FrameCount>cached);
+                Assert.True(GetWindowDisplayAffinity(hwnd,out affinity));Assert.Equal(0u,affinity);
+                capture.SetEnabled(false,true);Assert.True(GetWindowDisplayAffinity(hwnd,out affinity));Assert.Equal(0x11u,affinity);
+                capture.SetEnabled(false);Assert.False(capture.IsRunning);Assert.True(GetWindowDisplayAffinity(hwnd,out affinity));Assert.Equal(0u,affinity);
         }
         finally {window?.Close();background?.Close();}
     }

@@ -7,6 +7,22 @@ namespace MiyaIsland.Core.Tests;
 public class AppearanceSettingsMigrationTests
 {
     [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void CapturePreferenceIsIndependentOfBlur(bool blur, bool hide)
+    {
+        var settings = new AppearanceSettings { BackgroundBlur = blur, LiquidRefraction = true, LucentGlass = true };
+        settings.SetHiddenFromCapture(!hide);
+        settings.SetHiddenFromCapture(hide);
+        var saved = AppearanceSettingsMigration.Deserialize(JsonSerializer.Serialize(settings));
+        Assert.Equal(hide, saved.IsHiddenFromCapture());
+        Assert.Equal(blur, saved.BackgroundBlur);
+        Assert.True(saved.LiquidRefraction && saved.LucentGlass);
+    }
+
+    [Theory]
     [InlineData(true, "Pill", "Pill")]
     [InlineData(true, "Orb", "Orb")]
     [InlineData(false, "Pill", "Normal")]

@@ -28,7 +28,7 @@
     </Grid.LayoutTransform>
 
     <!-- A full-canvas optical layer. No Effect/Transform on text, controls or the hit target. -->
-    <Grid x:Name="LucentLayer" Visibility="Collapsed" IsHitTestVisible="False">
+    <Grid x:Name="LucentLayer" Visibility="Collapsed" IsHitTestVisible="False" UseLayoutRounding="False" SnapsToDevicePixels="False">
       <Path x:Name="LucentShadow" Fill="{DynamicResource Brush.IslandBase}">
         <Path.Effect>
           <DropShadowEffect Color="{DynamicResource Color.GlassShadow}" Direction="270" ShadowDepth="5"
@@ -36,7 +36,21 @@
         </Path.Effect>
       </Path>
       <Grid x:Name="LucentBody">
-        <Image x:Name="LucentImage" Stretch="Fill" Source="{Binding Source, ElementName=BackdropImage}"/>
+        <Rectangle x:Name="LucentImage" VerticalAlignment="Top" Height="96">
+          <Rectangle.Style>
+            <Style TargetType="Rectangle">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding Source, ElementName=BackdropImage}" Value="{x:Null}">
+                  <Setter Property="Visibility" Value="Hidden"/>
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </Rectangle.Style>
+          <Rectangle.Fill>
+            <ImageBrush x:Name="LucentTexture" Stretch="Fill" ViewboxUnits="RelativeToBoundingBox"
+                        ImageSource="{Binding Source, ElementName=BackdropImage}"/>
+          </Rectangle.Fill>
+        </Rectangle>
         <Border Background="{DynamicResource Brush.IslandBase}"/>
       </Grid>
       <Path x:Name="LucentEdge" StrokeThickness="1.1">

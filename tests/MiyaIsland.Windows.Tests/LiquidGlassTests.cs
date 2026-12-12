@@ -55,12 +55,17 @@ public class LiquidGlassTests
                     {
                         var field = new LucentProfile(478);
                         var box = new Rect((478-w)/2d,24,w,h);
-                        var wave = field.Draw(box,r,239,0,0,1,0);
+                        var idleShape = field.Draw(box,r,239,0,0,1,0);
+                        Assert.Equal(box, Assert.IsType<RectangleGeometry>(idleShape).Rect);
+                        var wave = field.Draw(box,r,239,.5,0,1,0);
                         Assert.True(wave.Bounds.Top < box.Top);
+                        field.Draw(box,r,239,1,.85,0,0);
+                        for (int x = 0; x < 478; x++) Assert.InRange(field.LiftAt(x), 0d, 7d);
                         var bead = field.Draw(box,r,239,1.42,.8,1,0);
                         Assert.InRange(bead.Bounds.Top, 17, 24);
                         Assert.True(bead.FillContains(new Point(239, 24+h*.5)));
-                        Assert.Equal(box, field.Draw(box,r,0,0,0,0,0).Bounds);
+                        Assert.Equal(box, field.Draw(box,r,239,0,.8,1,2).Bounds);
+                        for (int x = 0; x < 478; x++) Assert.Equal(0d, field.LiftAt(x));
                     }
                 }
 

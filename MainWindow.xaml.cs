@@ -279,6 +279,7 @@ public partial class MainWindow : Window
     {
         if (IslandHost is null) return;
         var progress = MorphProgress;
+        if (progress >= 1) _morphing = false;
         var eased = (_morphMilliseconds == 300 || _morphExpanding ? _expandEase : _collapseEase).Ease(progress);
         SetIslandShape(new IslandShape(
             Lerp(_shapeFrom.Width, _shapeTo.Width, eased),
@@ -304,7 +305,6 @@ public partial class MainWindow : Window
             layer.Opacity = layer == _targetContent ? opacity : Lerp(_layerOpacities.GetValueOrDefault(layer), 0, Math.Clamp(elapsed / 100, 0, 1));
             layer.IsHitTestVisible = layer == _targetContent;
         }
-        if (progress >= 1) { _morphing=false; UpdateBlur(); }
     }
 
     private void SetIslandShape(IslandShape shape)
@@ -875,7 +875,7 @@ public partial class MainWindow : Window
     {
         _music.StateChanged -= RenderMusic;
         _reminderTimer.Stop();
-        _lucentTimer?.Stop();
+        StopLucent();
         _volume.Dispose();
         _autoCollapseDelay.Stop();
         _greetingDelay.Stop(); _greetingExpiry.Stop();

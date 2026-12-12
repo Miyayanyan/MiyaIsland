@@ -11,6 +11,7 @@ internal sealed class LucentProfile
     private readonly WriteableBitmap _map;
     private readonly byte[] _row;
     private readonly double[] _lift;
+    private bool _hasLift;
     public ImageBrush Brush { get; }
 
     public LucentProfile(int width)
@@ -77,27 +78,37 @@ internal sealed class LucentProfile
     public Geometry Draw(Rect box, double radius, double cursor, double strength, double lean, double peak, double time)
     {
         var r = Math.Clamp(radius, 0, Math.Min(box.Width, box.Height) * .5);
-        Array.Clear(_lift);
-        if (strength <= 0 && peak <= 0)
+        // Music modulates an active hover only. Never leave a residual normal
+        // in the shader after returning to the exact rounded rectangle.
+        if (strength <= 0)
         {
-            Upload();
+            if (_hasLift)
+            {
+                Array.Clear(_lift);
+                Upload();
+                _hasLift = false;
+            }
             return new RectangleGeometry(box, r, r);
         }
-
+        _hasLift = true;
+        Array.Clear(_lift);
         double sigma = Math.Clamp(box.Width * .115, 8, 32);
         double scale = Math.Min(1, box.Width / 105);
         for (int i = Math.Max(0, (int)box.Left); i < Math.Min(_lift.Length, box.Right); ++i)
         {
             double x = i + .5, dx = x - cursor;
             double u = dx / (sigma * (1 - .3 * lean * Math.Tanh(1.5 * dx / sigma)));
-            double bead = 13.71 * Math.Exp(-.5*u*u) - 5.21 * Math.Exp(-.125*u*u);
-            double ax = Math.Abs(x - box.Left - box.Width / 2);
-            double a = .5 + .5 * Math.Sin(ax / 12 - time * 5.2);
-            double b = .5 + .5 * Math.Sin(ax / 24 + time * 3.1);
-            double wave = peak * 6 * (.6*a*a + .4*b);
+            double bead = 8.5 * Math.Exp(-.5*u*u);
+            double wave = 0;
+            if (peak > 0)
+            {
+                double ax = Math.Abs(x - box.Left - box.Width / 2);
+                double a = .5 + .5 * Math.Sin(ax / 12 - time * 5.2);
+                double b = .5 + .5 * Math.Sin(ax / 24 + time * 3.1);
+                wave = peak * 6 * (.6*a*a + .4*b);
+            }
             double t = Math.Clamp(Math.Min(x-box.Left, box.Right-x) / Math.Max(r, 1), 0, 1);
-            // A shallow pinch on either side of the bead. Keep the crest inside
-            // the 8 DIP top inset of a freshly-centred island.
+            // A positive crest only. Its shoulders never indent the rim.
             _lift[i] = scale * t*t*(3-2*t) * 7 * Math.Tanh((bead*strength*.8 + wave) / 7);
         }
         Upload();
