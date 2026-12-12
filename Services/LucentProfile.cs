@@ -1,0 +1,104 @@
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace MiyaIsland.Services;
+
+// CPU contour shared by the WPF clip, highlight and HLSL normal field. Adapted
+// from Lucent Obsidian dropletPx / wavePx (MIT, see THIRD-PARTY/Lucent.txt).
+internal sealed class LucentProfile
+{
+    private readonly WriteableBitmap _map;
+    private readonly byte[] _row;
+    private readonly double[] _lift;
+    public ImageBrush Brush { get; }
+
+    public LucentProfile(int width)
+    {
+        _map = new WriteableBitmap(width, 1, 96, 96, PixelFormats.Bgra32, null);
+        _row = new byte[width * 4];
+        _lift = new double[width];
+        Brush = new ImageBrush(_map) { Stretch = Stretch.Fill };
+        Upload();
+    }
+
+    public static ImageBrush FlatBrush()
+    {
+        var flat = new ImageBrush(BitmapSource.Create(1, 1, 96, 96, PixelFormats.Bgra32,
+            null, new byte[] { 0, 128, 128, 255 }, 4));
+        flat.Freeze();
+        return flat;
+    }
+
+    private void Upload()
+    {
+        for (int i = 0; i < _lift.Length; i++)
+        {
+            double slope = .5 * (_lift[Math.Min(i + 1, _lift.Length - 1)] - _lift[Math.Max(0, i - 1)]);
+            _row[i*4+1] = (byte)Math.Clamp(Math.Round(128 + 128 * slope), 0, 255);
+            _row[i*4+2] = (byte)Math.Clamp(Math.Round(128 + 8 * _lift[i]), 0, 255);
+            _row[i*4+3] = 255;
+        }
+        _map.WritePixels(new Int32Rect(0, 0, _map.PixelWidth, 1), _row, _row.Length, 0);
+    }
+
+    internal double LiftAt(double x)
+    {
+        double pos = Math.Clamp(x - .5, 0, _lift.Length - 1);
+        int a = (int)pos;
+        return _lift[a] + (_lift[Math.Min(a + 1, _lift.Length - 1)] - _lift[a]) * (pos - a);
+    }
+
+    public Geometry Draw(Rect box, double radius, double cursor, double strength, double lean, double peak, double time)
+    {
+        var r = Math.Clamp(radius, 0, Math.Min(box.Width, box.Height) * .5);
+        Array.Clear(_lift);
+        if (strength <= 0 && peak <= 0)
+        {
+            Upload();
+            return new RectangleGeometry(box, r, r);
+        }
+
+        double sigma = Math.Clamp(box.Width * .115, 8, 32);
+        double scale = Math.Min(1, box.Width / 105);
+        for (int i = Math.Max(0, (int)box.Left); i < Math.Min(_lift.Length, box.Right); ++i)
+        {
+            double x = i + .5, dx = x - cursor;
+            double u = dx / (sigma * (1 - .3 * lean * Math.Tanh(1.5 * dx / sigma)));
+            double bead = 13.71 * Math.Exp(-.5*u*u) - 5.21 * Math.Exp(-.125*u*u);
+            double ax = Math.Abs(x - box.Left - box.Width / 2);
+            double a = .5 + .5 * Math.Sin(ax / 12 - time * 5.2);
+            double b = .5 + .5 * Math.Sin(ax / 24 + time * 3.1);
+            double wave = peak * 6 * (.6*a*a + .4*b);
+            double t = Math.Clamp(Math.Min(x-box.Left, box.Right-x) / Math.Max(r, 1), 0, 1);
+            // A shallow pinch on either side of the bead. Keep the crest inside
+            // the 8 DIP top inset of a freshly-centred island.
+            _lift[i] = scale * t*t*(3-2*t) * 7 * Math.Tanh((bead*strength*.8 + wave) / 7);
+        }
+        Upload();
+
+        var geometry = new StreamGeometry();
+        using (var path = geometry.Open())
+        {
+            path.BeginFigure(new Point(box.Left, box.Top+r), true, true);
+            void Top(double x, double inset) => path.LineTo(new Point(x, box.Top + inset - LiftAt(x)), true, true);
+            for (int i = 1; i <= 16; ++i)
+            {
+                double a = i * Math.PI / 32;
+                Top(box.Left + r*(1-Math.Cos(a)), r*(1-Math.Sin(a)));
+            }
+            for (double x = box.Left+r+2; x < box.Right-r; x += 2) Top(x, 0);
+            for (int i = 0; i <= 16; ++i)
+            {
+                double a = i * Math.PI / 32;
+                Top(box.Right - r*(1-Math.Sin(a)), r*(1-Math.Cos(a)));
+            }
+            path.LineTo(new Point(box.Right,box.Bottom-r), true, true);
+            path.ArcTo(new Point(box.Right-r,box.Bottom), new Size(r,r), 0, false, SweepDirection.Clockwise, true, true);
+            path.LineTo(new Point(box.Left+r,box.Bottom), true, true);
+            path.ArcTo(new Point(box.Left,box.Bottom-r), new Size(r,r), 0, false, SweepDirection.Clockwise, true, true);
+        }
+        geometry.Freeze();
+        return geometry;
+    }
+}

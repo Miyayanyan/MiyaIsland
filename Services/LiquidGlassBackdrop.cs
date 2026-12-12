@@ -32,7 +32,7 @@ internal sealed class LiquidGlassBackdrop
         };
     }
 
-    public void Update(Rect lens, double radius, double blurStrength, bool refract, bool pointerEnabled, double motion = 0)
+    public void Update(Rect lens, double radius, double blurStrength, bool refract, bool pointerEnabled, double motion = 0, bool lucent = false)
     {
         _capture.SetRadius(lens.Height, blurStrength);
         if (!refract || !_capture.Enabled || _shaderFailed || lens.Width <= 0 || lens.Height <= 0)
@@ -45,7 +45,8 @@ internal sealed class LiquidGlassBackdrop
 
         try
         {
-            _effect ??= new LiquidGlassEffect();
+            if (_effect is null || _effect.IsLucent != lucent)
+                _effect = new LiquidGlassEffect(lucent);
             if (_image.Effect != _effect) _image.Effect = _effect;
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException
@@ -53,6 +54,7 @@ internal sealed class LiquidGlassBackdrop
             or System.Runtime.InteropServices.ExternalException)
         {
             _shaderFailed = true;
+            _capture.RestoreBlurEffect();
             Trace.TraceWarning("Liquid Glass shader unavailable: " + ex.Message);
             return;
         }

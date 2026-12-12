@@ -370,7 +370,11 @@ public partial class MainWindow : Window
 
     private void RenderMusic(MusicState state)
     {
-        _lastMediaPlaying = state.IsPlaying;
+        if (_lastMediaPlaying != state.IsPlaying)
+        {
+            _lastMediaPlaying = state.IsPlaying;
+            WakeLucent();
+        }
         _currentTrackKey = state.TrackKey; _currentTrackTitle = state.Title; _currentTrackArtist = state.Artist;
         SongTitle.Text = state.Title; SongArtist.Text = state.Artist;
         PlayIcon.Data = IconGeometry(state.IsPlaying ? "Icon.Pause" : "Icon.Play");
@@ -871,6 +875,7 @@ public partial class MainWindow : Window
     {
         _music.StateChanged -= RenderMusic;
         _reminderTimer.Stop();
+        _lucentTimer?.Stop();
         _volume.Dispose();
         _autoCollapseDelay.Stop();
         _greetingDelay.Stop(); _greetingExpiry.Stop();

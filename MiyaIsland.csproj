@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>MiyaIsland</AssemblyName>
     <RootNamespace>MiyaIsland</RootNamespace>
-    <Version>0.7.1</Version>
+    <Version>0.7.2-lucent.1</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\MiyaIsland.ico</ApplicationIcon>
   </PropertyGroup>
@@ -25,6 +25,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Shaders\LiquidGlass.hlsl" LogicalName="MiyaIsland.Shaders.LiquidGlass.hlsl" />
+    <EmbeddedResource Include="Shaders\LucentGlass.hlsl" LogicalName="MiyaIsland.Shaders.LucentGlass.hlsl" />
+    <EmbeddedResource Include="THIRD-PARTY\Lucent.txt" LogicalName="MiyaIsland.Notices.Lucent.txt" />
     <InternalsVisibleTo Include="MiyaIsland.Windows.Tests" />
     <Resource Include="Assets\noise.png" />
     <Resource Include="Assets\DefaultAvatar.png" />

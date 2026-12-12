@@ -21,6 +21,19 @@ public sealed class VolumeService : IDisposable
 
     public float GetVolume() => GetDevice()?.AudioEndpointVolume.MasterVolumeLevelScalar ?? 0;
 
+    // Only the render endpoint's scalar peak. No recording session or microphone.
+    public float PlaybackPeak()
+    {
+        try { return GetDevice()?.AudioMeterInformation.MasterPeakValue ?? 0; }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            _device?.Dispose();
+            _device = null;
+            return 0;
+        }
+        catch (InvalidOperationException) { return 0; }
+    }
+
     public void SetVolume(float value)
     {
         var device = GetDevice();

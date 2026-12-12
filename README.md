@@ -1,4 +1,10 @@
-# Miya Island v0.7.1
+# Miya Island v0.7.2 · Lucent 预览版
+
+在「完整设置 → 外观」打开「背景模糊」，将「小岛与歌词的玻璃效果」切换到「Lucent 液态玻璃」。升级保留原来的选择。想看清折射，可以先选 Clear Glass，把小岛移到有明暗交界的壁纸上。
+
+小岛和悬浮歌词按轮廓方向折射桌面。小岛上沿还会随指针和按压起伏，媒体播放时跟随系统默认播放设备的音量峰值变化。音乐律动可以单独关闭。开启「减少动态效果」或「安静模式」会暂停液态交互。背景模糊会让小岛在截图和录屏中隐藏。
+
+光学算法移植自 [Lucent Obsidian 3.0.10](https://github.com/Ayoub-Yone/Lucent-Obsidian/blob/v3.0.10/crates/lucent-render/src/glass.wgsl)，见 [MIT 许可和版权说明](THIRD-PARTY/Lucent.txt)。WPF 版本沿用 GDI 局部采样，在一张单行纹理中共享上沿高度与斜率，通过单次 HLSL 渲染近似多层折射。文字和交互层独立。
 
 Windows 10/11 桌面上的小岛：音乐、任务与提醒、下载、截图，以及独立的悬浮歌词。外观是 Liquid Glass 风格，支持平滑展开、收起和位置记忆。
 

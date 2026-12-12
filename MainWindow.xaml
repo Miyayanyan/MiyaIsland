@@ -27,6 +27,31 @@
       <ScaleTransform x:Name="IslandScaleTransform" ScaleX="1" ScaleY="1" />
     </Grid.LayoutTransform>
 
+    <!-- A full-canvas optical layer. No Effect/Transform on text, controls or the hit target. -->
+    <Grid x:Name="LucentLayer" Visibility="Collapsed" IsHitTestVisible="False">
+      <Path x:Name="LucentShadow" Fill="{DynamicResource Brush.IslandBase}">
+        <Path.Effect>
+          <DropShadowEffect Color="{DynamicResource Color.GlassShadow}" Direction="270" ShadowDepth="5"
+                            BlurRadius="16" Opacity=".27" RenderingBias="Performance"/>
+        </Path.Effect>
+      </Path>
+      <Grid x:Name="LucentBody">
+        <Image x:Name="LucentImage" Stretch="Fill" Source="{Binding Source, ElementName=BackdropImage}"/>
+        <Border Background="{DynamicResource Brush.IslandBase}"/>
+      </Grid>
+      <Path x:Name="LucentEdge" StrokeThickness="1.1">
+        <Path.Stroke>
+          <LinearGradientBrush StartPoint=".25,0" EndPoint=".7,1">
+            <GradientStop Color="#CAFFFFFF" Offset="0"/>
+            <GradientStop Color="#42FFFFFF" Offset=".43"/>
+            <GradientStop Color="#37252E50" Offset=".72"/>
+            <GradientStop Color="#95FFFFFF" Offset="1"/>
+          </LinearGradientBrush>
+        </Path.Stroke>
+      </Path>
+      <Path x:Name="LucentGlint" StrokeThickness="1.9" Opacity="0"/>
+    </Grid>
+
     <Grid x:Name="IslandHost" Width="210" Height="42" Margin="0,24,0,0"
           HorizontalAlignment="Center" VerticalAlignment="Top"
           MouseRightButtonUp="Island_RightClick" MouseEnter="Island_MouseEnter" MouseLeave="Island_MouseLeave" PreviewMouseLeftButtonDown="Compact_MouseDown" PreviewMouseMove="Compact_MouseMove" PreviewMouseLeftButtonUp="Compact_MouseUp">
@@ -42,6 +67,7 @@
       <Border x:Name="IslandBorder" CornerRadius="21" Background="Transparent">
         <Grid>
           <Grid x:Name="BackdropLayer" Visibility="Collapsed" IsHitTestVisible="False" ClipToBounds="True"><Image x:Name="BackdropImage" Width="478" Height="400" HorizontalAlignment="Left" VerticalAlignment="Top" Stretch="Fill"/><Border Background="{DynamicResource Brush.IslandBase}"/></Grid>
+          <Grid x:Name="ClassicFinish" IsHitTestVisible="False">
           <!-- L2 颗粒 -->
           <Border CornerRadius="{Binding CornerRadius, ElementName=IslandBorder}" Opacity="0.08" IsHitTestVisible="False">
             <Border.Background>
@@ -68,6 +94,7 @@
           <Border CornerRadius="{Binding CornerRadius, ElementName=IslandBorder}" IsHitTestVisible="False"
                   BorderThickness="1.2" BorderBrush="{DynamicResource Brush.GlassRimBottomRight}" />
 
+          </Grid>
       <StackPanel x:Name="CompactContent" Orientation="Horizontal" Margin="28,0,8,0" VerticalAlignment="Center" HorizontalAlignment="Left" Opacity="0" IsHitTestVisible="False">
         <StackPanel x:Name="Equalizer" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0"><Rectangle x:Name="Bar1" Width="2" Height="5" Fill="{DynamicResource Brush.Ink2}" Margin="0,0,2,0"/><Rectangle x:Name="Bar2" Width="2" Height="11" Fill="{DynamicResource Brush.Ink2}" Margin="0,0,2,0"/><Rectangle x:Name="Bar3" Width="2" Height="7" Fill="{DynamicResource Brush.Ink2}"/></StackPanel>
         <TextBlock x:Name="CompactClock" FontSize="11" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource Brush.Ink}" VerticalAlignment="Center"/>

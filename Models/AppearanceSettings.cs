@@ -7,6 +7,8 @@ public sealed class AppearanceSettings
     public double? GlassOpacity { get; set; }
     public bool BackgroundBlur { get; set; }
     public bool LiquidRefraction { get; set; }
+    public bool LucentGlass { get; set; }
+    public bool GlassMusicWave { get; set; } = true;
     public double BlurStrength { get; set; } = 50;
     public bool HideFromCapture { get; set; }
 

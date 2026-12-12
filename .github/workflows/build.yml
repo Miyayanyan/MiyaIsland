@@ -57,7 +57,7 @@ jobs:
 
       # 正式发布和开发预览用同一套单文件打包参数。
       - name: Publish preview exe
-        if: (github.event_name == 'push' && (startsWith(github.ref_name, 'claude/') || startsWith(github.ref, 'refs/tags/v'))) || (github.event_name == 'workflow_dispatch' && inputs.release != '') || (github.event_name == 'pull_request' && github.head_ref == 'feat/liquid-glass-v0.7.1')
+        if: (github.event_name == 'push' && (github.ref_name == 'gpt/lucent-glass-0.7.2' || startsWith(github.ref_name, 'claude/') || startsWith(github.ref, 'refs/tags/v'))) || (github.event_name == 'workflow_dispatch' && inputs.release != '') || (github.event_name == 'pull_request' && github.head_ref == 'feat/liquid-glass-v0.7.1')
         run: dotnet publish MiyaIsland.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish -nologo
 
       - name: Upload Liquid Glass preview
@@ -67,6 +67,30 @@ jobs:
           name: MiyaIsland-LiquidGlass-win-x64
           path: publish/MiyaIsland.exe
           if-no-files-found: error
+
+      - name: Archive Lucent preview
+        if: github.event_name == 'push' && github.ref_name == 'gpt/lucent-glass-0.7.2'
+        uses: actions/upload-artifact@v4
+        with:
+          name: MiyaIsland-Lucent-win-x64
+          path: publish/MiyaIsland.exe
+          if-no-files-found: error
+
+      - name: Publish tested Lucent preview
+        if: github.event_name == 'push' && github.ref_name == 'gpt/lucent-glass-0.7.2'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "lucent-" + $env:GITHUB_SHA.Substring(0, 10)
+          $file = "publish/MiyaIsland.exe"
+          $hash = (Get-FileHash $file -Algorithm SHA256).Hash
+          $notes = "Windows x64 独立预览版。完整设置 → 外观 → 开启背景模糊 → 小岛与歌词的玻璃效果 → Lucent 液态玻璃。可单独关闭音乐律动，旧预设仍可用。详见仓库 README 和 THIRD-PARTY/Lucent.txt。 SHA-256 $hash"
+          gh release create $tag $file THIRD-PARTY/Lucent.txt --prerelease --target $env:GITHUB_SHA --title 'Miya Island · Lucent 液态玻璃预览版' --notes $notes
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          gh release download $tag --pattern MiyaIsland.exe --dir verify
+          if ((Get-FileHash verify/MiyaIsland.exe -Algorithm SHA256).Hash -ne $hash) { throw 'Download verification failed' }
+          Write-Host "Verified $tag $hash"
 
       - name: Update preview release
         if: github.event_name == 'push' && startsWith(github.ref_name, 'claude/')

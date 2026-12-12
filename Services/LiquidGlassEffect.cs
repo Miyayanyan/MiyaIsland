@@ -9,7 +9,11 @@ namespace MiyaIsland.Services;
 
 internal sealed class LiquidGlassEffect : ShaderEffect
 {
-    private static readonly Lazy<PixelShader> Shader = new(CompileShader);
+    private static readonly Lazy<PixelShader> Shader = new(() => CompileShader("LiquidGlass"));
+    private static readonly Lazy<PixelShader> Lucent = new(() => CompileShader("LucentGlass"));
+    private static readonly DependencyProperty ProfileProperty =
+        RegisterPixelShaderSamplerProperty("Profile", typeof(LiquidGlassEffect), 1, SamplingMode.Bilinear);
+    public bool IsLucent { get; }
 
     private static readonly DependencyProperty InputProperty =
         RegisterPixelShaderSamplerProperty("Input", typeof(LiquidGlassEffect), 0, SamplingMode.Bilinear);
@@ -19,9 +23,17 @@ internal sealed class LiquidGlassEffect : ShaderEffect
     private static readonly DependencyProperty PointerProperty = RegisterConstant("Pointer", 3);
     private static readonly DependencyProperty AspectProperty = RegisterConstant("Aspect", 4);
 
-    public LiquidGlassEffect()
+    public LiquidGlassEffect() : this(false) { }
+
+    public LiquidGlassEffect(bool lucent, Brush? profile = null)
     {
-        PixelShader = Shader.Value;
+        IsLucent = lucent;
+        PixelShader = lucent ? Lucent.Value : Shader.Value;
+        if (lucent)
+        {
+            SetValue(ProfileProperty, profile ?? LucentProfile.FlatBrush());
+            UpdateShaderValue(ProfileProperty);
+        }
         UpdateShaderValue(InputProperty);
         UpdateShaderValue(CanvasProperty);
         UpdateShaderValue(LensProperty);
@@ -40,25 +52,26 @@ internal sealed class LiquidGlassEffect : ShaderEffect
         var halfHeight = lens.Height / 2;
         radius = Math.Clamp(radius, 0, Math.Min(halfWidth, halfHeight));
         var rimWidth = Math.Clamp(lens.Height * 0.25, 6, 22);
+        if (IsLucent) rimWidth = Math.Max(1, Math.Min(radius, Math.Clamp(lens.Height * .45, 8, 26)));
         var blur = Math.Clamp(lens.Height * 0.04, 1.5, 9) * GlassPalette.BlurFactor(blurStrength);
         SetValue(CanvasProperty, new Point4D(canvas.Width, canvas.Height, 1 / canvas.Width, 1 / canvas.Height));
         SetValue(LensProperty, new Point4D(lens.X + halfWidth, lens.Y + halfHeight, halfWidth, halfHeight));
-        SetValue(OpticsProperty, new Point4D(radius, 1 / rimWidth, rimWidth * (0.82 + 0.32 * motion), blur));
+        SetValue(OpticsProperty, new Point4D(radius, 1 / rimWidth, rimWidth * (IsLucent ? .90 + .18 * motion : .82 + .32 * motion), blur));
         SetValue(AspectProperty, new Point4D(1 / halfWidth, 1 / halfHeight, 0, 0));
     }
 
     public void SetPointer(Point point, double intensity) =>
         SetValue(PointerProperty, new Point4D(point.X, point.Y, intensity, 0));
 
-    private static PixelShader CompileShader()
+    private static PixelShader CompileShader(string name)
     {
         // ps_2_0 also works on software-rendered WPF surfaces, including RenderTargetBitmap.
-        using var source = typeof(LiquidGlassEffect).Assembly.GetManifestResourceStream("MiyaIsland.Shaders.LiquidGlass.hlsl")
+        using var source = typeof(LiquidGlassEffect).Assembly.GetManifestResourceStream($"MiyaIsland.Shaders.{name}.hlsl")
             ?? throw new InvalidOperationException("Liquid Glass shader resource is missing.");
         using var sourceBytes = new MemoryStream();
         source.CopyTo(sourceBytes);
         var bytes = sourceBytes.ToArray();
-        var result = D3DCompile(bytes, (nuint)bytes.Length, "LiquidGlass.hlsl", IntPtr.Zero, IntPtr.Zero,
+        var result = D3DCompile(bytes, (nuint)bytes.Length, $"{name}.hlsl", IntPtr.Zero, IntPtr.Zero,
             "main", "ps_2_0", 1u << 15, 0, out var code, out var messages);
         try
         {
