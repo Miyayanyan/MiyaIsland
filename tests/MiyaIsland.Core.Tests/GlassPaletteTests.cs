@@ -28,12 +28,20 @@ public class GlassPaletteTests
         Assert.Equal(1,GlassPalette.BlurFactor(50),3);Assert.Equal(.3,GlassPalette.BlurFactor(-20),3);Assert.Equal(1.7,GlassPalette.BlurFactor(400),3);
         Assert.Equal(50,AppearanceSettingsMigration.Deserialize("{}").BlurStrength);Assert.Equal(100,AppearanceSettingsMigration.Deserialize("{\"BlurStrength\":180}").BlurStrength);
     }
-    [Fact] public void HidingFromCaptureFollowsBlur()
+    [Fact] public void TogglingBlurKeepsTheSelectedCaptureVisibility()
     {
-        var settings=new MiyaIsland.Models.AppearanceSettings();Assert.False(settings.IsHiddenFromCapture());
-        settings.BackgroundBlur=true;Assert.True(settings.IsHiddenFromCapture());
-        settings.SetHiddenFromCapture(false);Assert.False(settings.BackgroundBlur);Assert.False(settings.IsHiddenFromCapture());
-        settings.SetHiddenFromCapture(true);Assert.True(settings.IsHiddenFromCapture());Assert.False(settings.BackgroundBlur);
+        var settings = new MiyaIsland.Models.AppearanceSettings();
+        Assert.False(settings.IsHiddenFromCapture());
+        settings.BackgroundBlur = true;
+        Assert.False(settings.IsHiddenFromCapture());
+        settings.SetHiddenFromCapture(true);
+        Assert.True(settings.BackgroundBlur);
+        settings.BackgroundBlur = false;
+        Assert.True(settings.IsHiddenFromCapture());
+        settings.BackgroundBlur = true;
+        settings.SetHiddenFromCapture(false);
+        Assert.True(settings.BackgroundBlur);
+        Assert.False(settings.IsHiddenFromCapture());
     }
     [Fact] public void LiveSnapLocksToCenterAndReportsGuides()
     {
