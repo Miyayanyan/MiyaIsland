@@ -13,7 +13,7 @@
     <RootNamespace>MiyaIsland</RootNamespace>
     <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
     <ServerGarbageCollection>false</ServerGarbageCollection>
-    <Version>0.8.0-pocket.1</Version>
+    <Version>1.1.0-pocket.1</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\MiyaIsland.ico</ApplicationIcon>
   </PropertyGroup>
@@ -35,6 +35,8 @@
     <PackageReference Include="PolySharp" Version="1.15.0" PrivateAssets="all" />
     <Reference Include="Microsoft.CSharp" />
     <Reference Include="System.Net.Http" />
+    <!-- DPAPI：VPS 令牌加密后才落盘 -->
+    <Reference Include="System.Security" />
     <Reference Include="System.IO.Compression" />
     <PackageReference Include="QRCoder" Version="1.6.0" />
     <EmbeddedResource Include="Transfer/Phone.html" LogicalName="MiyaIsland.Phone.html" />
@@ -50,5 +52,11 @@
     <Resource Include="Assets\DefaultAvatar.png" />
     <Resource Include="Assets\Fonts\*.ttf" />
     <EmbeddedResource Include="Assets\Fonts\OFL.txt" LogicalName="MiyaIsland.Fonts.OFL.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- server/ 是跑在 VPS 上的中转服务，不是小岛的一部分，别被默认通配扫进来。 -->
+    <Compile Remove="server\**\*.cs" />
+    <EmbeddedResource Remove="server\**\*" />
+    <None Remove="server\**\*" />
   </ItemGroup>
 </Project>

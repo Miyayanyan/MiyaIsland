@@ -13,10 +13,11 @@ using MiyaIsland.Services;
 
 namespace MiyaIsland.Controls;
 
-public sealed class TransferView : Grid
+public sealed partial class TransferView : Grid
 {
-    internal static string Inbox => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-        "Downloads", "MiyaIsland");
+    // 接收文件夹在 RelayService 那边定义（自动接收也要用），这里只转发，
+    // 局域网、手动下载、自动接收永远是同一个文件夹。
+    internal static string Inbox => RelayService.Inbox;
     private readonly DispatcherTimer _ticker = new() { Interval = TimeSpan.FromMilliseconds(800) };
     private NearbySession? _session;
     private bool _starting, _closed;
@@ -29,7 +30,7 @@ public sealed class TransferView : Grid
     private bool _showHelp;
     private bool _networkOpen;
     private bool _picking;
-    public bool HoldOpen => _starting || _session != null || _networkOpen || _picking;
+    public bool HoldOpen => _starting || _session != null || _networkOpen || _picking || _vpsBusy;
     public event Action<bool>? SessionChanged;
 
     public TransferView()
@@ -47,6 +48,8 @@ public sealed class TransferView : Grid
 
     public void Visit()
     {
+        // 统一互传页每次进来都重建，读后台 RelayService 的最新状态。
+        if (!_showLocal) { BuildTransfer(); return; }
         if (_session == null || _status == null) BuildTransfer();
         else UpdateTransfer();
     }
@@ -82,7 +85,7 @@ public sealed class TransferView : Grid
         catch (Exception) { button.Content = "重试复制"; }
     }
 
-    private static Image Qr(string link)
+    private static Image Qr(string link, double size = 147)
     {
         using var data = QRCodeGenerator.GenerateQrCode(link, QRCodeGenerator.ECCLevel.M);
         using var code = new PngByteQRCode(data);
@@ -93,7 +96,7 @@ public sealed class TransferView : Grid
         bitmap.StreamSource = bytes;
         bitmap.EndInit();
         bitmap.Freeze();
-        var image = new Image { Width = 147, Height = 147, Source = bitmap, Margin = new Thickness(0, 1, 14, 0) };
+        var image = new Image { Width = size, Height = size, Source = bitmap, Margin = new Thickness(0, 1, 14, 0) };
         RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.NearestNeighbor);
         return image;
     }
@@ -133,7 +136,7 @@ public sealed class TransferView : Grid
             if (!StillAvailable(_binding))
                 _ = StopTransfer("网络已切换，请重新开启并扫码。");
         }
-        else if (IsVisible) BuildTransfer();
+        else if (IsVisible && _showLocal) BuildTransfer();
     }
 
     private static bool StillAvailable(LocalNetwork chosen)
@@ -205,6 +208,9 @@ public sealed class TransferView : Grid
         _status = _check = null;
         _shownRevision = -1;
         _connected = _session?.Paired == true;
+        if (!_showLocal) { BuildUnified(); return; }
+        _vpsTimer.Stop();
+        _body.Children.Add(LocalBackRow());
         if (_session is not { } session) { BuildNetworkChoice(); return; }
 
         var top = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
@@ -339,6 +345,13 @@ public sealed class TransferView : Grid
         if (_session is not { } session) return;
         if (session.Expired) { _ = StopTransfer("本次互传已到期，请重新扫码。"); return; }
         if (!session.Listening) { _ = StopTransfer("服务已停止，请重新开启。"); return; }
+        // 统一页上局域网会话在后台跑：配对状态变了才重画（发送路径会跟着变），
+        // 正在传 VPS 文件时不打断。
+        if (!_showLocal)
+        {
+            if (session.Paired != _connected && !_vpsBusy && IsVisible) BuildTransfer();
+            return;
+        }
         if (session.Paired != _connected) { BuildTransfer(); return; }
         var left = session.Until - DateTimeOffset.UtcNow;
         if (_status != null)
@@ -435,6 +448,8 @@ public sealed class TransferView : Grid
         if (_watching) NetworkChange.NetworkAddressChanged -= AddressChanged;
         _networkDelay.Stop();
         _networkDelay.Tick -= RefreshNetwork;
+        _vpsTimer.Stop();
+        _vpsCancel?.Cancel();
         _ = StopTransfer("");
     }
 

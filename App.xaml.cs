@@ -35,6 +35,7 @@ public partial class App : Application
         if (_appearance.ShouldShowIslandOnStartup(autostart)) _island.Show();
         if (_appearance.ShowLyrics) SetLyricsVisible(true);
         _island.BeginStartupGreeting();
+        RelayService.Shared.Start(Dispatcher); // 配了 VPS 就自动连，不用打开互传页
         await _music.StartAsync();
     }
 
@@ -76,6 +77,7 @@ public partial class App : Application
         { _settingsWindow = new SettingsWindow(_appearance, ApplySharedSettings); _settingsWindow.Closed += (_, _) => _settingsWindow = null; }
         _settingsWindow.Show(); _settingsWindow.Activate();
     }
+    public void ShowSettingsPage(int page) { ShowSettings(); _settingsWindow?.ShowPage(page); }
     public void ApplySharedSettings() { ThemeService.Apply(_appearance); _island?.RefreshAppearance(); ApplyLyricsSettings(); _settingsWindow?.ApplyCapturePreference(); SaveSettings(); }
     public void SettingsChangedFromIsland() { _settingsWindow?.Refresh(); _settingsWindow?.ApplyCapturePreference(); ApplyLyricsSettings(); }
     public void BackgroundBlurFailed()
@@ -130,6 +132,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         IsExiting = true;
+        RelayService.Shared.Stop();
         _music?.Dispose();
         _settingsWindow?.Close(); _island?.Close(); _lyrics?.Close();
         if (_tray is not null) { _tray.Visible = false; _tray.ContextMenuStrip?.Dispose(); _tray.Dispose(); }
