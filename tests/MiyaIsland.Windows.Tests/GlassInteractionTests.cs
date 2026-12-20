@@ -64,7 +64,7 @@ public class GlassInteractionTests
                     Assert.NotNull(island.FindName("BackdropImage"));
                     Assert.NotNull(lyrics.FindName("BackdropImage"));
                     var names = new HashSet<string>();
-                    foreach (var index in Enumerable.Range(0, 7))
+                    foreach (var index in Enumerable.Range(0, 8))
                     {
                         pages.ShowPage(index);
                         pages.UpdateLayout();
@@ -73,7 +73,7 @@ public class GlassInteractionTests
                         Assert.Equal(FontWeights.Normal, ((IslandText)pages.FindName("PageName")).FontWeight);
                         var menu = (StackPanel)pages.FindName("Navigation");
                         var rows = menu.Children.OfType<Grid>().ToArray();
-                        Assert.Equal(7, rows.Length);
+                        Assert.Equal(8, rows.Length);
                         var selected = Assert.Single(rows, r => ((Border)r.Children[0]).Opacity > 0);
                         var button = (Button)selected.Children[1];
                         Assert.Equal(((IslandText)pages.FindName("PageName")).Text, System.Windows.Automation.AutomationProperties.GetName(button));
