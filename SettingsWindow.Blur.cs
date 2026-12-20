@@ -47,7 +47,6 @@ public partial class SettingsWindow
                 Percent(panel,"折射强度",0,200,_settings.GlassRefraction,v=>_settings.GlassRefraction=v);
                 Percent(panel,"色散",0,200,_settings.GlassDispersion,v=>_settings.GlassDispersion=v);
                 Percent(panel,"边缘高光",0,200,_settings.GlassHighlight,v=>_settings.GlassHighlight=v);
-                Percent(panel,"饱和度",0,200,_settings.GlassSaturation,v=>_settings.GlassSaturation=v);
                 Row(panel,"材质",ActionButton("恢复默认材质",()=>{
                     _settings.GlassRefraction=_settings.GlassDispersion=_settings.GlassHighlight=_settings.GlassSaturation=100;
                     Changed();Refresh();
