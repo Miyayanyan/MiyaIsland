@@ -110,7 +110,10 @@ public sealed partial class TransferView
             !relay.ServerSupportsSync && relay.State == RelayState.Connected ? "服务器还是旧版，更新中转服务后可用" :
             relay.TlsUnavailable ? "加密通道没通（检查 8766 端口），明文不传剪贴板" :
             relay.State == RelayState.Connected && !relay.Secure ? "当前是 http，明文不传剪贴板" :
-            relay.State == RelayState.Connected ? "已启用" + last :
+            relay.State == RelayState.Connected && relay.ClipboardError != null
+                ? "同步出错：" + relay.ClipboardError + "（会自动重试）" :
+            relay.State == RelayState.Connected ? "已启用" + last +
+                (relay.LastClipboardCheck is { } check ? $" · 上次检查 {check:HH:mm:ss}" : "") :
             "等连接好了自动开始");
     }
 

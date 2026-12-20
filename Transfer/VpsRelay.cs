@@ -335,7 +335,7 @@ public sealed class VpsClient
     public async Task<VpsStatus> StatusAsync(CancellationToken cancel = default)
     {
         using var request = Request(HttpMethod.Get, "/api/status");
-        using var response = await Send(request, TimeSpan.FromSeconds(3), cancel).ConfigureAwait(false);
+        using var response = await Send(request, TimeSpan.FromSeconds(10), cancel).ConfigureAwait(false);
         await EnsureOk(response).ConfigureAwait(false);
         return await ReadJson<VpsStatus>(response).ConfigureAwait(false);
     }
@@ -429,7 +429,7 @@ public sealed class VpsClient
     public async Task<VpsInfo> InfoAsync(CancellationToken cancel = default)
     {
         using var request = Request(HttpMethod.Get, "/api/info", auth: false);
-        using var response = await Send(request, TimeSpan.FromSeconds(3), cancel).ConfigureAwait(false);
+        using var response = await Send(request, TimeSpan.FromSeconds(10), cancel).ConfigureAwait(false);
         await EnsureOk(response).ConfigureAwait(false);
         return await ReadJson<VpsInfo>(response).ConfigureAwait(false);
     }
@@ -447,7 +447,7 @@ public sealed class VpsClient
         var json = JsonSerializer.Serialize(new Dictionary<string, string>
             { ["device"] = device, ["kind"] = kind });
         using var request = JsonRequest(HttpMethod.Post, "/api/heartbeat", json);
-        using var response = await Send(request, TimeSpan.FromSeconds(3), cancel).ConfigureAwait(false);
+        using var response = await Send(request, TimeSpan.FromSeconds(10), cancel).ConfigureAwait(false);
         await EnsureOk(response).ConfigureAwait(false);
     }
 
@@ -455,7 +455,7 @@ public sealed class VpsClient
     public async Task<List<VpsDevice>> DevicesAsync(CancellationToken cancel = default)
     {
         using var request = Request(HttpMethod.Get, "/api/devices");
-        using var response = await Send(request, TimeSpan.FromSeconds(3), cancel).ConfigureAwait(false);
+        using var response = await Send(request, TimeSpan.FromSeconds(10), cancel).ConfigureAwait(false);
         await EnsureOk(response).ConfigureAwait(false);
         var text = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
         var devices = new List<VpsDevice>();
@@ -488,7 +488,7 @@ public sealed class VpsClient
     {
         using var request = Request(HttpMethod.Get,
             "/api/clipboard?since=" + since.ToString(CultureInfo.InvariantCulture));
-        using var response = await Send(request, TimeSpan.FromSeconds(3), cancel).ConfigureAwait(false);
+        using var response = await Send(request, TimeSpan.FromSeconds(10), cancel).ConfigureAwait(false);
         await EnsureOk(response).ConfigureAwait(false);
         var text = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
         var result = new VpsClipboard { Seq = since, Unchanged = true };

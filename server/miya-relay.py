@@ -1390,7 +1390,7 @@ setInterval(() => {
     loadClipboard().catch(() => {});
     loadDevices().catch(() => {});
   }
-}, 15000);
+}, 4000);
 </script>
 </body>
 </html>

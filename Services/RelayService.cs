@@ -33,6 +33,8 @@ public sealed class RelayService
     public string? Error { get; private set; }
     public DateTimeOffset? LastClipboardAt { get; private set; }
     public bool LastClipboardFromPhone { get; private set; }
+    public string? ClipboardError { get; private set; }
+    public DateTimeOffset? LastClipboardCheck { get; private set; }
     public string Origin { get; } = Environment.MachineName;
     public event Action? Changed;
 
@@ -61,7 +63,7 @@ public sealed class RelayService
         _clipboardSequence = GetClipboardSequenceNumber();
         // 不挂 AddClipboardFormatListener 的隐藏窗口：每秒看一次序号，
         // 没变就连剪贴板都不碰，变了才读。简单、不抢、不打扰别的软件。
-        _clipboardWatch = new DispatcherTimer(DispatcherPriority.Background, ui)
+        _clipboardWatch = new DispatcherTimer(DispatcherPriority.Normal, ui)
             { Interval = TimeSpan.FromSeconds(1) };
         _clipboardWatch.Tick += (_, _) => WatchClipboard();
         _clipboardWatch.Start();
@@ -104,18 +106,19 @@ public sealed class RelayService
     {
         var sequence = GetClipboardSequenceNumber();
         if (sequence == _clipboardSequence) return;
-        _clipboardSequence = sequence;
-        if (!ClipboardEnabled) return;
+        if (!ClipboardEnabled) { _clipboardSequence = sequence; return; }
         string text;
         try
         {
             // 密码管理器标记了「别监视」的内容，碰都不碰。
             var formats = Clipboard.GetDataObject()?.GetFormats() ?? [];
-            if (formats.Contains("ExcludeClipboardContentFromMonitorProcessing")) return;
-            if (!Clipboard.ContainsText()) return;
+            if (formats.Contains("ExcludeClipboardContentFromMonitorProcessing"))
+            { _clipboardSequence = sequence; return; }
+            if (!Clipboard.ContainsText()) { _clipboardSequence = sequence; return; }
             text = Clipboard.GetText();
         }
-        catch (Exception) { return; } // 剪贴板正被别的软件占着，下次变化再说
+        catch (Exception) { return; } // 被别的软件占着：序号先不推进，下一秒重试，别把这次复制丢了
+        _clipboardSequence = sequence;
         if (string.IsNullOrEmpty(text) || text.Length > VpsText.MaxClipboardChars) return;
         var hash = VpsText.ClipboardHash(text);
         if (hash == _lastHash) return; // 自己刚贴进去的 / 刚发过的，别绕圈
@@ -232,19 +235,51 @@ public sealed class RelayService
 
         var signature = Signature(settings);
         var tick = 0;
+        var failures = 0;
         while (!stop.IsCancellationRequested)
         {
+            // 真机教训：服务器每回都关连接，每次请求都要重新 TLS 握手，
+            // 偶尔慢一次/抖一次很正常。以前任一请求失败就把整个会话掐了
+            // 重连+退避，用户看到的就是「刚连上又断开」、剪贴板永远轮不到。
+            // 现在每件事单独兜底：剪贴板失败只记诊断下轮重试，
+            // 连续三轮什么都不通才算真的断线。
+            var ok = false;
+            var attempted = false;
             if (ServerSupportsSync && tick % 5 == 0)
             {
-                await client.HeartbeatAsync(Origin, "windows", stop).ConfigureAwait(false);
-                Devices = await client.DevicesAsync(stop).ConfigureAwait(false);
+                attempted = true;
+                try
+                {
+                    await client.HeartbeatAsync(Origin, "windows", stop).ConfigureAwait(false);
+                    Devices = await client.DevicesAsync(stop).ConfigureAwait(false);
+                    ok = true;
+                }
+                catch (Exception) when (!stop.IsCancellationRequested) { }
             }
             if (tick > 0 && tick % 3 == 0)
-                Status = await client.StatusAsync(stop).ConfigureAwait(false);
+            {
+                attempted = true;
+                try { Status = await client.StatusAsync(stop).ConfigureAwait(false); ok = true; }
+                catch (Exception) when (!stop.IsCancellationRequested) { }
+            }
             if (ClipboardEnabled && Secure && ServerSupportsSync)
-                await SyncClipboardAsync(client, stop).ConfigureAwait(false);
+            {
+                attempted = true;
+                try
+                {
+                    await SyncClipboardAsync(client, stop).ConfigureAwait(false);
+                    ClipboardError = null;
+                    ok = true;
+                }
+                catch (Exception ex) when (!stop.IsCancellationRequested)
+                {
+                    ClipboardError = ex is VpsException ? ex.Message : ex.GetType().Name;
+                }
+            }
+            if (attempted) failures = ok ? 0 : failures + 1;
+            if (failures >= 3) throw new VpsException("连不上服务器，正在自动重连。");
             Notify();
-            if (!await WaitAsync(4, stop)) return;
+            if (!await WaitAsync(2, stop)) return;
             tick++;
             var now = new VpsSettingsService().Load();
             ApplyClipboardEnabled(now.ClipboardSync);
@@ -257,13 +292,27 @@ public sealed class RelayService
         var epoch = _clipboardEpoch;
         bool Current() => ClipboardEnabled && epoch == _clipboardEpoch;
         if (!Current()) return;
+        LastClipboardCheck = DateTimeOffset.Now;
+        // 不只靠每秒的计时器（UI 忙时可能被饿着）：每轮同步前在 UI 线程
+        // 再看一眼剪贴板序号，刚复制的这轮就能发。
+        _ui?.Invoke(new Action(WatchClipboard));
         if (!_clipboardBaselined)
         {
-            // 第一次只对齐序号：服务器上躺着的旧文字不许盖掉用户现在的剪贴板。
+            // 第一次对齐序号：服务器上的旧文字不盖用户现在的剪贴板；
+            // 但最近 10 分钟内手机刚发来的要收——真机上就是小岛刚启动/
+            // 重连时手机发了文字，被「首次对齐」整段吞掉，再也收不到。
             var first = await client.ClipboardAsync(0, stop).ConfigureAwait(false);
-            _clipboardSeq = Math.Max(_clipboardSeq, first.Seq);
             _clipboardBaselined = true;
-            return;
+            var recent = first.Ts > 0 &&
+                DateTimeOffset.UtcNow.ToUnixTimeSeconds() - first.Ts < 600;
+            if (!recent || string.IsNullOrEmpty(first.Text) ||
+                string.Equals(first.Origin, Origin, StringComparison.Ordinal))
+            {
+                _clipboardSeq = Math.Max(_clipboardSeq, first.Seq);
+                if (_pendingText == null) return;
+            }
+            // recent 的手机文字：序号先不推进，下面正常拉取流程会贴上。
+            else _clipboardSeq = Math.Max(0, first.Seq - 1);
         }
         // 断线时复制的只留 10 分钟：几小时后重连不该把早忘了的一段发出去。
         if (_pendingText != null && DateTimeOffset.Now - _pendingAt > TimeSpan.FromMinutes(10))
@@ -283,22 +332,33 @@ public sealed class RelayService
         if (!Current()) return;
         var remote = await client.ClipboardAsync(_clipboardSeq, stop).ConfigureAwait(false);
         if (!Current()) return; // 关掉之后到的远端文字也不贴
-        if (remote.Seq > 0) _clipboardSeq = Math.Max(_clipboardSeq, remote.Seq);
-        if (remote.Unchanged || string.IsNullOrEmpty(remote.Text)) return;
-        if (string.Equals(remote.Origin, Origin, StringComparison.Ordinal)) return;
+        if (remote.Unchanged || string.IsNullOrEmpty(remote.Text) ||
+            string.Equals(remote.Origin, Origin, StringComparison.Ordinal))
+        {
+            if (remote.Seq > 0) _clipboardSeq = Math.Max(_clipboardSeq, remote.Seq);
+            return;
+        }
         var remoteHash = VpsText.NormalizeFingerprint(remote.Hash) ?? VpsText.ClipboardHash(remote.Text!);
-        if (remoteHash == _lastHash || remote.Text!.Length > VpsText.MaxClipboardChars) return;
-        _lastHash = remoteHash; // 先记账再贴，监视器看到变化也不会回传
+        if (remoteHash == _lastHash || remote.Text!.Length > VpsText.MaxClipboardChars)
+        {
+            if (remote.Seq > 0) _clipboardSeq = Math.Max(_clipboardSeq, remote.Seq);
+            return;
+        }
+        var applied = false;
         _ui?.Invoke(() =>
         {
             if (!Current()) return;
             try
             {
+                _lastHash = remoteHash; // 先记账再贴，监视器看到变化也不会回传
                 Clipboard.SetText(remote.Text);
                 _clipboardSequence = GetClipboardSequenceNumber();
+                applied = true;
             }
-            catch (Exception) { /* 剪贴板被占着，这一段就先放过 */ }
+            catch (Exception) { _lastHash = ""; }
         });
+        if (!applied) return; // 被占着：序号不推进，下一轮再贴，别丢
+        if (remote.Seq > 0) _clipboardSeq = Math.Max(_clipboardSeq, remote.Seq);
         LastClipboardAt = DateTimeOffset.Now;
         LastClipboardFromPhone = true;
     }
