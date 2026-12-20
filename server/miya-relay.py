@@ -7,9 +7,22 @@ Protocol (version 2) -- the MiyaIsland client is built against exactly this:
 
     GET    /api/info              (no auth) {version, tls_port, tls_fingerprint}
     GET    /api/status            (auth) server status JSON
-    POST   /api/upload?name=<fn>  (auth) raw body -> {code, name, size, expires_unix}
-    GET    /api/files             (auth) {files: [...]} newest first
-    DELETE /api/files/<code>      (auth) {ok: true}
+    POST   /api/upload?name=<fn>&to=pc|phone
+                                  (auth) raw body -> {code, name, size,
+                                  expires_unix, direction}. to=pc is
+                                  phone -> PC (the PC auto-receives it),
+                                  to=phone is PC -> phone. A missing or
+                                  invalid "to" is a legacy/unknown
+                                  direction (null) that clients must never
+                                  auto-pull or auto-delete.
+    GET    /api/files             (auth) {files: [...], delivered: [...]}
+                                  files newest first, each with direction
+                                  "pc"|"phone"|null; delivered is recent
+                                  receipts, newest first (24h, max 50)
+    DELETE /api/files/<code>      (auth) {ok: true} -- manual delete, no receipt
+    DELETE /api/files/<code>?delivered=1
+                                  (auth) delete and, if the file existed,
+                                  record a delivered receipt
     GET    /d/<code>              (no auth; the code itself is the secret) download
     POST   /api/clipboard         (auth) {text, origin, hash, ts} -> {ok, seq, unchanged}
     GET    /api/clipboard?since=N (auth) latest clipboard, or {seq, unchanged: true}
@@ -74,6 +87,12 @@ MAX_CLIPBOARD_BYTES = 256 * 1024  # of UTF-8 text, not of JSON escaping
 MAX_JSON_BYTES = 2 * 1024 * 1024
 DEVICE_ONLINE_SECONDS = 90
 MAX_DEVICES = 32
+# The only directions ever stored. Anything else on upload (missing,
+# misspelt, an old client) stays unknown/legacy: no meta key, null on
+# the wire, and clients must never auto-pull or auto-delete such a file.
+DIRECTIONS = ("pc", "phone")
+DELIVERED_TTL_SECONDS = 24 * 60 * 60  # receipts outlive the blob by this long
+MAX_DELIVERED = 50
 CHUNK = 256 * 1024
 # No 0/O, 1/I/l: codes get read aloud and typed on a phone.
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -251,6 +270,8 @@ def _read_meta(code):
         meta["expires_unix"] = int(meta["expires_unix"])
     except (KeyError, TypeError, ValueError):
         return None
+    if meta.get("direction") not in DIRECTIONS:
+        meta.pop("direction", None)  # legacy, or hand-edited nonsense: unknown
     if meta["expires_unix"] <= int(time.time()):
         _remove(code)
         return None
@@ -301,9 +322,84 @@ def list_files():
             "name": m["name"],
             "size": int(m["size"]),
             "expires_unix": int(m["expires_unix"]),
+            "direction": m.get("direction"),  # "pc" | "phone" | None (legacy)
         }
         for m in files
     ]
+
+
+# Delivered receipts: what is left after the receiving client has the
+# file safely and deletes it with ?delivered=1. Without them the sender
+# could only ever see a file vanish -- indistinguishable from expiry or
+# a manual delete -- so "staged, waiting" could never become "delivered".
+# Name/size/direction/time only, never the content; 24h, newest first,
+# at most 50, 0600 JSON in the data directory so a restart keeps them.
+_delivered_lock = threading.Lock()
+_delivered = []  # [{"code", "name", "size", "direction", "delivered_unix"}]
+# Serialises DELETE so two racing deletes of one code cannot both see the
+# file and leave two receipts (the loser gets a plain 404).
+_delete_lock = threading.Lock()
+
+
+def _clean_receipt(raw):
+    if not isinstance(raw, dict):
+        return None
+    code = raw.get("code")
+    if not isinstance(code, str) or not CODE_RE.match(code):
+        return None
+    try:
+        return {
+            "code": code,
+            "name": str(raw["name"]),
+            "size": int(raw["size"]),
+            "direction": raw.get("direction") if raw.get("direction") in DIRECTIONS else None,
+            "delivered_unix": int(raw["delivered_unix"]),
+        }
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def _prune_delivered(receipts):
+    cutoff = int(time.time()) - DELIVERED_TTL_SECONDS
+    return [r for r in receipts if r["delivered_unix"] > cutoff][:MAX_DELIVERED]
+
+
+def _save_delivered():
+    """Caller holds _delivered_lock. Best-effort: the in-memory receipt
+    still answers the sender even if the disk write fails."""
+    try:
+        _write_private_json(DATA_DIR / "delivered.json", _delivered)
+    except OSError:
+        pass
+
+
+def delivered_payload():
+    global _delivered
+    with _delivered_lock:
+        pruned = _prune_delivered(_delivered)
+        if pruned != _delivered:
+            _delivered = pruned
+            _save_delivered()
+        return [dict(receipt) for receipt in _delivered]
+
+
+def record_delivered(meta):
+    global _delivered
+    receipt = {
+        "code": meta["code"],
+        "name": meta["name"],
+        "size": int(meta["size"]),
+        "direction": meta.get("direction"),
+        "delivered_unix": int(time.time()),
+    }
+    with _delivered_lock:
+        # Newest first by insertion, not by the second-resolution clock:
+        # several files delivered in one second keep their real order.
+        _delivered = _prune_delivered(
+            [receipt] + [r for r in _delivered if r["code"] != receipt["code"]]
+        )
+        _save_delivered()
+    return receipt
 
 
 def _new_code():
@@ -364,8 +460,8 @@ def _write_private_json(path, payload):
 
 
 def _load_state():
-    """Read clipboard/devices back from disk; anything unreadable is dropped."""
-    global _clipboard, _devices
+    """Read clipboard/devices/receipts back; anything unreadable is dropped."""
+    global _clipboard, _devices, _delivered
     try:
         raw = json.loads((DATA_DIR / "clipboard.json").read_text(encoding="utf-8"))
         _clipboard = {
@@ -392,6 +488,12 @@ def _load_state():
         }
     except (OSError, ValueError, AttributeError, TypeError):
         _devices = {}
+    try:
+        raw = json.loads((DATA_DIR / "delivered.json").read_text(encoding="utf-8"))
+        cleaned = [_clean_receipt(entry) for entry in raw] if isinstance(raw, list) else []
+        _delivered = _prune_delivered([r for r in cleaned if r is not None])
+    except (OSError, ValueError):
+        _delivered = []
 
 
 def clipboard_get(since):
@@ -480,7 +582,7 @@ class Handler(BaseHTTPRequestHandler):
         # logged anywhere, on any route).
         if str(code) == "200" and (
             path in ("/api/status", "/api/info", "/api/devices", "/api/heartbeat")
-            or (path == "/api/clipboard" and self.command == "GET")
+            or (path in ("/api/clipboard", "/api/files") and self.command == "GET")
         ):
             return
         sys.stderr.write(
@@ -619,10 +721,12 @@ class Handler(BaseHTTPRequestHandler):
                     self._upload(parsed.query)
             elif path == "/api/files" and method == "GET":
                 if self._require_auth():
-                    self._json(200, {"files": list_files()})
+                    self._json(
+                        200, {"files": list_files(), "delivered": delivered_payload()}
+                    )
             elif path.startswith("/api/files/") and method == "DELETE":
                 if self._require_auth():
-                    self._delete(path[len("/api/files/"):])
+                    self._delete(path[len("/api/files/"):], parsed.query)
             elif path.startswith("/d/") and method == "GET":
                 self._download(path[len("/d/"):])
             elif path in (
@@ -731,7 +835,14 @@ class Handler(BaseHTTPRequestHandler):
             self._error(413, "文件太大了，上限是 200 MB")
             return
 
-        name = sanitize_filename(parse_qs(query).get("name", [""])[0])
+        params = parse_qs(query)
+        name = sanitize_filename(params.get("name", [""])[0])
+        # Exact "pc"/"phone" only. Missing or anything else is legacy/
+        # unknown -- never guess a direction, because a guessed "pc" is
+        # what would make the PC auto-pull (and delete) its own outgoing
+        # file, and a guessed "phone" would strand a phone upload.
+        to = params.get("to", [None])[0]
+        direction = to if to in DIRECTIONS else None
         code = _new_code()
         tmp = FILES_DIR / (".tmp-%s-%s" % (code, secrets.token_hex(6)))
         remaining = length
@@ -763,6 +874,8 @@ class Handler(BaseHTTPRequestHandler):
             "created_ns": time.time_ns(),
             "expires_unix": now + TTL_SECONDS,
         }
+        if direction is not None:
+            meta["direction"] = direction  # absent entirely for legacy
         meta_tmp = FILES_DIR / (".tmp-meta-%s" % secrets.token_hex(6))
         with open(meta_tmp, "w", encoding="utf-8") as fh:
             json.dump(meta, fh, ensure_ascii=False)
@@ -774,15 +887,24 @@ class Handler(BaseHTTPRequestHandler):
                 "name": name,
                 "size": length,
                 "expires_unix": meta["expires_unix"],
+                "direction": direction,
             },
         )
 
-    def _delete(self, raw_code):
+    def _delete(self, raw_code, query=""):
         code = raw_code.upper()
-        if not CODE_RE.match(code) or _read_meta(code) is None:
-            self._error(404, "没有这个文件（可能已经过期）")
-            return
-        _remove(code)
+        # Only the exact delivered=1 the receiving client sends after a
+        # verified save leaves a receipt. A plain DELETE is someone
+        # tidying up by hand, and must not claim the file arrived.
+        delivered = parse_qs(query).get("delivered", [None])[0] == "1"
+        with _delete_lock:
+            meta = _read_meta(code) if CODE_RE.match(code) else None
+            if meta is None:
+                self._error(404, "没有这个文件（可能已经过期）")
+                return
+            _remove(code)
+            if delivered:
+                record_delivered(meta)
         self._json(200, {"ok": True})
 
     def _download(self, raw_code):
@@ -947,12 +1069,22 @@ PAGE_HTML = r"""<!DOCTYPE html>
   .drop p { margin: 0 0 12px; color: var(--muted); font-size: 13px; line-height: 1.6; }
   .progress { margin-top: 14px; }
   .progress .bar { height: 8px; }
-  .code-card { margin-top: 14px; text-align: center; background: rgba(0,0,0,.25);
+  .code-card { margin-top: 14px; background: rgba(0,0,0,.25);
                border: 1px solid rgba(167,139,250,.4); border-radius: 16px; padding: 16px; }
-  .code { font-size: 30px; font-weight: 700; letter-spacing: .18em; margin: 4px 0 4px;
-          font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
   .code-card .name { color: var(--muted); font-size: 13px; word-break: break-all; }
-  .code-card .row { justify-content: center; margin-top: 12px; flex-wrap: wrap; }
+  /* Where a file actually is, in words: staged is not delivered. */
+  .state { font-size: 14px; font-weight: 600; line-height: 1.55; }
+  .state.waiting { color: #fcd34d; }
+  .state.done { color: #6ee7b7; }
+  .state.from-pc { color: var(--accent2); }
+  /* The extraction code is only for handing a file to somebody else,
+     so it sits down here in small type, not as the headline. */
+  .share { color: #7d759c; font-size: 12px; line-height: 1.7; margin-top: 10px;
+           display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .share b { letter-spacing: .12em; font-weight: 600;
+             font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .share button { padding: 4px 8px; font-size: 12px; border-radius: 9px; }
+  li.receipt { opacity: .78; }
   ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
   li { background: rgba(0,0,0,.22); border: 1px solid rgba(255,255,255,.08);
        border-radius: 16px; padding: 13px 14px; }
@@ -1031,9 +1163,9 @@ PAGE_HTML = r"""<!DOCTYPE html>
   </section>
 
   <section id="uploadCard" class="hidden">
-    <h2>传个文件 <span class="sub">最大 200 MB · 24 小时后自动删</span></h2>
+    <h2>发给电脑 <span class="sub">最大 200 MB · 24 小时后自动删</span></h2>
     <div class="drop" id="drop">
-      <p>选文件，或者把文件拖到这里<br>传完会给你一个 8 位取件码</p>
+      <p>选文件，或者把文件拖到这里<br>电脑开着会自动接收；没开就先暂存，电脑上线后自动接收</p>
       <label class="btn primary" for="fileInput">选择文件</label>
       <input id="fileInput" type="file" multiple class="hidden">
     </div>
@@ -1045,13 +1177,13 @@ PAGE_HTML = r"""<!DOCTYPE html>
   </section>
 
   <section id="filesCard" class="hidden">
-    <h2>还在服务器上的文件 <span class="sub" id="filesCount"></span></h2>
+    <h2>文件 <span class="sub" id="filesCount"></span></h2>
     <ul id="files"></ul>
-    <p class="muted hidden" id="filesEmpty" style="margin:0">空空的，还没有文件。</p>
+    <p class="muted hidden" id="filesEmpty" style="margin:0">空空的，还没有传过文件。</p>
   </section>
 
   <section>
-    <h2>凭取件码下载</h2>
+    <h2>凭取件码下载 <span class="sub">别人分享给你的，或者你分享出去的</span></h2>
     <div class="row">
       <input id="codeInput" type="text" placeholder="8 位取件码" maxlength="8"
              autocomplete="off" autocapitalize="characters" spellcheck="false">
@@ -1074,6 +1206,8 @@ const TOKEN_KEY = "miyaRelayToken";
 const MAX_BYTES = 200 * 1024 * 1024;
 let token = localStorage.getItem(TOKEN_KEY) || "";
 let toastTimer = null;
+let pcOnline = null;  // null until /api/devices has answered once
+let lastFilesSignature = "";
 
 function toast(text) {
   const el = $("toast");
@@ -1098,6 +1232,34 @@ function fmtLeft(expires) {
   if (s <= 0) return "马上过期";
   if (s < 3600) return Math.max(1, Math.round(s / 60)) + " 分钟后过期";
   return (s / 3600).toFixed(s < 36000 ? 1 : 0) + " 小时后过期";
+}
+function fmtClock(unix) {
+  const d = new Date(unix * 1000), pad = n => String(n).padStart(2, "0");
+  return (d.getMonth() + 1) + "月" + d.getDate() + "日 " +
+         pad(d.getHours()) + ":" + pad(d.getMinutes());
+}
+function waitingText() {
+  // Uploaded is not delivered. Say which one it is, and if the computer
+  // is away, say nobody has to do anything when it comes back.
+  if (pcOnline === false) return "已暂存 · 电脑上线后自动接收";
+  if (pcOnline === true) return "已暂存 · 等电脑接收（电脑在线）";
+  return "已暂存 · 等电脑接收";
+}
+function shareLine(code) {
+  // Secondary on purpose: your own devices find each other without a
+  // code. This is only for handing the file to somebody else.
+  const box = document.createElement("div");
+  box.className = "share";
+  const b = document.createElement("b"); b.textContent = code;
+  box.append(document.createTextNode("分享给别人：取件码 "), b);
+  [["复制取件码", () => copyText(code, "取件码复制好了")],
+   ["复制链接", () => copyText(downloadUrl(code), "链接复制好了")]
+  ].forEach(([label, fn]) => {
+    const btn = document.createElement("button");
+    btn.className = "ghost"; btn.textContent = label; btn.onclick = fn;
+    box.appendChild(btn);
+  });
+  return box;
 }
 async function copyText(text, done) {
   // navigator.clipboard needs HTTPS; this page is plain HTTP, so keep a fallback.
@@ -1157,19 +1319,38 @@ async function loadStatus() {
 }
 async function loadFiles() {
   const data = await api("/api/files");
+  // Polled every few seconds: leave the DOM (and a finger on its way
+  // to a button) alone unless a file, a receipt or presence changed.
+  const signature = JSON.stringify(data) + "|" + pcOnline;
+  if (signature === lastFilesSignature) return;
+  lastFilesSignature = signature;
+  const delivered = data.delivered || [];
   const list = $("files");
   list.textContent = "";
-  $("filesEmpty").classList.toggle("hidden", data.files.length > 0);
-  $("filesCount").textContent = data.files.length ? data.files.length + " 个" : "";
+  $("filesEmpty").classList.toggle("hidden", data.files.length + delivered.length > 0);
+  $("filesCount").textContent =
+    data.files.length ? data.files.length + " 个在服务器上" : "";
   data.files.forEach(f => {
     const li = document.createElement("li");
     const name = document.createElement("div");
     name.className = "name"; name.textContent = f.name;
+    const state = document.createElement("div");
+    if (f.direction === "pc") {
+      state.className = "state waiting";
+      state.textContent = "已暂存，等待电脑接收" +
+        (pcOnline === false ? "（电脑上线后自动接收）" : "");
+    } else if (f.direction === "phone") {
+      state.className = "state from-pc";
+      state.textContent = "电脑发来的";
+    } else {
+      // No direction (uploaded before directions existed): nobody will
+      // auto-receive it, so just offer it plainly.
+      state.className = "state";
+      state.textContent = "在服务器上 · 不会自动接收";
+    }
     const info = document.createElement("div");
     info.className = "info";
-    const code = document.createElement("b"); code.textContent = f.code;
-    info.append(code, document.createTextNode(
-      " · " + fmtBytes(f.size) + " · " + fmtLeft(f.expires_unix)));
+    info.textContent = fmtBytes(f.size) + " · " + fmtLeft(f.expires_unix);
     const actions = document.createElement("div");
     actions.className = "actions";
     const mk = (label, cls, fn) => {
@@ -1177,18 +1358,61 @@ async function loadFiles() {
       b.className = "small " + cls; b.textContent = label; b.onclick = fn;
       actions.appendChild(b);
     };
-    mk("下载", "primary", () => { location.href = downloadUrl(f.code); });
-    mk("复制取件码", "", () => copyText(f.code, "取件码复制好了"));
-    mk("复制链接", "", () => copyText(downloadUrl(f.code), "链接复制好了"));
+    if (f.direction === "pc") {
+      mk("下载一份", "", () => { location.href = downloadUrl(f.code); });
+    } else {
+      mk("下载", "primary", () => { location.href = downloadUrl(f.code); });
+    }
     mk("删除", "danger", async () => {
       if (!confirm("删掉「" + f.name + "」？删了就下不回来了。")) return;
       try {
+        // Plain DELETE, no ?delivered=1: tidying up by hand must not
+        // leave a receipt claiming the other device got it.
         await api("/api/files/" + f.code, { method: "DELETE" });
         toast("删掉啦"); loadFiles();
       } catch (e) { toast(e.message); }
     });
-    li.append(name, info, actions);
+    li.append(name, state, info, actions, shareLine(f.code));
     list.appendChild(li);
+  });
+  delivered.forEach(r => {
+    const li = document.createElement("li");
+    li.className = "receipt";
+    const name = document.createElement("div");
+    name.className = "name"; name.textContent = r.name;
+    const state = document.createElement("div");
+    state.className = "state done";
+    state.textContent =
+      (r.direction === "phone" ? "✓ 已送达手机"
+        : r.direction === "pc" ? "✓ 已送达电脑" : "✓ 已送达") +
+      " · " + fmtClock(r.delivered_unix);
+    const info = document.createElement("div");
+    info.className = "info";
+    info.textContent = fmtBytes(r.size) + " · 服务器上的那份已经删掉了";
+    li.append(name, state, info);
+    list.appendChild(li);
+  });
+  // Keep the card shown right after an upload honest too: it starts as
+  // "staged" and must turn into "delivered" (with its now-dead code
+  // removed) once the computer has actually taken the file.
+  document.querySelectorAll("#uploadResults [data-code]").forEach(card => {
+    const state = card.querySelector(".state");
+    if (!state) return;
+    const receipt = delivered.find(r => r.code === card.dataset.code);
+    if (receipt) {
+      state.className = "state done";
+      state.textContent = "✓ 已送达电脑 · " + fmtClock(receipt.delivered_unix);
+      const share = card.querySelector(".share");
+      if (share) share.remove();
+    } else if (data.files.some(f => f.code === card.dataset.code)) {
+      state.className = "state waiting";
+      state.textContent = waitingText();
+    } else {
+      state.className = "state";
+      state.textContent = "已不在服务器上（可能过期，或者被删掉了）";
+      const share = card.querySelector(".share");
+      if (share) share.remove();
+    }
   });
 }
 let clipLatest = null;
@@ -1211,6 +1435,11 @@ async function loadClipboard() {
 }
 async function loadDevices() {
   const data = await api("/api/devices");
+  // Anything online that is not this web page is the computer (the
+  // island). No such device -- or none ever seen -- means a file sent
+  // now waits until the computer comes back, and the page says so.
+  pcOnline = data.devices.some(
+    d => d.online && d.kind !== "web" && d.device !== "phone-web");
   const box = $("devices");
   box.textContent = "";
   $("devicesEmpty").classList.toggle("hidden", data.devices.length > 0);
@@ -1240,7 +1469,10 @@ async function refreshAll() {
     await loadStatus();
     showSignedIn(true);
     heartbeat();
-    await Promise.all([loadFiles(), loadClipboard(), loadDevices()]);
+    // Devices first: the file list's wording depends on whether the
+    // computer is actually there to receive anything.
+    await loadDevices();
+    await Promise.all([loadFiles(), loadClipboard()]);
     return true;
   } catch (e) {
     if (e.status === 401) {
@@ -1254,7 +1486,10 @@ async function refreshAll() {
 function uploadOne(file, index, total) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/upload?name=" + encodeURIComponent(file.name));
+    // This page is the phone, so everything it sends is for the PC.
+    // to=pc is what lets the island auto-receive it -- and, just as
+    // important, never mistake its own outgoing files for these.
+    xhr.open("POST", "/api/upload?to=pc&name=" + encodeURIComponent(file.name));
     xhr.setRequestHeader("Authorization", "Bearer " + token);
     xhr.setRequestHeader("Content-Type", "application/octet-stream");
     xhr.upload.onprogress = e => {
@@ -1292,23 +1527,16 @@ async function uploadFiles(files) {
       const r = await uploadOne(file, i, chosen.length);
       const card = document.createElement("div");
       card.className = "code-card";
-      const label = document.createElement("div");
-      label.className = "name"; label.textContent = "取件码";
-      const code = document.createElement("div");
-      code.className = "code"; code.textContent = r.code;
+      card.dataset.code = r.code;  // loadFiles() keeps this card honest
+      // Not "sent!": the file is on the server, the computer may not
+      // have it yet. It only becomes 已送达电脑 when a receipt says so.
+      const state = document.createElement("div");
+      state.className = "state waiting";
+      state.textContent = waitingText();
       const name = document.createElement("div");
       name.className = "name";
       name.textContent = r.name + " · " + fmtBytes(r.size) + " · " + fmtLeft(r.expires_unix);
-      const row = document.createElement("div"); row.className = "row";
-      [["复制取件码", "primary", () => copyText(r.code, "取件码复制好了")],
-       ["复制链接", "", () => copyText(downloadUrl(r.code), "链接复制好了")],
-       ["下载", "", () => { location.href = downloadUrl(r.code); }]
-      ].forEach(([text, cls, fn]) => {
-        const b = document.createElement("button");
-        b.className = "small " + cls; b.textContent = text; b.onclick = fn;
-        row.appendChild(b);
-      });
-      card.append(label, code, name, row);
+      card.append(state, name, shareLine(r.code));
       $("uploadResults").prepend(card);
     } catch (e) {
       toast(e.message);
@@ -1388,7 +1616,9 @@ setInterval(() => {
     heartbeat();
     loadStatus().catch(() => {});
     loadClipboard().catch(() => {});
-    loadDevices().catch(() => {});
+    // Files too, so 已暂存 turns into ✓ 已送达电脑 on its own while she
+    // is looking at it, instead of only after a manual refresh.
+    loadDevices().then(() => loadFiles()).catch(() => {});
   }
 }, 4000);
 </script>

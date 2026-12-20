@@ -9,6 +9,8 @@ namespace MiyaIsland.Services;
 
 // 互传的后台大脑：配了 VPS 就开机自动连、断了自动重连，
 // 不用谁去点「连接」。面板只读这里的状态来画。
+// 手机发给电脑的文件（direction=pc）也在这里自动收下：用户选的是
+// 设备，不是通道——没人该去抄提取码收自己手机发来的文件。
 //
 // 安全口径（有意为之）：
 // - 剪贴板只走加密通道：用户填的 https，或 TOFU 钉住指纹的自签 https。
@@ -36,7 +38,19 @@ public sealed class RelayService
     public string? ClipboardError { get; private set; }
     public DateTimeOffset? LastClipboardCheck { get; private set; }
     public string Origin { get; } = Environment.MachineName;
+    // 正在自动接收的那个文件的提取码（没在收就是 null），互传页拿它画「正在接收」。
+    public string? ReceivingCode { get; private set; }
     public event Action? Changed;
+    // 一轮自动接收收完了（参数是给小岛收起态的一句话，多个文件合并成一条）。
+    // 在 UI 线程上发；MainWindow 接到就走和别的提醒一样的 ShowCompact。
+    public event Action<string>? FilesReceived;
+
+    // 接收文件夹的唯一出处：局域网扫码直传、VPS 手动下载、自动接收全落这里，
+    // 用户不用记文件是哪条路来的。放在 Services 层，面板（Controls）反过来
+    // 引用它，不让后台服务去依赖某个面板类。
+    internal static string Inbox => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        "Downloads", "MiyaIsland");
 
     private Dispatcher? _ui;
     private CancellationTokenSource? _stop;
@@ -51,6 +65,13 @@ public sealed class RelayService
     private DateTimeOffset _pendingAt;
     private HttpClient? _pinnedHttp;
     private string _pinnedFor = "";
+    // 自动接收的账本（只在内存里）：_receivedCodes 是这个进程里绝不再下载的
+    // （已落盘的 + 服务器说已经没了的），_unackedCodes 是落了盘但送达确认
+    // 没发成的，下轮只补确认、不重下。两个集合只有自动接收任务自己碰，
+    // 而它同一时刻最多跑一个（_pulling 守门），所以不用上锁。
+    private readonly HashSet<string> _receivedCodes = [];
+    private readonly HashSet<string> _unackedCodes = [];
+    private int _pulling;
 
     [DllImport("user32.dll")] private static extern uint GetClipboardSequenceNumber();
 
@@ -276,6 +297,14 @@ public sealed class RelayService
                     ClipboardError = ex is VpsException ? ex.Message : ex.GetType().Name;
                 }
             }
+            // 自动接收手机发来的文件：每两轮看一次列表（约 4 秒——服务器每回都
+            // 关连接，一次请求就是一次 TLS 握手，没必要跟剪贴板一样勤）。
+            // 第 0 轮就看，所以开机/重连后挂在中转上的文件会自己排空。
+            // 放在后台任务里跑、失败不计入断线账：下个大文件不能把剪贴板
+            // 堵住，列表偶尔抖一次也不能把整个会话掐了（同上，真机教训）。
+            // 不看 ServerSupportsSync / Secure：老服务器的文件没有方向，
+            // 自然一个都不收；文件回落 http 和手动下载是同一个口径。
+            if (tick % 2 == 0) StartPull(client, stop);
             if (attempted) failures = ok ? 0 : failures + 1;
             if (failures >= 3) throw new VpsException("连不上服务器，正在自动重连。");
             Notify();
@@ -285,6 +314,81 @@ public sealed class RelayService
             ApplyClipboardEnabled(now.ClipboardSync);
             if (Signature(now) != signature) return; // 地址/令牌/证书信任变了，重连
         }
+    }
+
+    private void StartPull(VpsClient client, CancellationToken stop)
+    {
+        // 同一时刻最多一轮：大文件还在下的时候，后面的轮次直接跳过，
+        // 不并发、不排队——收完下一轮自然会把新到的也带上。
+        if (Interlocked.CompareExchange(ref _pulling, 1, 0) != 0) return;
+        _ = Task.Run(async () =>
+        {
+            try { await PullFilesAsync(client, stop).ConfigureAwait(false); }
+            catch (Exception) { /* 列表没拉成/正在退出：这轮作罢，会话和剪贴板不受影响 */ }
+            finally { ReceivingCode = null; Interlocked.Exchange(ref _pulling, 0); }
+        });
+    }
+
+    // 排空一轮中转上发给电脑的文件。红线：只碰 direction 明确是 "pc" 的。
+    // "phone" 是小岛自己发给手机的（收回来再删掉，手机就什么都拿不到了），
+    // null/其它是老服务器或没带方向的不明文件——都不自动下载、不自动删除。
+    private async Task PullFilesAsync(VpsClient client, CancellationToken stop)
+    {
+        var files = await client.FilesAsync(stop).ConfigureAwait(false);
+        var received = new List<string>();
+        foreach (var file in files)
+        {
+            if (file.Direction != "pc" || string.IsNullOrEmpty(file.Code)) continue;
+            // 设置变了/重连换了客户端：旧会话的这一轮就此停手，新的会重新看。
+            if (stop.IsCancellationRequested || Client != client) break;
+            if (_receivedCodes.Contains(file.Code))
+            {
+                // 已落盘、只差送达确认的：补确认，绝不重下。
+                if (_unackedCodes.Contains(file.Code))
+                    await AckAsync(client, file.Code, stop).ConfigureAwait(false);
+                continue;
+            }
+            string saved;
+            ReceivingCode = file.Code;
+            Notify();
+            try
+            {
+                saved = await client.DownloadAsync(file.Code, Inbox, file.Name, cancel: stop)
+                    .ConfigureAwait(false);
+            }
+            catch (VpsException ex) when (ex.StatusCode == 404)
+            {
+                _receivedCodes.Add(file.Code); // 服务器上已经没了，别每轮再问
+                continue;
+            }
+            catch (Exception) when (!stop.IsCancellationRequested)
+            {
+                continue; // 这轮没下成（断线/盘满…）：不记账，下轮重试，也不挡后面的
+            }
+            finally { ReceivingCode = null; Notify(); }
+            // 先记账再确认：确认失败也绝不把同一份文件再下一遍。
+            _receivedCodes.Add(file.Code);
+            _unackedCodes.Add(file.Code);
+            received.Add(Path.GetFileName(saved));
+            await AckAsync(client, file.Code, stop).ConfigureAwait(false);
+        }
+        if (received.Count == 0) return;
+        // 一轮一条提醒：手机连发五张照片，小岛不该闪五次。
+        var words = received.Count == 1
+            ? $"收到文件 · {received[0]}" : $"收到 {received.Count} 个文件";
+        _ui?.BeginInvoke(new Action(() => FilesReceived?.Invoke(words)));
+        Notify();
+    }
+
+    private async Task AckAsync(VpsClient client, string code, CancellationToken stop)
+    {
+        try
+        {
+            await client.AckDeliveredAsync(code, stop).ConfigureAwait(false);
+            _unackedCodes.Remove(code);
+        }
+        catch (Exception) when (!stop.IsCancellationRequested)
+        { /* 留在账上：文件还在列表里的话，下轮只补确认 */ }
     }
 
     private async Task SyncClipboardAsync(VpsClient client, CancellationToken stop)

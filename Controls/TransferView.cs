@@ -15,8 +15,9 @@ namespace MiyaIsland.Controls;
 
 public sealed partial class TransferView : Grid
 {
-    internal static string Inbox => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-        "Downloads", "MiyaIsland");
+    // 接收文件夹在 RelayService 那边定义（自动接收也要用），这里只转发，
+    // 局域网、手动下载、自动接收永远是同一个文件夹。
+    internal static string Inbox => RelayService.Inbox;
     private readonly DispatcherTimer _ticker = new() { Interval = TimeSpan.FromMilliseconds(800) };
     private NearbySession? _session;
     private bool _starting, _closed;

@@ -247,6 +247,176 @@ class ProtocolTest(unittest.TestCase):
             self.assertIn(needle, page.decode())
 
 
+class DirectionTest(unittest.TestCase):
+    """Stage 1 of the unified transfer design: who a file is *for*.
+
+    to=pc is phone -> PC (the island auto-receives it), to=phone is
+    PC -> phone, and anything else is legacy/unknown -- null on the
+    wire, never auto-pulled or auto-deleted by a client. Receipts are
+    the only thing that may turn "staged" into "delivered".
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp(prefix="miya-relay-direction-")
+        cls.relay = Relay(cls.tmp, tls=False).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.relay.stop()
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def upload(self, name, to=None, body=b"x"):
+        path = f"/api/upload?name={name}" + (f"&to={to}" if to is not None else "")
+        status, up = self.relay.call(path, "POST", body)
+        self.assertEqual(status, 200, up)
+        return up
+
+    def listing(self):
+        status, body = self.relay.call("/api/files")
+        self.assertEqual(status, 200)
+        self.assertEqual(set(body), {"files", "delivered"})
+        return body
+
+    def test_direction_round_trip(self):
+        pc = self.upload("from-phone.txt", "pc", b"phone bytes")
+        phone = self.upload("from-pc.txt", "phone", b"pc bytes")
+        self.assertEqual((pc["direction"], phone["direction"]), ("pc", "phone"))
+        by_code = {f["code"]: f for f in self.listing()["files"]}
+        self.assertEqual(by_code[pc["code"]]["direction"], "pc")
+        self.assertEqual(by_code[phone["code"]]["direction"], "phone")
+        self.assertEqual(
+            set(by_code[pc["code"]]),
+            {"code", "name", "size", "expires_unix", "direction"},
+        )
+        # The extraction code still works exactly as before.
+        self.assertEqual(
+            self.relay.call("/d/" + pc["code"], auth=False, raw=True),
+            (200, b"phone bytes"),
+        )
+
+    def test_missing_or_invalid_direction_is_legacy_null(self):
+        ups = [
+            self.upload("old-client.txt"),            # no to at all
+            self.upload("nonsense.txt", "banana"),
+            self.upload("shouting.txt", "PC"),        # exact values only
+            self.upload("empty.txt", ""),
+        ]
+        for up in ups:
+            self.assertIsNone(up["direction"], up)
+            # Not merely null on the wire: no key is stored, so nothing
+            # downstream can mistake it for a direction someone chose.
+            meta = json.loads(
+                (Path(self.tmp) / "files" / (up["code"] + ".json")).read_text()
+            )
+            self.assertNotIn("direction", meta)
+        by_code = {f["code"]: f for f in self.listing()["files"]}
+        for up in ups:
+            self.assertIsNone(by_code[up["code"]]["direction"])
+            self.assertEqual(self.relay.call("/d/" + up["code"], auth=False, raw=True)[0], 200)
+
+    def test_delivered_delete_leaves_one_receipt(self):
+        up = self.upload("arrived.txt", "pc", b"12345")
+        before = int(time.time())
+        self.assertEqual(
+            self.relay.call(f"/api/files/{up['code']}?delivered=1", "DELETE")[1],
+            {"ok": True},
+        )
+        body = self.listing()
+        self.assertNotIn(up["code"], [f["code"] for f in body["files"]])
+        receipts = [r for r in body["delivered"] if r["code"] == up["code"]]
+        self.assertEqual(len(receipts), 1)
+        receipt = receipts[0]
+        self.assertEqual(
+            set(receipt), {"code", "name", "size", "direction", "delivered_unix"}
+        )
+        self.assertEqual(
+            (receipt["name"], receipt["size"], receipt["direction"]),
+            ("arrived.txt", 5, "pc"),
+        )
+        self.assertLessEqual(before, receipt["delivered_unix"])
+        self.assertLessEqual(receipt["delivered_unix"], int(time.time()))
+        # Gone means gone: a retried delivered-delete 404s and adds nothing.
+        self.assertEqual(
+            self.relay.call(f"/api/files/{up['code']}?delivered=1", "DELETE")[0], 404
+        )
+        self.assertEqual(
+            self.relay.call("/api/files/AAAAAAAA?delivered=1", "DELETE")[0], 404
+        )
+        codes = [r["code"] for r in self.listing()["delivered"]]
+        self.assertEqual(codes.count(up["code"]), 1)
+        self.assertNotIn("AAAAAAAA", codes)
+
+    def test_plain_delete_leaves_no_receipt(self):
+        for name, suffix in [("tidied.txt", ""), ("not-one.txt", "?delivered=0"),
+                             ("not-true.txt", "?delivered=true")]:
+            up = self.upload(name, "pc")
+            self.assertEqual(
+                self.relay.call(f"/api/files/{up['code']}{suffix}", "DELETE")[0], 200
+            )
+            body = self.listing()
+            self.assertNotIn(up["code"], [f["code"] for f in body["files"]])
+            self.assertNotIn(up["code"], [r["code"] for r in body["delivered"]], name)
+
+    def test_receipts_newest_first_and_capped_at_50(self):
+        codes = []
+        for i in range(55):  # same second, most of them: order must still hold
+            up = self.upload(f"batch-{i:02d}.txt", "pc")
+            codes.append(up["code"])
+            self.assertEqual(
+                self.relay.call(f"/api/files/{up['code']}?delivered=1", "DELETE")[0],
+                200,
+            )
+        delivered = self.listing()["delivered"]
+        self.assertEqual(len(delivered), 50)
+        self.assertEqual([r["code"] for r in delivered], codes[-50:][::-1])
+
+    def test_receipt_expiry_restart_and_privacy(self):
+        now = int(time.time())
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "delivered.json").write_text(json.dumps([
+                {"code": "BBBBBBBB", "name": "fresh.txt", "size": 1,
+                 "direction": "pc", "delivered_unix": now - 3600},
+                {"code": "CCCCCCCC", "name": "stale.txt", "size": 1,
+                 "direction": "pc", "delivered_unix": now - 24 * 3600 - 60},
+                {"code": "not a code", "name": "junk", "size": 1,
+                 "direction": "pc", "delivered_unix": now},
+                "junk",
+            ]))
+            relay = Relay(tmp, tls=False).start()
+            try:
+                delivered = relay.call("/api/files")[1]["delivered"]
+                self.assertEqual([r["code"] for r in delivered], ["BBBBBBBB"])
+                _, up = relay.call("/api/upload?name=kept.txt&to=phone", "POST", b"k")
+                relay.call(f"/api/files/{up['code']}?delivered=1", "DELETE")
+            finally:
+                relay.stop()
+            self.assertEqual(
+                (Path(tmp) / "delivered.json").stat().st_mode & 0o777, 0o600
+            )
+            relay = Relay(tmp, tls=False).start()
+            try:
+                delivered = relay.call("/api/files")[1]["delivered"]
+                self.assertEqual(
+                    [(r["name"], r["direction"]) for r in delivered],
+                    [("kept.txt", "phone"), ("fresh.txt", "pc")],
+                )
+            finally:
+                relay.stop()
+
+    def test_phone_page_sends_to_pc_and_never_claims_delivery(self):
+        status, page = self.relay.call("/", auth=False, raw=True)
+        self.assertEqual(status, 200)
+        page = page.decode()
+        for needle in ("/api/upload?to=pc&name=", "已暂存 · 等电脑接收",
+                       "电脑上线后自动接收", "已暂存，等待电脑接收",
+                       "✓ 已送达电脑", "电脑发来的", "分享给别人：取件码"):
+            self.assertIn(needle, page)
+        # Staged is not delivered, and the code is no longer the headline.
+        self.assertNotIn("发送成功", page)
+        self.assertNotIn("传完会给你一个 8 位取件码", page)
+        self.assertIn("/d/", page)  # sharing by code still offered
+
 class RestartTest(unittest.TestCase):
     def test_clipboard_and_devices_survive_and_stay_private(self):
         with tempfile.TemporaryDirectory() as tmp:

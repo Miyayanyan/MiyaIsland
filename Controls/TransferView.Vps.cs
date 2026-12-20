@@ -4,33 +4,33 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Shapes;
 using System.Windows.Threading;
 using MiyaIsland.Services;
 using MiyaIsland.Transfer;
-using Path = System.IO.Path; // Shapes 里也有一个 Path
+using Path = System.IO.Path;
 
 namespace MiyaIsland.Controls;
 
 // 统一互传页（没有「本地 / VPS」切换了）：后台 RelayService 开机自动连 VPS，
 // 这里只画状态。文件自动选路——手机已扫码配对在同一 Wi-Fi 就直传，
 // 没配对就走 VPS；扫码页只剩一个小入口，因为配对这件事没法替用户扫。
+// 用户选的是设备不是通道：手机发来的后台自动收下，这里只剩「等待接收」
+// 一行字；提取码退到分享里。服务器的 CPU/内存/硬盘搬去设置页了，
+// 互传页只管设备、连接、剪贴板和文件。
 public sealed partial class TransferView
 {
     private bool _showLocal, _vpsBusy, _vpsPolling, _vpsListed, _vpsTimerHooked;
     private readonly DispatcherTimer _vpsTimer = new() { Interval = TimeSpan.FromSeconds(5) };
     private CancellationTokenSource? _vpsCancel;
     private VpsClient? _vps;
-    private VpsStatus? _vpsStatus;
     private string? _vpsError;
     private string _vpsNote = "";
     private VpsFile? _vpsLast;
     private List<VpsFile> _vpsList = [];
 
-    private Ellipse? _vpsDot;
-    private IslandText? _vpsHost, _vpsSub, _vpsNoteText, _cpuText, _memText, _diskText;
+    private IslandText? _vpsNoteText;
     private IslandText? _relayHead, _relayDevices, _relayClipboard;
-    private ProgressBar? _cpuBar, _memBar, _diskBar, _vpsProgress;
+    private ProgressBar? _vpsProgress;
     private StackPanel? _vpsFilesPanel, _vpsResultPanel;
     private Button? _vpsUploadButton, _vpsCancelButton;
 
@@ -125,10 +125,9 @@ public sealed partial class TransferView
             _vpsTimerHooked = true;
             _vpsTimer.Tick += (_, _) => { if (VpsOnScreen()) _ = PollVpsAsync(); };
         }
-        _vpsDot = null;
         _relayHead = _relayDevices = _relayClipboard = null;
-        _vpsHost = _vpsSub = _vpsNoteText = _cpuText = _memText = _diskText = null;
-        _cpuBar = _memBar = _diskBar = _vpsProgress = null;
+        _vpsNoteText = null;
+        _vpsProgress = null;
         _vpsFilesPanel = _vpsResultPanel = null;
         _vpsUploadButton = _vpsCancelButton = null;
         BuildRelayHeader();
@@ -153,37 +152,14 @@ public sealed partial class TransferView
         }
         _vps = RelayService.Shared.Client ?? new VpsClient(address, settings.Token.Trim());
 
-        // —— 服务器状态卡 ——
-        var card = new StackPanel();
-        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 2) };
-        _vpsDot = new Ellipse { Width = 8, Height = 8, Margin = new Thickness(0, 0, 7, 0),
-            VerticalAlignment = VerticalAlignment.Center };
-        _vpsDot.SetResourceReference(Shape.FillProperty, "Brush.Ink3");
-        head.Children.Add(_vpsDot);
-        _vpsSub = Label("", "Brush.Ink2", 11);
-        DockPanel.SetDock(_vpsSub, Dock.Right);
-        head.Children.Add(_vpsSub);
-        _vpsHost = Label("正在连接…", "Brush.Ink", 15);
-        _vpsHost.TextWrapping = TextWrapping.NoWrap;
-        _vpsHost.TextTrimming = TextTrimming.CharacterEllipsis;
-        head.Children.Add(_vpsHost);
-        card.Children.Add(head);
-        (_cpuBar, _cpuText) = AddVpsBar(card, "CPU");
-        (_memBar, _memText) = AddVpsBar(card, "内存");
-        (_diskBar, _diskText) = AddVpsBar(card, "硬盘");
-        var plate = ThemeService.Dynamic(new Border { CornerRadius = new CornerRadius(14),
-            Padding = new Thickness(12, 8, 12, 9), Child = card },
-            Border.BackgroundProperty, "Brush.Control");
-        plate.SetResourceReference(Border.BorderBrushProperty, "Brush.Separator");
-        plate.BorderThickness = new Thickness(1);
-        _body.Children.Add(plate);
+        // 服务器状态卡（CPU/内存/硬盘）在设置 · VPS 中转里，不占互传页。
 
-        // —— 上传 / 刷新 ——
-        var actions = new DockPanel { Margin = new Thickness(0, 9, 0, 0) };
+        // —— 发送 / 刷新 ——
+        var actions = new DockPanel { Margin = new Thickness(0, 2, 0, 0) };
         var folder = ActionButton("文件夹", () => OpenDirectory(Inbox), "Button.Ghost");
         DockPanel.SetDock(folder, Dock.Right);
         actions.Children.Add(folder);
-        var refresh = ActionButton("刷新", () => _ = PollVpsAsync(alsoFiles: true), "Button.Ghost");
+        var refresh = ActionButton("刷新", () => _ = PollVpsAsync(), "Button.Ghost");
         DockPanel.SetDock(refresh, Dock.Right);
         actions.Children.Add(refresh);
         _vpsUploadButton = ActionButton("发送照片或文件", () =>
@@ -192,7 +168,7 @@ public sealed partial class TransferView
             if (_session is { } session && LocalPaired) OfferFiles(session);
             else _ = UploadVpsAsync();
         }, "Button.Primary");
-        _vpsUploadButton.ToolTip = LocalPaired ? "局域网直传给已配对的手机" : "经 VPS 中转，手机拿提取码/扫码下载";
+        _vpsUploadButton.ToolTip = LocalPaired ? "局域网直传给已配对的手机" : "经 VPS 中转发给手机，手机打开页面就能拿";
         _vpsUploadButton.HorizontalAlignment = HorizontalAlignment.Left;
         actions.Children.Add(_vpsUploadButton);
         _body.Children.Add(actions);
@@ -214,7 +190,7 @@ public sealed partial class TransferView
         _vpsResultPanel = new StackPanel();
         _body.Children.Add(_vpsResultPanel);
 
-        // —— 提取码下载 ——
+        // —— 分享链接/提取码下载（别人分享来的；自己手机发来的不用走这里） ——
         var codeRow = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
         var input = new TextBox { Height = 30, MaxLength = 200 };
         Placeholder.SetText(input, "粘贴提取码或下载链接");
@@ -238,39 +214,18 @@ public sealed partial class TransferView
         codeRow.Children.Add(input);
         _body.Children.Add(codeRow);
 
-        var caption = Label("文件 · VPS 中转   ·   单个最多 200 MB · 24 小时后自动消失", "Brush.Ink2", 12);
+        var caption = Label("文件 · 手机发来的会自动收下   ·   单个最多 200 MB · 24 小时后自动消失", "Brush.Ink2", 12);
         caption.Margin = new Thickness(0, 10, 0, 2);
         _body.Children.Add(caption);
         _vpsFilesPanel = new StackPanel { Margin = new Thickness(0, 0, 4, 4) };
         _body.Children.Add(_vpsFilesPanel);
 
-        RenderVpsStatus();
+        RenderRelay();
         RenderVpsNote();
         RenderVpsResult();
         RenderVpsFiles();
         _vpsTimer.Start();
-        _ = PollVpsAsync(alsoFiles: true);
-    }
-
-    private (ProgressBar, IslandText) AddVpsBar(StackPanel card, string name)
-    {
-        var row = new Grid { Margin = new Thickness(0, 4, 0, 0), Height = 18 };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(38) });
-        row.ColumnDefinitions.Add(new ColumnDefinition());
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(132) });
-        row.Children.Add(Label(name, "Brush.Ink2", 12));
-        var bar = new ProgressBar { Height = 5, Maximum = 100,
-            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 9, 0) };
-        System.Windows.Automation.AutomationProperties.SetName(bar, name + "占用");
-        Grid.SetColumn(bar, 1);
-        row.Children.Add(bar);
-        var value = Label("—", "Brush.Ink2", 11);
-        value.TextAlignment = TextAlignment.Right;
-        value.TextWrapping = TextWrapping.NoWrap;
-        Grid.SetColumn(value, 2);
-        row.Children.Add(value);
-        card.Children.Add(row);
-        return (bar, value);
+        _ = PollVpsAsync();
     }
 
     // 展开内容收起时 IsHitTestVisible 会被关掉；顺着祖先查一遍，
@@ -287,7 +242,10 @@ public sealed partial class TransferView
         return true;
     }
 
-    private async Task PollVpsAsync(bool alsoFiles = false)
+    // 页面在屏幕上时每 5 秒对一次：连接/剪贴板文字读后台状态，文件列表
+    // 重新拉——自动接收收掉的、手机刚发来的，不用等用户点刷新才变。
+    // 正在手动传文件时不动列表，免得按钮在手底下换掉。
+    private async Task PollVpsAsync()
     {
         if (_vps is not { } client || _vpsPolling) return;
         _vpsPolling = true;
@@ -295,57 +253,22 @@ public sealed partial class TransferView
         {
             _vps = RelayService.Shared.Client ?? client;
             client = _vps;
-            _vpsStatus = RelayService.Shared.Status ?? await client.StatusAsync();
             _vpsError = RelayService.Shared.State == RelayState.Offline
                 ? RelayService.Shared.Error : null;
-            if (alsoFiles) await RefreshVpsFilesAsync(client);
+            if (!_vpsBusy) await RefreshVpsFilesAsync(client);
         }
         catch (VpsException ex) { _vpsError = ex.Message; }
         catch (Exception) { _vpsError = "连不上服务器，稍后再试试。"; }
         finally { _vpsPolling = false; }
         if (_closed || _showLocal) return;
-        RenderVpsStatus();
-        if (alsoFiles) RenderVpsFiles();
+        RenderRelay();
+        if (!_vpsBusy) RenderVpsFiles();
     }
 
     private async Task RefreshVpsFilesAsync(VpsClient client)
     {
         _vpsList = await client.FilesAsync();
         _vpsListed = true;
-    }
-
-    private void RenderVpsStatus()
-    {
-        RenderRelay();
-        if (_vpsDot == null || _vpsHost == null) return;
-        var status = _vpsStatus;
-        var online = status != null && _vpsError == null;
-        _vpsDot.SetResourceReference(Shape.FillProperty,
-            online ? "Brush.Success" : _vpsError == null ? "Brush.Ink3" : "Brush.Overdue");
-        if (status == null)
-        {
-            _vpsHost.Text = _vpsError == null ? "正在连接…" : "服务器没回应";
-            if (_vpsSub != null) _vpsSub.Text = "";
-            if (_vpsError != null && _vpsNote.Length == 0 && _vpsNoteText != null)
-                _vpsNoteText.Text = _vpsError;
-            return;
-        }
-        _vpsHost.Text = string.IsNullOrWhiteSpace(status.Hostname) ? "VPS" : status.Hostname!;
-        if (_vpsSub != null)
-            _vpsSub.Text = _vpsError != null ? "刚断开 · 上次的数据"
-                : VpsText.FormatUptime(status.UptimeSeconds) + $" · 负载 {status.Load1:0.00}";
-        SetBar(_cpuBar, _cpuText, VpsText.ClampPercent(status.CpuPercent),
-            $"{VpsText.ClampPercent(status.CpuPercent):0}%");
-        SetBar(_memBar, _memText, VpsText.Percent(status.MemUsedBytes, status.MemTotalBytes),
-            $"{VpsText.Percent(status.MemUsedBytes, status.MemTotalBytes):0}%  {VpsText.FormatBytes(status.MemUsedBytes)} / {VpsText.FormatBytes(status.MemTotalBytes)}");
-        SetBar(_diskBar, _diskText, VpsText.Percent(status.DiskUsedBytes, status.DiskTotalBytes),
-            $"{VpsText.Percent(status.DiskUsedBytes, status.DiskTotalBytes):0}%  {VpsText.FormatBytes(status.DiskUsedBytes)} / {VpsText.FormatBytes(status.DiskTotalBytes)}");
-    }
-
-    private static void SetBar(ProgressBar? bar, IslandText? text, double percent, string words)
-    {
-        if (bar != null) bar.Value = percent;
-        if (text != null) text.Text = words;
     }
 
     private void RenderVpsNote()
@@ -358,6 +281,8 @@ public sealed partial class TransferView
         if (_vpsUploadButton != null) _vpsUploadButton.IsEnabled = !_vpsBusy;
     }
 
+    // 刚发出去的那份：主角是「已发给手机」，二维码和提取码只是顺手留的
+    // 分享后门（手机没开页面、或想发给别人时用），不再摆成必经之路。
     private void RenderVpsResult()
     {
         if (_vpsResultPanel == null) return;
@@ -366,15 +291,17 @@ public sealed partial class TransferView
         var row = new DockPanel();
         row.Children.Add(Qr(client.DownloadUrl(file.Code), 104));
         var right = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        right.Children.Add(Label("提取码 · 手机扫码也能下", "Brush.Ink2", 11));
-        right.Children.Add(Label(file.Code, "Brush.Lyric", 21));
+        right.Children.Add(Label("已发给手机", "Brush.Ink", 15));
         var name = Label($"{file.Name} · {VpsText.FormatBytes(file.Size)}", "Brush.Ink2", 12);
         name.TextWrapping = TextWrapping.NoWrap;
         name.TextTrimming = TextTrimming.CharacterEllipsis;
         right.Children.Add(name);
+        right.Children.Add(Label("手机打开页面就能拿；扫码或分享链接也行", "Brush.Ink2", 11));
+        right.Children.Add(Label($"提取码 {file.Code}", "Brush.Ink3", 11));
         var buttons = new StackPanel { Orientation = Orientation.Horizontal,
             Margin = new Thickness(0, 6, 0, 0) };
-        var link = ActionButton("复制链接", () => { }, "Button.Primary");
+        var link = ActionButton("复制分享链接", () => { });
+        link.ToolTip = "知道链接的人就能下载，24 小时内有效";
         link.Click += (_, _) => Copy(client.DownloadUrl(file.Code), link);
         buttons.Children.Add(link);
         var code = ActionButton("复制提取码", () => { }, "Button.Ghost");
@@ -400,36 +327,50 @@ public sealed partial class TransferView
         }
         if (_vpsList.Count == 0)
         {
-            _vpsFilesPanel.Children.Add(Label("还没有中转文件。上传一个，另一头拿提取码就能下载。",
+            _vpsFilesPanel.Children.Add(Label(
+                "还没有文件。手机发来的会自动收进接收文件夹；这里发的会等手机来拿。",
                 "Brush.Ink2", 12));
             return;
         }
         foreach (var file in _vpsList)
         {
             var item = file;
+            // 说人话的方向：发给电脑的后台正在/等着自动收，不给「下载」按钮
+            // 免得和自动接收抢同一份文件；没方向的老文件保持中性，手动处理照旧。
+            var incoming = item.Direction == "pc";
+            var state = incoming
+                ? RelayService.Shared.ReceivingCode == item.Code
+                    ? "手机发来的 · 正在接收…" : "手机发来的 · 等待接收（自动）"
+                : item.Direction == "phone" ? "已发给手机" : "中转文件";
             var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
             var remove = ActionButton("删", () => _ = DeleteVpsAsync(item), "Button.Ghost");
             remove.Padding = new Thickness(7, 0, 7, 0);
             remove.ToolTip = "从服务器上删掉";
             DockPanel.SetDock(remove, Dock.Right);
             row.Children.Add(remove);
-            var link = ActionButton("链接", () => { }, "Button.Ghost");
-            link.Padding = new Thickness(7, 0, 7, 0);
-            link.Click += (_, _) => Copy(client.DownloadUrl(item.Code), link);
-            DockPanel.SetDock(link, Dock.Right);
-            row.Children.Add(link);
-            var download = ActionButton("下载", () => _ = DownloadVpsAsync(item.Code, item.Name));
-            download.Padding = new Thickness(9, 0, 9, 0);
-            DockPanel.SetDock(download, Dock.Right);
-            row.Children.Add(download);
+            if (!incoming)
+            {
+                var share = ActionButton("分享", () => { }, "Button.Ghost");
+                share.Padding = new Thickness(7, 0, 7, 0);
+                share.ToolTip = "复制分享链接（知道链接的人就能下载，24 小时内有效）";
+                share.Click += (_, _) => Copy(client.DownloadUrl(item.Code), share);
+                DockPanel.SetDock(share, Dock.Right);
+                row.Children.Add(share);
+                var download = ActionButton("下载", () => _ = DownloadVpsAsync(item.Code, item.Name));
+                download.Padding = new Thickness(9, 0, 9, 0);
+                DockPanel.SetDock(download, Dock.Right);
+                row.Children.Add(download);
+            }
             var words = new StackPanel { Margin = new Thickness(0, 0, 8, 0),
                 VerticalAlignment = VerticalAlignment.Center };
             var name = Label(item.Name, "Brush.Ink", 13);
             name.TextWrapping = TextWrapping.NoWrap;
             name.TextTrimming = TextTrimming.CharacterEllipsis;
             words.Children.Add(name);
+            var expiry = VpsText.FormatExpiry(item.ExpiresUnix, DateTimeOffset.Now);
             words.Children.Add(Label(
-                $"{item.Code} · {VpsText.FormatBytes(item.Size)} · {VpsText.FormatExpiry(item.ExpiresUnix, DateTimeOffset.Now)}",
+                $"{state} · {VpsText.FormatBytes(item.Size)}" +
+                (expiry.Length > 0 ? $" · {expiry}" : ""),
                 "Brush.Ink3", 11));
             row.Children.Add(words);
             _vpsFilesPanel.Children.Add(row);
@@ -493,7 +434,7 @@ public sealed partial class TransferView
                     " 文件没发出去，也没有排队，连接恢复后请重新发。";
                 return;
             }
-            _vpsNote = "上传好了，24 小时内有效。";
+            _vpsNote = "已发给手机，24 小时内有效。";
             try { await RefreshVpsFilesAsync(client); }
             catch (Exception) { /* 文件已经上去了，列表刷不动不算上传失败 */ }
         });

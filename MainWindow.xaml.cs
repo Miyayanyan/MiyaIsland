@@ -100,6 +100,9 @@ public partial class MainWindow : Window
             TransferDot.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
             if (!active) QueueAutoCollapse();
         };
+        // 手机经 VPS 发来的文件后台自动收下后，和别的提醒一样在收起态说一句
+        // （局域网直传一直没有单独提醒，文件只进互传页的记录）。不主动弹开小岛。
+        if (startTimers) RelayService.Shared.FilesReceived += ShowCompact;
         IsVisibleChanged += (_,_) =>
         {
             if (!IsVisible) { _transferAfterReminder = false; TransferSurface.EndOnHide(); }

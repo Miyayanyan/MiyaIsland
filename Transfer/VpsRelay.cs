@@ -21,7 +21,12 @@ namespace MiyaIsland.Transfer;
 
 public sealed class VpsException : Exception
 {
-    public VpsException(string message) : base(message) { }
+    // 服务器回的 HTTP 状态码（网络层失败时没有）。自动接收要靠它
+    // 分清「文件已经没了（404，别再重试）」和「这轮没下成（下轮再来）」。
+    public int? StatusCode { get; }
+
+    public VpsException(string message, int? statusCode = null) : base(message) =>
+        StatusCode = statusCode;
 }
 
 public sealed class VpsStatus
@@ -44,6 +49,10 @@ public sealed class VpsFile
     [JsonPropertyName("name")] public string Name { get; set; } = "";
     [JsonPropertyName("size")] public long Size { get; set; }
     [JsonPropertyName("expires_unix")] public long ExpiresUnix { get; set; }
+    // 发给谁的："pc" = 手机发给电脑（小岛自动接收），"phone" = 小岛发给手机。
+    // 老服务器 / 没带方向上传的文件是 null（字段缺失和 JSON null 都落到这里），
+    // 这种一律不自动动它——分不清是谁的，就留给用户手动处理。
+    [JsonPropertyName("direction")] public string? Direction { get; set; }
 }
 
 public sealed class VpsInfo
@@ -291,17 +300,18 @@ public sealed class VpsClient
         }
     }
 
-    private static VpsException Failure(HttpStatusCode status, string? server) => (int)status switch
-    {
-        401 or 403 => new VpsException("令牌不对。重新复制安装时打印的那串令牌试试。"),
-        404 => new VpsException("没找到这个文件，提取码可能写错了，或者已经过期。"),
-        413 => new VpsException("文件太大，中转最多收 200 MB。"),
-        429 => new VpsException("试错太多次了，服务器先歇一会儿，过几分钟再来。"),
-        507 => new VpsException("服务器硬盘空间不够了。"),
-        // 其余的服务器自己说得更清楚（{"error": "中文"}），直接用它的话。
-        _ => new VpsException(string.IsNullOrWhiteSpace(server)
-            ? $"服务器回了 {(int)status}，稍后再试试。" : server!)
-    };
+    private static VpsException Failure(HttpStatusCode status, string? server) =>
+        new((int)status switch
+        {
+            401 or 403 => "令牌不对。重新复制安装时打印的那串令牌试试。",
+            404 => "没找到这个文件，提取码可能写错了，或者已经过期。",
+            413 => "文件太大，中转最多收 200 MB。",
+            429 => "试错太多次了，服务器先歇一会儿，过几分钟再来。",
+            507 => "服务器硬盘空间不够了。",
+            // 其余的服务器自己说得更清楚（{"error": "中文"}），直接用它的话。
+            _ => string.IsNullOrWhiteSpace(server)
+                ? $"服务器回了 {(int)status}，稍后再试试。" : server!
+        }, (int)status);
 
     private static async Task EnsureOk(HttpResponseMessage response)
     {
@@ -340,6 +350,8 @@ public sealed class VpsClient
         return await ReadJson<VpsStatus>(response).ConfigureAwait(false);
     }
 
+    // 只声明要用的 files：新服务器还会带 delivered（送达回执，手机页面在用），
+    // 老服务器没有——不声明就两种都照单全收，回执形状以后变了也不会把列表弄挂。
     private sealed class FileList
     {
         [JsonPropertyName("files")] public List<VpsFile>? Files { get; set; }
@@ -353,9 +365,19 @@ public sealed class VpsClient
         return (await ReadJson<FileList>(response).ConfigureAwait(false)).Files ?? new List<VpsFile>();
     }
 
-    public async Task DeleteAsync(string code, CancellationToken cancel = default)
+    // 用户手动删：不留回执。
+    public Task DeleteAsync(string code, CancellationToken cancel = default) =>
+        DeleteAsync(code, delivered: false, cancel);
+
+    // 自动接收落盘后的确认：服务器删掉暂存、记一张送达回执，
+    // 手机那边才知道是「已送达电脑」，不是还挂在中转上。
+    public Task AckDeliveredAsync(string code, CancellationToken cancel = default) =>
+        DeleteAsync(code, delivered: true, cancel);
+
+    private async Task DeleteAsync(string code, bool delivered, CancellationToken cancel)
     {
-        using var request = Request(HttpMethod.Delete, "/api/files/" + Uri.EscapeDataString(code));
+        using var request = Request(HttpMethod.Delete,
+            "/api/files/" + Uri.EscapeDataString(code) + (delivered ? "?delivered=1" : ""));
         using var response = await Send(request, TimeSpan.FromSeconds(5), cancel).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.NotFound) return; // 已经没了，也算删好
         await EnsureOk(response).ConfigureAwait(false);
@@ -368,8 +390,10 @@ public sealed class VpsClient
         if (!info.Exists) throw new VpsException("这个文件找不到了，可能刚被移动过。");
         if (info.Length > VpsText.MaxUploadBytes)
             throw new VpsException($"文件太大（{VpsText.FormatBytes(info.Length)}），中转最多收 200 MB。");
+        // to=phone 必须带：小岛发出去的都是给手机的。不带方向服务器只能记成
+        // 不明文件，小岛自己的自动接收又（故意）不碰不明文件，手机也认不出。
         using var request = Request(HttpMethod.Post,
-            "/api/upload?name=" + Uri.EscapeDataString(info.Name));
+            "/api/upload?name=" + Uri.EscapeDataString(info.Name) + "&to=phone");
         request.Content = new ProgressFileContent(path, info.Length, progress);
         // 服务器只要 Content-Length，不认 chunked（会回 411）；100-continue 也不用。
         request.Headers.TransferEncodingChunked = false;
