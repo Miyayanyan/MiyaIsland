@@ -32,7 +32,7 @@ public partial class SettingsWindow
         }
 
         const string install =
-            "curl -fsSL https://raw.githubusercontent.com/Miyayanyan/MiyaIsland/muse/vps-relay/server/install.sh | sudo bash";
+            "curl -fsSL https://raw.githubusercontent.com/Miyayanyan/MiyaIsland/main/server/install.sh | sudo bash";
         var command = new TextBox { Text = install, IsReadOnly = true, Width = 172,
             VerticalAlignment = VerticalAlignment.Center, FontSize = 11 };
         var copy = ActionButton("复制命令", () => { });

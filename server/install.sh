@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # MiyaIsland VPS relay -- one-command install (Ubuntu / Debian, systemd).
 #
-#   curl -fsSL https://raw.githubusercontent.com/Miyayanyan/MiyaIsland/muse/vps-relay/server/install.sh | sudo bash
+#   curl -fsSL https://raw.githubusercontent.com/Miyayanyan/MiyaIsland/main/server/install.sh | sudo bash
 #
 # Idempotent: running it again updates miya-relay.py and restarts the
 # service, but keeps the existing token, the TLS certificate (so the
@@ -21,7 +21,7 @@
 
 set -euo pipefail
 
-BASE_URL="${MIYA_RELAY_BASE_URL:-https://raw.githubusercontent.com/Miyayanyan/MiyaIsland/muse/vps-relay/server}"
+BASE_URL="${MIYA_RELAY_BASE_URL:-https://raw.githubusercontent.com/Miyayanyan/MiyaIsland/main/server}"
 PORT="${MIYA_RELAY_PORT:-8765}"
 TLS_PORT="${MIYA_RELAY_TLS_PORT:-8766}"
 INSTALL_DIR="/opt/miya-relay"

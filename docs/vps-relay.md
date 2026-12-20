@@ -36,7 +36,7 @@
 在 VPS 上粘这一行（Ubuntu / Debian + systemd）：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Miyayanyan/MiyaIsland/muse/vps-relay/server/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/Miyayanyan/MiyaIsland/main/server/install.sh | sudo bash
 ```
 
 （已经是 root 登录、机器上又没有 sudo 的话，把最后的 `sudo bash` 换成 `bash` 就行。）
@@ -129,7 +129,7 @@ cat /opt/miya-relay/token        # 忘了令牌（需要 root）
 ```json
 {
   "ok": true,
-  "hostname": "tokyo-1",
+  "hostname": "my-server",
   "uptime_s": 123456,
   "cpu_percent": 7.5,
   "mem_total_bytes": 2621440000,

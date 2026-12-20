@@ -7,7 +7,7 @@
 在 VPS 上安装：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Miyayanyan/MiyaIsland/muse/vps-relay/server/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/Miyayanyan/MiyaIsland/main/server/install.sh | sudo bash
 ```
 
 装完会打印 `ADDRESS` / `HTTPS` / `TOKEN` / `FINGERPRINT`（英文标签，防控制台乱码），
