@@ -18,6 +18,8 @@ public partial class SettingsWindow : Window
 {
     private readonly AppearanceSettings _settings;
     private readonly Action _apply;
+    // Persist the legacy 16-DIP outer origin so existing settings retain the same visible position.
+    private double PositionInset => SettingsSurface.Margin.Left - 16;
     private int _page;
     private bool _loading;
     private readonly Dictionary<int, (Button Button, Border Plate)> _navigation = [];
@@ -74,8 +76,8 @@ public partial class SettingsWindow : Window
         Closing += (_, _) =>
         {
             _changes.Stop();
-            _settings.SettingsLeft = Left;
-            _settings.SettingsTop = Top;
+            _settings.SettingsLeft = Left + PositionInset;
+            _settings.SettingsTop = Top + PositionInset;
             _apply();
         };
         ShowPage(0);
@@ -312,7 +314,10 @@ public partial class SettingsWindow : Window
     private void Window_Loaded(object sender,RoutedEventArgs e)
     {
         var area=SystemParameters.WorkArea;
-        if(_settings.SettingsLeft is double left && _settings.SettingsTop is double top && System.Windows.Forms.Screen.AllScreens.Any(s=>PositionPolicy.CanRestore(left,top,Width,Height,WindowPosition.Area(this,s)))){Left=left;Top=top;}
+        if (_settings.SettingsLeft is double left && _settings.SettingsTop is double top &&
+            System.Windows.Forms.Screen.AllScreens.Any(s => PositionPolicy.CanRestore(left + 16, top + 16,
+                Width - 2 * SettingsSurface.Margin.Left, Height - 2 * SettingsSurface.Margin.Top, WindowPosition.Area(this, s))))
+        { Left = left - PositionInset; Top = top - PositionInset; }
         else {Left=area.Left+(area.Width-Width)/2;Top=area.Top+(area.Height-Height)/2;}
     }
     private void Header_MouseDown(object sender,MouseButtonEventArgs e){if(e.LeftButton==MouseButtonState.Pressed && e.OriginalSource is not Button)DragMove();}
