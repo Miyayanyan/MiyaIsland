@@ -595,8 +595,14 @@ public partial class MainWindow : Window
 
     private double GetScale() => DesktopCompat.Clamp(_appearance.ScalePercent, 70, 160) / 100.0;
 
+    private string? _breathingKey;
     private void StartBreathingAnimation()
     {
+        // ApplyAppearance runs for many unrelated changes; restarting the
+        // clock each time snapped the breathing phase and looked like stutter.
+        var key = _appearance.AnimateIndicator() ? _appearance.BreathingSpeed : "";
+        if (key == _breathingKey) return;
+        _breathingKey = key;
         StatusIndicator.BeginAnimation(OpacityProperty, null);
         IndicatorScaleTransform.BeginAnimation(ScaleTransform.ScaleXProperty, null);
         IndicatorScaleTransform.BeginAnimation(ScaleTransform.ScaleYProperty, null);

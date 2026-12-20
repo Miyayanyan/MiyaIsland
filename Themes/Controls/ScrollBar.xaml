@@ -64,14 +64,16 @@
     </Setter.Value></Setter>
   </Style>
   <Style TargetType="{x:Type ScrollBar}">
-    <Setter Property="Width" Value="6" />
+    <!-- 布局宽度固定 8：悬停只缩放视觉层，旁边内容不再被挤动 -->
+    <Setter Property="Width" Value="8" />
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="Orientation" Value="Vertical" />
     <Setter Property="Background" Value="{DynamicResource Brush.ControlTransparent}" />
     <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
     <Setter Property="Template"><Setter.Value>
       <ControlTemplate TargetType="{x:Type ScrollBar}">
-        <Grid x:Name="Root" Background="{TemplateBinding Background}">
+        <Grid x:Name="Root" Background="{TemplateBinding Background}" RenderTransformOrigin="1,0.5">
+          <Grid.RenderTransform><ScaleTransform x:Name="RootScale" ScaleX="0.75" ScaleY="1" /></Grid.RenderTransform>
           <p:Track x:Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True"
                    Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" ViewportSize="{TemplateBinding ViewportSize}"
                    Value="{Binding Value, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
@@ -83,10 +85,10 @@
         <ControlTemplate.Triggers>
           <Trigger Property="IsMouseOver" Value="True">
             <Trigger.EnterActions><BeginStoryboard><Storyboard>
-              <DoubleAnimation Storyboard.TargetProperty="Width" To="8" Duration="0:0:0.17" DecelerationRatio=".82" />
+              <DoubleAnimation Storyboard.TargetName="RootScale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.17" DecelerationRatio=".82" />
             </Storyboard></BeginStoryboard></Trigger.EnterActions>
             <Trigger.ExitActions><BeginStoryboard><Storyboard>
-              <DoubleAnimation Storyboard.TargetProperty="Width" To="6" Duration="0:0:0.17" DecelerationRatio=".82" />
+              <DoubleAnimation Storyboard.TargetName="RootScale" Storyboard.TargetProperty="ScaleX" To="0.75" Duration="0:0:0.17" DecelerationRatio=".82" />
             </Storyboard></BeginStoryboard></Trigger.ExitActions>
           </Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Root" Property="Opacity" Value=".4" /></Trigger>

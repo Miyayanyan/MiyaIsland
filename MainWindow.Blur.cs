@@ -8,7 +8,7 @@ public partial class MainWindow
     private void UpdateBlur()
     {
         if(BackdropImage is null || _appearance is null)return;
-        _backdrop??=new BackdropCapture(this,BackdropImage,()=>_appearance.ReduceMotion?4:_expanded||_greetingVisible||_activeReminder is not null?15:8,()=>((App)Application.Current).BackgroundBlurFailed());
+        _backdrop??=new BackdropCapture(this,BackdropImage,()=>_appearance.CaptureFps(_expanded||_greetingVisible||_activeReminder is not null),()=>((App)Application.Current).BackgroundBlurFailed());
         _glassBackdrop ??= new LiquidGlassBackdrop(IslandHost, BackdropImage, _backdrop);
         _backdrop.PauseSampling = _morphing;
         _backdrop.SetEnabled(_appearance.BackgroundBlur,_appearance.HideFromCapture);
@@ -16,7 +16,7 @@ public partial class MainWindow
         var interactive = _appearance.LiquidRefraction && !_appearance.ReduceMotion && !_appearance.QuietMode;
         var motion = interactive && _morphing ? Math.Sin(Math.PI * DesktopCompat.Clamp(MorphProgress, 0, 1)) : 0;
         var lucent = ConfigureLucent(_backdrop.Enabled && _appearance.LiquidRefraction && _appearance.LucentGlass,
-            interactive, motion);
+            interactive, motion, material: _appearance);
         _backdrop.SetLucentBlur(lucent ? _appearance.BlurStrength : 0);
         bool wasLucent = ClassicFinish.Visibility == Visibility.Collapsed;
         if (lucent && wasLucent) return;

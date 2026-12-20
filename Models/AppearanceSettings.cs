@@ -10,6 +10,20 @@ public sealed class AppearanceSettings
     public bool LucentGlass { get; set; }
     public bool GlassMusicWave { get; set; } = true;
     public double BlurStrength { get; set; } = 50;
+    // Lucent material editor. 100 reproduces the previous fixed optics exactly.
+    public double GlassRefraction { get; set; } = 100;
+    public double GlassDispersion { get; set; } = 100;
+    public double GlassHighlight { get; set; } = 100;
+    public double GlassSaturation { get; set; } = 100;
+    // "High" | "Balanced" | "Eco" - backdrop sampling rate only; the WPF
+    // clock (breathing, morph, hover) always runs at display rate.
+    public string GlassQuality { get; set; } = "Balanced";
+    public int CaptureFps(bool active) => ReduceMotion ? 4 : GlassQuality switch
+    {
+        "High" => active ? 30 : 15,
+        "Eco" => active ? 8 : 4,
+        _ => active ? 15 : 8
+    };
     public bool HideFromCapture { get; set; }
 
     public bool IsHiddenFromCapture() => HideFromCapture;

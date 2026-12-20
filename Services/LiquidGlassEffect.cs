@@ -24,6 +24,7 @@ internal sealed class LiquidGlassEffect : ShaderEffect
     private static readonly DependencyProperty OpticsProperty = RegisterConstant("Optics", 2);
     private static readonly DependencyProperty PointerProperty = RegisterConstant("Pointer", 3);
     private static readonly DependencyProperty AspectProperty = RegisterConstant("Aspect", 4);
+    private static readonly DependencyProperty MaterialProperty = RegisterConstant("Material", 5);
 
     public LiquidGlassEffect() : this(false) { }
 
@@ -44,6 +45,7 @@ internal sealed class LiquidGlassEffect : ShaderEffect
         UpdateShaderValue(OpticsProperty);
         UpdateShaderValue(PointerProperty);
         UpdateShaderValue(AspectProperty);
+        SetMaterial(100, 100, 100, 100);
     }
 
     private static DependencyProperty RegisterConstant(string name, int index) =>
@@ -65,6 +67,14 @@ internal sealed class LiquidGlassEffect : ShaderEffect
             ? new Point4D(radius - halfWidth, radius - halfHeight, 1 / Math.Max(1, radius), 0)
             : new Point4D(1 / halfWidth, 1 / halfHeight, 0, 0));
     }
+
+    // Percent sliders; 100/100/100/100 is the pre-editor fixed material.
+    public void SetMaterial(double refraction, double dispersion, double highlight, double saturation) =>
+        SetValue(MaterialProperty, new Point4D(
+            DesktopCompat.Clamp(refraction, 0, 200) / 100,
+            DesktopCompat.Clamp(dispersion, 0, 200) / 100,
+            DesktopCompat.Clamp(highlight, 0, 200) / 100,
+            DesktopCompat.Clamp(saturation, 0, 200) / 100));
 
     public void SetPointer(Point point, double intensity) =>
         SetValue(PointerProperty, new Point4D(point.X, point.Y, intensity, 0));

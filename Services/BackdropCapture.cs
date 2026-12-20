@@ -99,7 +99,7 @@ public sealed class BackdropCapture : IDisposable
     }
     private bool CanCapture => !_disposed && _enabled && _handle != IntPtr.Zero &&
         _window.IsVisible && _window.WindowState != WindowState.Minimized;
-    private TimeSpan Interval => TimeSpan.FromSeconds(1d / DesktopCompat.Clamp(_fps(), 1, _hide ? 30 : 8));
+    private TimeSpan Interval => TimeSpan.FromSeconds(1d / DesktopCompat.Clamp(_fps(), 1, _hide ? 30 : 15));
     // All visible glass windows on this dispatcher share one compositor wait.
     [ThreadStatic] private static HashSet<BackdropCapture>? _visible;
     private void UpdateRunning()
@@ -117,16 +117,31 @@ public sealed class BackdropCapture : IDisposable
         System.Diagnostics.Trace.TraceWarning("Backdrop capture: "+ex.Message);
         Fail();
     }
-    private bool _pending;
+    private bool _pending, _grabbing, _releasePending;
+    private ulong _lastHash;
+    private bool _hasHash;
     private async void Tick(object? sender,EventArgs e)
     {
         if (!CanCapture) { UpdateRunning(); return; }
         if (_timer.Interval != Interval) _timer.Interval = Interval;
         if (PauseSampling || _pending) return;
-        if (_hide || _visible == null)
+        if (_visible == null && !_hide)
         {
             try { CaptureFrame(); }
             catch(Exception ex) when(Recoverable(ex)) { Failed(ex); }
+            return;
+        }
+        if (_hide)
+        {
+            _pending = true;
+            try
+            {
+                var job = PrepareCapture();
+                var hash = await Task.Run(() => GrabPixels(job));
+                Publish(job, hash);
+            }
+            catch(Exception ex) when(Recoverable(ex)) { if (CanCapture) Failed(ex); }
+            finally { _pending = false; FinishRelease(); }
             return;
         }
         var batch = _visible.Where(c => c.CanCapture && !c._hide && !c.PauseSampling && !c._pending).ToArray();
@@ -142,11 +157,25 @@ public sealed class BackdropCapture : IDisposable
             // The compositor may need a full refresh cycle. Wait off the input thread.
             // All HWND state, GDI buffers and WPF objects stay on the dispatcher.
             Marshal.ThrowExceptionForHR(await Task.Run(DwmFlush));
+            // GDI BitBlt/StretchBlt + change hash run off the UI thread, so a
+            // desktop sample can no longer stall breathing/morph/hover frames.
+            // Allocation and WriteableBitmap upload stay on the dispatcher.
+            var jobs = new List<(BackdropCapture Capture, CaptureJob Job)>();
             foreach (var c in batch)
             {
                 if (errors.ContainsKey(c) || !c.CanCapture || c.PauseSampling || c._affinityApplied != true) continue;
-                try { c.ReadDesktop(); }
+                try { jobs.Add((c, c.PrepareCapture())); }
                 catch (Exception ex) when (Recoverable(ex)) { errors[c] = ex; }
+            }
+            var hashes = await Task.Run(() => jobs.Select(j =>
+            {
+                try { return (j.Capture, j.Job, Hash: (ulong?)j.Capture.GrabPixels(j.Job), Error: (Exception?)null); }
+                catch (Exception ex) when (Recoverable(ex)) { return (j.Capture, j.Job, Hash: null, Error: ex); }
+            }).ToArray());
+            foreach (var (c, job, hash, error) in hashes)
+            {
+                if (error != null) errors[c] = error;
+                else if (hash is ulong h && c.CanCapture) c.Publish(job, h);
             }
         }
         catch (Exception ex) when (Recoverable(ex)) { foreach (var c in batch) errors[c] = ex; }
@@ -155,6 +184,7 @@ public sealed class BackdropCapture : IDisposable
             foreach (var c in batch)
             {
                 c._pending = false;
+                c.FinishRelease();
                 if (c._disposed) continue;
                 if (!c.ApplyAffinity(c._hide)) errors[c] = new Win32Exception();
                 if (!c.CanCapture || c._timer.IsEnabled) continue;
@@ -181,24 +211,66 @@ public sealed class BackdropCapture : IDisposable
             if (!ApplyAffinity(false)) throw new Win32Exception();
         }
     }
+    private readonly record struct CaptureJob(NativeRect Rect, int Width, int Height, WriteableBitmap Bitmap);
     private void ReadDesktop()
+    {
+        var job = PrepareCapture();
+        Publish(job, GrabPixels(job));
+    }
+    // Dispatcher only: window rect and buffer (re)allocation.
+    private CaptureJob PrepareCapture()
     {
         if(!GetWindowRect(_handle,out var rect))throw new Win32Exception();
         var width=rect.Right-rect.Left;var height=rect.Bottom-rect.Top;
         if(width<1 || height<1 || width>16000 || height>16000)throw new InvalidOperationException("Invalid capture dimensions");
         if(width!=_width || height!=_height || _scale!=_allocatedScale)Allocate(width,height);
-        var screen=GetDC(IntPtr.Zero);if(screen==IntPtr.Zero)throw new Win32Exception();
+        _grabbing = true;
+        return new CaptureJob(rect, width, height, _bitmap!);
+    }
+    // Any thread: native GDI only, no WPF objects touched. Returns an FNV-1a
+    // hash of the downsampled pixels so unchanged desktops skip the upload
+    // and the shader re-render entirely (Lucent's change-detection idea,
+    // without a wgpu runtime in the exe).
+    private ulong GrabPixels(CaptureJob job)
+    {
         try
         {
-            // Coordinates are physical virtual-desktop pixels, including negative monitor origins.
-            if(!BitBlt(_fullDc,0,0,width,height,screen,rect.Left,rect.Top,0x00CC0020))throw new Win32Exception();
-            if(!StretchBlt(_smallDc,0,0,_smallWidth,_smallHeight,_fullDc,0,0,width,height,0x00CC0020))throw new Win32Exception();
-            GdiFlush();
+            var screen=GetDC(IntPtr.Zero);if(screen==IntPtr.Zero)throw new Win32Exception();
+            try
+            {
+                if(!BitBlt(_fullDc,0,0,job.Width,job.Height,screen,job.Rect.Left,job.Rect.Top,0x00CC0020))throw new Win32Exception();
+                if(!StretchBlt(_smallDc,0,0,_smallWidth,_smallHeight,_fullDc,0,0,job.Width,job.Height,0x00CC0020))throw new Win32Exception();
+                GdiFlush();
+            }
+            finally {ReleaseDC(IntPtr.Zero,screen);}
+            ulong hash = 14695981039346656037UL;
+            int count = _smallWidth * _smallHeight;
+            for (int i = 0; i < count; i++)
+            {
+                hash ^= (uint)Marshal.ReadInt32(_pixels, i * 4);
+                hash *= 1099511628211UL;
+            }
+            return hash;
+        }
+        finally { _grabbing = false; }
+    }
+    // Dispatcher only.
+    private void Publish(CaptureJob job, ulong hash)
+    {
+        if (_disposed || _bitmap != job.Bitmap || _pixels == IntPtr.Zero) return;
+        if (!_hasHash || hash != _lastHash || _image.Source != _bitmap)
+        {
             _bitmap!.WritePixels(new Int32Rect(0,0,_smallWidth,_smallHeight),_pixels,checked(_smallWidth*_smallHeight*4),_smallWidth*4);
             if (_image.Source != _bitmap) _image.Source = _bitmap;
-            FrameCount++;
+            _lastHash = hash; _hasHash = true;
         }
-        finally {ReleaseDC(IntPtr.Zero,screen);}
+        FrameCount++;
+    }
+    private void FinishRelease()
+    {
+        if (!_releasePending || _grabbing) return;
+        _releasePending = false;
+        ReleaseBuffers();
     }
     private void Allocate(int width,int height)
     {
@@ -226,6 +298,9 @@ public sealed class BackdropCapture : IDisposable
     }
     private void ReleaseBuffers()
     {
+        // Never free GDI buffers under a background grab; FinishRelease retries.
+        if (_grabbing) { _releasePending = true; return; }
+        _hasHash = false;
         if(_fullOld!=IntPtr.Zero && _fullDc!=IntPtr.Zero)SelectObject(_fullDc,_fullOld);
         if(_smallOld!=IntPtr.Zero && _smallDc!=IntPtr.Zero)SelectObject(_smallDc,_smallOld);
         if(_fullBitmap!=IntPtr.Zero)DeleteObject(_fullBitmap);if(_smallBitmap!=IntPtr.Zero)DeleteObject(_smallBitmap);
