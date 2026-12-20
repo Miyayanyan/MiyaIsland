@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Media.Animation;
 using MiyaIsland.Services;
 using MouseEventArgs = System.Windows.Input.MouseEventArgs;
@@ -26,10 +27,24 @@ public partial class MainWindow
         if (_equalizerPlaying == animate) return;
         UpdateAvatarGeometry();
         _equalizerPlaying = animate;
-        if (animate)
-            foreach (var (bar, height) in new[] { (Bar1, 5d), (Bar2, 11d), (Bar3, 7d) })
-                bar.BeginAnimation(HeightProperty, new DoubleAnimation(4, height, TimeSpan.FromMilliseconds(450 + height*20)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
-        else foreach (var bar in new[] { Bar1, Bar2, Bar3 }) bar.BeginAnimation(HeightProperty, null);
+        // ScaleY, never Height: animating Height invalidated layout for the
+        // whole island host on every frame while music played, which dragged
+        // the breathing light and everything else with it.
+        foreach (var (bar, height) in new[] { (Bar1, 5d), (Bar2, 11d), (Bar3, 7d) })
+        {
+            if (bar.RenderTransform is not ScaleTransform scale)
+            {
+                scale = new ScaleTransform();
+                bar.RenderTransform = scale;
+                bar.RenderTransformOrigin = new Point(.5, .5);
+                bar.UseLayoutRounding = false;
+                bar.SnapsToDevicePixels = false;
+            }
+            if (animate)
+                scale.BeginAnimation(ScaleTransform.ScaleYProperty,
+                    new DoubleAnimation(4 / height, 1, TimeSpan.FromMilliseconds(450 + height*20)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
+            else { scale.BeginAnimation(ScaleTransform.ScaleYProperty, null); scale.ScaleY = 1; }
+        }
     }
     private void UpdatePillSummary()
     {

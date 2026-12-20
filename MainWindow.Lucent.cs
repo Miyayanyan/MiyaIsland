@@ -11,7 +11,7 @@ public partial class MainWindow
 {
     private LucentProfile? _profile;
     private LiquidGlassEffect? _lucent;
-    private bool _lucentRendering, _lucentWired;
+    private bool _lucentRendering, _lucentWired, _lucentLeaving;
     private TimeSpan? _lastLucentFrame;
     private double _volumeSampleAge, _volumeSample;
     private RectangleGeometry? _restContour;
@@ -54,7 +54,7 @@ public partial class MainWindow
         {
             _lucentWired = true;
             IslandHost.MouseEnter += (_, _) => WakeLucent();
-            IslandHost.MouseLeave += (_, _) => RestLucent();
+            IslandHost.MouseLeave += (_, _) => LeaveLucent();
             IslandHost.AddHandler(Mouse.PreviewMouseMoveEvent, new MouseEventHandler((_, _) => WakeLucent()), true);
             IslandHost.AddHandler(Mouse.PreviewMouseDownEvent, new MouseButtonEventHandler((_, _) => WakeLucent()), true);
             IslandHost.AddHandler(Mouse.PreviewMouseUpEvent, new MouseButtonEventHandler((_, _) => WakeLucent()), true);
@@ -69,6 +69,7 @@ public partial class MainWindow
         LucentImage.Height = height;
         LucentTexture.Viewbox = new Rect(0, 0, 1, height / CanvasHeight);
         _lucent!.SetLens(new Size(CanvasWidth, height), _glassBox, shape.Radius, _appearance.BlurStrength, motion);
+        _lucent.SetMaterial(_appearance.GlassRefraction, _appearance.GlassDispersion, _appearance.GlassHighlight, _appearance.GlassSaturation);
 
         if (_restContour == null || _restContour.Rect != _glassBox || _restContour.RadiusX != shape.Radius)
         {
@@ -85,7 +86,18 @@ public partial class MainWindow
 
     private void WakeLucent()
     {
+        if (IslandHost.IsMouseOver) _lucentLeaving = false;
         if (!_animateGlass || !IsVisible || _morphing || !IslandHost.IsMouseOver || _lucentRendering) return;
+        _lucentRendering = true;
+        CompositionTarget.Rendering += TickLucent;
+    }
+
+    // 鼠标离开时不瞬间复位：让水滴、高光和音乐波纹在约 0.3 秒内自然落回去。
+    private void LeaveLucent()
+    {
+        if (_hover == 0 || !_animateGlass || !IsVisible || _morphing) { RestLucent(); return; }
+        _lucentLeaving = true;
+        if (_lucentRendering) return;
         _lucentRendering = true;
         CompositionTarget.Rendering += TickLucent;
     }
@@ -107,6 +119,7 @@ public partial class MainWindow
             _profile.Draw(_glassBox, _currentShape.Radius, 0, 0, 0, 0, 0);
             _lucent.SetPointer(default, 0);
         }
+        _lucentLeaving = false;
         _hover = _peak = _lean = _volumeSample = 0;
         _volumeSampleAge = 1;
         _cursor = default;
@@ -116,17 +129,13 @@ public partial class MainWindow
 
     private void TickLucent(object? sender, EventArgs args)
     {
-        if (!_animateGlass || !IsVisible || _morphing || _backdrop?.Enabled != true || !IslandHost.IsMouseOver)
+        if (!_animateGlass || !IsVisible || _morphing || _backdrop?.Enabled != true)
         {
             RestLucent();
             return;
         }
         var next = Mouse.GetPosition(IslandCanvas);
-        if (_restContour?.FillContains(next) != true)
-        {
-            RestLucent();
-            return;
-        }
+        if (!IslandHost.IsMouseOver || _restContour?.FillContains(next) != true) _lucentLeaving = true;
 
         var now = ((RenderingEventArgs)args).RenderingTime;
         if (_lastLucentFrame == now) return;
@@ -134,6 +143,19 @@ public partial class MainWindow
             ? DesktopCompat.Clamp((now - last).TotalSeconds, .001, .05) : 1d / 60;
         _lastLucentFrame = now;
         double Blend(double rate) => 1 - Math.Exp(-rate * dt);
+        if (_lucentLeaving)
+        {
+            _hover = Lerp(_hover, 0, Blend(10));
+            _peak = Lerp(_peak, 0, Blend(8));
+            _lean = Lerp(_lean, 0, Blend(10));
+            _phase += dt;
+            if (_hover < .004) { RestLucent(); return; }
+            var fading = _profile!.Draw(_glassBox, _currentShape.Radius, _cursor.X, _hover, _lean, _peak, _phase);
+            LucentBody.Clip = LucentEdge.Data = LucentGlint.Data = fading;
+            _lucent!.SetPointer(_cursor, _hover);
+            LucentGlint.Opacity = Math.Min(1, _hover * .88);
+            return;
+        }
         double target = Mouse.LeftButton == MouseButtonState.Pressed ? 1.42 : 1;
         if (_hover == 0) _cursor = next;
         var delta = next - _cursor;

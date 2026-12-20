@@ -10,7 +10,10 @@ namespace MiyaIsland;
 public partial class FloatingLyricsWindow : Window
 {
     // 胶囊尺寸（单行 / 双行）和画布四周的阴影边距。保存的位置是胶囊本身的位置，与 v0.6.1 兼容。
-    private const double LyricWidth = 560;
+    // 宽度可以拖两端改（FloatingLyricsWindow.Resize.cs），高度永远不变。
+    private double _lyricWidth = 560;
+    private double LyricWidth => _lyricWidth;
+    private bool _hasTranslation;
     private const double CollapsedHeight = 44;
     private const double ExpandedHeight = 76;
     private const double CanvasMargin = 16;
@@ -199,6 +202,8 @@ public partial class FloatingLyricsWindow : Window
     private void UpdateLockVisual()
     {
         LyricBorder.Cursor = _isLocked ? Cursors.Arrow : Cursors.SizeAll;
+        // 锁定就连长度也一起锁：两端把手直接不接鼠标，免得光标还像能拖。
+        LyricResizeLeft.IsHitTestVisible = LyricResizeRight.IsHitTestVisible = !_isLocked;
     }
 
     private void ToggleExpanded()
@@ -224,7 +229,10 @@ public partial class FloatingLyricsWindow : Window
             "歌词获取失败，可稍后重试或导入 LRC" => "可稍后重试或导入 LRC",
             _ => state.NextLine
         };
-        UpdateLyrics(current, next);
+        if (_hasTranslation != state.HasTranslation) { _hasTranslation = state.HasTranslation; ApplyPreferences(); }
+        // 第二行只有一个位置：有译文先给译文（它和当前句是一对），这句没译文时才轮到下一句。
+        var translation = state.HasSession && _preferences.LyricShowTranslation ? state.CurrentTranslation : "";
+        UpdateLyrics(current, translation.Length > 0 ? translation : _preferences.LyricShowNext ? next : "");
         SetCover(state.Cover);
     }
     private void Close_Click(object sender, RoutedEventArgs e) => HideRequested?.Invoke();

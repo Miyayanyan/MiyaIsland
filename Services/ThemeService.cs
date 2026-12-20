@@ -21,8 +21,8 @@ public static class ThemeService
         void White(string key,double a)=>Brush(key,255,255,255,a);
         Brush("Brush.IslandBase",p.R,p.G,p.B,p.Opacity*(settings.BackgroundBlur?.6:1));
         resources["IslandBackground"]=resources["Brush.IslandBase"];
-        var settingsOpacity = settings.BackgroundBlur ? (p.Light ? .42 : .55) : Math.Max(.9,p.Opacity);
-        Brush("Brush.SettingsBase",p.Clear?(byte)22:p.R,p.Clear?(byte)20:p.G,p.Clear?(byte)30:p.B,settingsOpacity);
+        // Settings keeps its theme tint but never shows unblurred desktop pixels through text.
+        Brush("Brush.SettingsBase",p.Clear?(byte)22:p.R,p.Clear?(byte)20:p.G,p.Clear?(byte)30:p.B);
         Brush("Brush.PopupBase",p.Clear?(byte)22:p.R,p.Clear?(byte)20:p.G,p.Clear?(byte)30:p.B,Math.Max(.9,p.Opacity));
         var r=p.Light?(byte)42:(byte)255;var g=p.Light?(byte)34:(byte)255;var b=p.Light?(byte)48:(byte)255;
         Brush("Brush.Ink",r,g,b);

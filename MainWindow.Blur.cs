@@ -8,7 +8,7 @@ public partial class MainWindow
     private void UpdateBlur()
     {
         if(BackdropImage is null || _appearance is null)return;
-        _backdrop??=new BackdropCapture(this,BackdropImage,()=>_appearance.ReduceMotion?4:_expanded||_greetingVisible||_activeReminder is not null?15:8,()=>((App)Application.Current).BackgroundBlurFailed());
+        _backdrop??=new BackdropCapture(this,BackdropImage,()=>_appearance.CaptureFps(_expanded||_greetingVisible||_activeReminder is not null),()=>((App)Application.Current).BackgroundBlurFailed());
         _glassBackdrop ??= new LiquidGlassBackdrop(IslandHost, BackdropImage, _backdrop);
         _backdrop.PauseSampling = _morphing;
         _backdrop.SetEnabled(_appearance.BackgroundBlur,_appearance.HideFromCapture);
@@ -17,14 +17,14 @@ public partial class MainWindow
         var motion = interactive && _morphing ? Math.Sin(Math.PI * DesktopCompat.Clamp(MorphProgress, 0, 1)) : 0;
         var lucent = ConfigureLucent(_backdrop.Enabled && _appearance.LiquidRefraction && _appearance.LucentGlass,
             interactive, motion);
-        _backdrop.SetLucentBlur(lucent ? _appearance.BlurStrength : 0);
+        _backdrop.SetLucentBlur(_appearance.BlurStrength, lucent, _appearance.GlassQuality);
         bool wasLucent = ClassicFinish.Visibility == Visibility.Collapsed;
         if (lucent && wasLucent) return;
         ClassicFinish.Visibility = ShadowPlate.Visibility = lucent ? Visibility.Collapsed : Visibility.Visible;
         if (!lucent) BackdropImage.Margin = new Thickness(-x, -CanvasMargin, 0, 0);
         BackdropLayer.Visibility = !lucent && _backdrop.Enabled ? Visibility.Visible : Visibility.Collapsed;
         _glassBackdrop.Update(new Rect(x, CanvasMargin, _currentShape.Width, _currentShape.Height),
-            _currentShape.Radius, _appearance.BlurStrength, !lucent && _appearance.LiquidRefraction, interactive, motion);
+            _currentShape.Radius, _appearance.BlurStrength, !lucent && _appearance.LiquidRefraction, interactive, motion, material: _appearance);
     }
     public void NotifyBackdropFailure() => ShowCompact("背景模糊暂时不可用");
 }

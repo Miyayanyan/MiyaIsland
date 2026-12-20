@@ -76,8 +76,8 @@ public partial class App : Application
         { _settingsWindow = new SettingsWindow(_appearance, ApplySharedSettings); _settingsWindow.Closed += (_, _) => _settingsWindow = null; }
         _settingsWindow.Show(); _settingsWindow.Activate();
     }
-    public void ApplySharedSettings() { ThemeService.Apply(_appearance); _island?.RefreshAppearance(); ApplyLyricsSettings(); _settingsWindow?.ApplyBackdrop(); SaveSettings(); }
-    public void SettingsChangedFromIsland() { _settingsWindow?.Refresh(); _settingsWindow?.ApplyBackdrop(); ApplyLyricsSettings(); }
+    public void ApplySharedSettings() { ThemeService.Apply(_appearance); _island?.RefreshAppearance(); ApplyLyricsSettings(); _settingsWindow?.ApplyCapturePreference(); SaveSettings(); }
+    public void SettingsChangedFromIsland() { _settingsWindow?.Refresh(); _settingsWindow?.ApplyCapturePreference(); ApplyLyricsSettings(); }
     public void BackgroundBlurFailed()
     {
         _appearance.BackgroundBlur=false;ApplySharedSettings();_island?.NotifyBackdropFailure();

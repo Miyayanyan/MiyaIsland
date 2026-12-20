@@ -1,13 +1,35 @@
 <UserControl FontFamily="{StaticResource Font.UI}" FontWeight="Normal" FontSize="{StaticResource FontSize.Body}" x:Class="MiyaIsland.Controls.TasksView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="clr-namespace:MiyaIsland.Controls">
   <Grid>
-    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-    <Grid Margin="0,0,0,8">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+    <!-- 专注计时：一条小胶囊，左边时间、中间选时长、右边开始/暂停和重置；底下细进度。 -->
+    <Border Background="{DynamicResource Brush.Lens}" BorderBrush="{DynamicResource Brush.LensBorder}" BorderThickness="1" CornerRadius="13" Padding="10,5" Margin="0,0,0,8">
+      <StackPanel>
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <c:IslandText x:Name="FocusTimeText" Text="25:00" FontSize="18" Foreground="{DynamicResource Brush.Ink}" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
+            <Button x:Name="FocusPhaseButton" Content="专注" Style="{StaticResource Button.Ghost}" Margin="4,0,0,0" Padding="6,2" ToolTip="点一下在专注 / 休息之间换" Click="FocusPhase_Click"/>
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <RadioButton Style="{StaticResource TaskSegment}" x:Name="Focus15" Content="15" Tag="15" GroupName="FocusMinutes" ToolTip="专注 15 分钟，休息 3 分钟" Checked="FocusMinutes_Checked"/>
+            <RadioButton Style="{StaticResource TaskSegment}" x:Name="Focus25" Content="25" Tag="25" GroupName="FocusMinutes" Margin="6,0" IsChecked="True" ToolTip="专注 25 分钟，休息 5 分钟" Checked="FocusMinutes_Checked"/>
+            <RadioButton Style="{StaticResource TaskSegment}" x:Name="Focus50" Content="50" Tag="50" GroupName="FocusMinutes" ToolTip="专注 50 分钟，休息 10 分钟" Checked="FocusMinutes_Checked"/>
+          </StackPanel>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button x:Name="FocusToggleButton" Style="{StaticResource Button.Lens}" Width="30" Height="30" Margin="0" Padding="0" ToolTip="开始 / 暂停" AutomationProperties.Name="开始或暂停专注计时" Click="FocusToggle_Click"><c:IconView x:Name="FocusToggleIcon" Width="13" Height="13" Data="{StaticResource Icon.Play}"/></Button>
+            <Button Content="重置" Style="{StaticResource Button.Ghost}" Margin="4,0,0,0" Padding="6,2" Click="FocusReset_Click"/>
+          </StackPanel>
+        </Grid>
+        <ProgressBar x:Name="FocusProgress" Height="3" Maximum="100" Margin="0,5,0,1" AutomationProperties.Name="专注进度"/>
+      </StackPanel>
+    </Border>
+    <Grid Grid.Row="1" Margin="0,0,0,8">
       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
       <TextBox x:Name="TitleInput" c:Placeholder.Text="添加任务…" KeyDown="Title_KeyDown"/>
       <Button x:Name="TimeButton" Grid.Column="1" MaxWidth="132" Content="不提醒" Click="Time_Click" Margin="4,0"/>
       <Button Grid.Column="2" Style="{StaticResource Button.Primary}" Width="32" Padding="0" Click="Add_Click"><c:IconView Width="16" Height="16" Data="{StaticResource Icon.Add}"/></Button>
     </Grid>
-    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Style="{DynamicResource ScrollViewer.Controls}">
+    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Style="{DynamicResource ScrollViewer.Controls}">
       <StackPanel><StackPanel x:Name="ActiveRows"/><c:IslandText x:Name="EmptyHint" Text="还没有任务，在上面写一件吧" Foreground="{DynamicResource Brush.Ink3}" Margin="0,16"/>
         <Grid x:Name="CompletedHeader"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <Button x:Name="CompletedToggle" Content="已完成 (0)" Style="{StaticResource Button.Ghost}" HorizontalAlignment="Left" Click="Completed_Click"/>

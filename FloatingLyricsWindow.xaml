@@ -112,6 +112,24 @@
           </Grid>
         </Grid>
       </Border>
+
+      <!-- 两端把手：只横向拉长/缩短胶囊，高度不变；悬停时才露出一小条。双击恢复默认长度。 -->
+      <Border x:Name="LyricResizeLeft" Width="12" HorizontalAlignment="Left" Background="Transparent" Cursor="SizeWE"
+              ToolTip="拖动调整长度，双击恢复默认"
+              PreviewMouseLeftButtonDown="LyricResize_PreviewMouseLeftButtonDown" MouseMove="LyricResize_MouseMove"
+              MouseLeftButtonUp="LyricResize_MouseLeftButtonUp" LostMouseCapture="LyricResize_LostMouseCapture"
+              MouseEnter="LyricResize_MouseEnter" MouseLeave="LyricResize_MouseLeave">
+        <Border x:Name="LyricResizeLeftGrip" Width="3" Height="18" CornerRadius="2" Opacity="0" IsHitTestVisible="False"
+                Background="{DynamicResource Brush.Ink3}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+      </Border>
+      <Border x:Name="LyricResizeRight" Width="12" HorizontalAlignment="Right" Background="Transparent" Cursor="SizeWE"
+              ToolTip="拖动调整长度，双击恢复默认"
+              PreviewMouseLeftButtonDown="LyricResize_PreviewMouseLeftButtonDown" MouseMove="LyricResize_MouseMove"
+              MouseLeftButtonUp="LyricResize_MouseLeftButtonUp" LostMouseCapture="LyricResize_LostMouseCapture"
+              MouseEnter="LyricResize_MouseEnter" MouseLeave="LyricResize_MouseLeave">
+        <Border x:Name="LyricResizeRightGrip" Width="3" Height="18" CornerRadius="2" Opacity="0" IsHitTestVisible="False"
+                Background="{DynamicResource Brush.Ink3}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+      </Border>
     </Grid>
   </Grid>
 </Window>

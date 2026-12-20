@@ -397,6 +397,9 @@ public partial class MainWindow : Window
             ? DesktopCompat.Clamp(state.Position.TotalSeconds / state.Duration.TotalSeconds * 100, 0, 100) : 0;
         PlaybackTimeText.Text = $"{FormatTime(state.Position)} / {FormatTime(state.Duration)}";
         PreviousLyricText.Text = state.PreviousLine; CurrentLyricText.Text = state.CurrentLine; NextLyricText.Text = state.NextLine;
+        // 译文只在有的时候占一行，没有译文的歌布局和原来一模一样。
+        TranslationLyricText.Text = _appearance.LyricShowTranslation ? state.CurrentTranslation : "";
+        TranslationLyricText.Visibility = TranslationLyricText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         var canRetry = _music.CanRetryLyrics;
         if (canRetry) NextLyricText.Text = "轻点重试";
         LyricWell.Cursor = canRetry ? Cursors.Hand : null;
@@ -595,8 +598,14 @@ public partial class MainWindow : Window
 
     private double GetScale() => DesktopCompat.Clamp(_appearance.ScalePercent, 70, 160) / 100.0;
 
+    private string? _breathingKey;
     private void StartBreathingAnimation()
     {
+        // ApplyAppearance runs for many unrelated changes; restarting the
+        // clock each time snapped the breathing phase and looked like stutter.
+        var key = _appearance.AnimateIndicator() ? _appearance.BreathingSpeed : "";
+        if (key == _breathingKey) return;
+        _breathingKey = key;
         StatusIndicator.BeginAnimation(OpacityProperty, null);
         IndicatorScaleTransform.BeginAnimation(ScaleTransform.ScaleXProperty, null);
         IndicatorScaleTransform.BeginAnimation(ScaleTransform.ScaleYProperty, null);
@@ -626,9 +635,15 @@ public partial class MainWindow : Window
             RepeatBehavior = RepeatBehavior.Forever,
             EasingFunction = ease
         };
+        // WPF's animation clock defaults to 60 fps even on faster displays.
+        // These are Opacity/RenderTransform only (no layout), so let the
+        // breathing follow a 120 Hz screen; on 60 Hz this changes nothing.
+        var scaleY = scaleAnimation.Clone();
+        foreach (var animation in new[] { opacityAnimation, scaleAnimation, scaleY })
+            Timeline.SetDesiredFrameRate(animation, 120);
         StatusIndicator.BeginAnimation(OpacityProperty, opacityAnimation);
         IndicatorScaleTransform.BeginAnimation(ScaleTransform.ScaleXProperty, scaleAnimation);
-        IndicatorScaleTransform.BeginAnimation(ScaleTransform.ScaleYProperty, scaleAnimation.Clone());
+        IndicatorScaleTransform.BeginAnimation(ScaleTransform.ScaleYProperty, scaleY);
     }
 
     private static SolidColorBrush BrushFromHex(string value, Color fallback)
