@@ -13,7 +13,7 @@ using MiyaIsland.Services;
 
 namespace MiyaIsland.Controls;
 
-public sealed class TransferView : Grid
+public sealed partial class TransferView : Grid
 {
     internal static string Inbox => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
         "Downloads", "MiyaIsland");
@@ -29,7 +29,7 @@ public sealed class TransferView : Grid
     private bool _showHelp;
     private bool _networkOpen;
     private bool _picking;
-    public bool HoldOpen => _starting || _session != null || _networkOpen || _picking;
+    public bool HoldOpen => _starting || _session != null || _networkOpen || _picking || _vpsBusy;
     public event Action<bool>? SessionChanged;
 
     public TransferView()
@@ -47,6 +47,8 @@ public sealed class TransferView : Grid
 
     public void Visit()
     {
+        // VPS 页每次进来都重建：设置里刚改的地址/令牌立刻生效，状态也重新拉。
+        if (_vpsMode) { BuildTransfer(); return; }
         if (_session == null || _status == null) BuildTransfer();
         else UpdateTransfer();
     }
@@ -82,7 +84,7 @@ public sealed class TransferView : Grid
         catch (Exception) { button.Content = "重试复制"; }
     }
 
-    private static Image Qr(string link)
+    private static Image Qr(string link, double size = 147)
     {
         using var data = QRCodeGenerator.GenerateQrCode(link, QRCodeGenerator.ECCLevel.M);
         using var code = new PngByteQRCode(data);
@@ -93,7 +95,7 @@ public sealed class TransferView : Grid
         bitmap.StreamSource = bytes;
         bitmap.EndInit();
         bitmap.Freeze();
-        var image = new Image { Width = 147, Height = 147, Source = bitmap, Margin = new Thickness(0, 1, 14, 0) };
+        var image = new Image { Width = size, Height = size, Source = bitmap, Margin = new Thickness(0, 1, 14, 0) };
         RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.NearestNeighbor);
         return image;
     }
@@ -133,7 +135,7 @@ public sealed class TransferView : Grid
             if (!StillAvailable(_binding))
                 _ = StopTransfer("网络已切换，请重新开启并扫码。");
         }
-        else if (IsVisible) BuildTransfer();
+        else if (IsVisible && !_vpsMode) BuildTransfer();
     }
 
     private static bool StillAvailable(LocalNetwork chosen)
@@ -205,6 +207,9 @@ public sealed class TransferView : Grid
         _status = _check = null;
         _shownRevision = -1;
         _connected = _session?.Paired == true;
+        if (_vpsMode) { BuildVps(); return; }
+        _vpsTimer.Stop();
+        _body.Children.Add(ModeSegment());
         if (_session is not { } session) { BuildNetworkChoice(); return; }
 
         var top = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
@@ -336,6 +341,8 @@ public sealed class TransferView : Grid
 
     private void UpdateTransfer()
     {
+        // 在 VPS 页时局域网会话照常在后台跑，但别把界面拽回去；切回来再同步。
+        if (_vpsMode) return;
         if (_session is not { } session) return;
         if (session.Expired) { _ = StopTransfer("本次互传已到期，请重新扫码。"); return; }
         if (!session.Listening) { _ = StopTransfer("服务已停止，请重新开启。"); return; }
@@ -435,6 +442,8 @@ public sealed class TransferView : Grid
         if (_watching) NetworkChange.NetworkAddressChanged -= AddressChanged;
         _networkDelay.Stop();
         _networkDelay.Tick -= RefreshNetwork;
+        _vpsTimer.Stop();
+        _vpsCancel?.Cancel();
         _ = StopTransfer("");
     }
 
