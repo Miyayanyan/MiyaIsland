@@ -61,4 +61,29 @@ public class VpsRelayTests
         Assert.Equal("兜底.bin", VpsText.SafeFileName("   ", "兜底.bin"));
         Assert.Equal("照片.jpg", VpsText.SafeFileName("\"照片.jpg\"", "x"));
     }
+
+    [Fact]
+    public void ClipboardHashAndFingerprints()
+    {
+        // SHA256("abc")，和服务器 hashlib.sha256(...).hexdigest() 必须一致
+        Assert.Equal("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            VpsText.ClipboardHash("abc"));
+        Assert.Equal("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            VpsText.NormalizeFingerprint("BA:78:16:BF:8F:01:CF:EA:41:41:40:DE:5D:AE:22:23:B0:03:61:A3:96:17:7A:9C:B4:10:FF:61:F2:00:15:AD"));
+        Assert.Null(VpsText.NormalizeFingerprint("abc"));
+        Assert.Null(VpsText.NormalizeFingerprint(null));
+        Assert.Null(VpsText.NormalizeFingerprint(new string('g', 64)));
+    }
+
+    [Fact]
+    public void TlsBaseOnlyForPlainHttpHosts()
+    {
+        Assert.Equal("https://1.2.3.4:8766", VpsText.TlsBase("http://1.2.3.4:8765", 8766));
+        Assert.Null(VpsText.TlsBase("https://vps.example.com", 8766));
+        Assert.Null(VpsText.TlsBase("http://1.2.3.4:8765/relay", 8766));
+        Assert.Null(VpsText.TlsBase("http://1.2.3.4:8765", null));
+        Assert.Null(VpsText.TlsBase("http://1.2.3.4:8765", 0));
+        Assert.True(VpsText.IsHttps("https://1.2.3.4"));
+        Assert.False(VpsText.IsHttps("http://1.2.3.4:8765"));
+    }
 }

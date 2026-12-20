@@ -11,6 +11,12 @@ public sealed class VpsSettings
 {
     public string Address { get; set; } = "";
     public string Token { get; set; } = "";
+    // 剪贴板同步默认开，但只在钉住指纹的 https 上真跑（见 RelayService）。
+    public bool ClipboardSync { get; set; } = true;
+    // TOFU：第一次见到服务器自签证书时记住指纹和它属于哪个地址；
+    // 之后指纹变了就拒绝剪贴板，绝不悄悄接受。指纹是公开信息，不用加密。
+    public string PinnedFingerprint { get; set; } = "";
+    public string PinnedFor { get; set; } = "";
     public bool Configured => Address.Trim().Length > 0 && Token.Trim().Length > 0;
 }
 
@@ -30,6 +36,9 @@ public sealed class VpsSettingsService
     {
         public string? Address { get; set; }
         public string? TokenProtected { get; set; }
+        public bool? ClipboardSync { get; set; }
+        public string? PinnedFingerprint { get; set; }
+        public string? PinnedFor { get; set; }
     }
 
     public VpsSettings Load()
@@ -39,7 +48,13 @@ public sealed class VpsSettingsService
             if (!File.Exists(_file)) return new VpsSettings();
             var stored = JsonSerializer.Deserialize<Stored>(File.ReadAllText(_file));
             if (stored == null) return new VpsSettings();
-            var settings = new VpsSettings { Address = stored.Address ?? "" };
+            var settings = new VpsSettings
+            {
+                Address = stored.Address ?? "",
+                ClipboardSync = stored.ClipboardSync ?? true,
+                PinnedFingerprint = stored.PinnedFingerprint ?? "",
+                PinnedFor = stored.PinnedFor ?? ""
+            };
             if (!string.IsNullOrEmpty(stored.TokenProtected))
                 settings.Token = Encoding.UTF8.GetString(ProtectedData.Unprotect(
                     Convert.FromBase64String(stored.TokenProtected), null, DataProtectionScope.CurrentUser));
@@ -55,12 +70,35 @@ public sealed class VpsSettingsService
     public void Save(VpsSettings settings)
     {
         Directory.CreateDirectory(_directory);
-        var stored = new Stored { Address = settings.Address.Trim() };
+        // 设置页手里的那份可能比后台刚钉住的指纹旧：手里是空的就保留盘上的，
+        // 免得打几个字把 TOFU 记忆擦掉。真想忘掉走设置页的按钮（会连地址一起清）。
+        var pin = settings.PinnedFingerprint;
+        var pinFor = settings.PinnedFor;
+        if (pin.Length == 0 && pinFor.Length == 0)
+        {
+            var existing = Load();
+            pin = existing.PinnedFingerprint;
+            pinFor = existing.PinnedFor;
+        }
+        var stored = new Stored
+        {
+            Address = settings.Address.Trim(), ClipboardSync = settings.ClipboardSync,
+            PinnedFingerprint = pin, PinnedFor = pinFor
+        };
         var token = settings.Token.Trim();
         if (token.Length > 0)
             stored.TokenProtected = Convert.ToBase64String(ProtectedData.Protect(
                 Encoding.UTF8.GetBytes(token), null, DataProtectionScope.CurrentUser));
         File.WriteAllText(_file,
             JsonSerializer.Serialize(stored, new JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    // 用户在设置里明确要求忘掉证书（比如重装过服务器）时才调用。
+    public void ForgetPin()
+    {
+        var settings = Load();
+        settings.PinnedFingerprint = "";
+        settings.PinnedFor = "-"; // 非空，绕过 Save 里「保留盘上指纹」的保护
+        Save(settings);
     }
 }

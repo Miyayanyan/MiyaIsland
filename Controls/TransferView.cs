@@ -47,8 +47,8 @@ public sealed partial class TransferView : Grid
 
     public void Visit()
     {
-        // VPS 页每次进来都重建：设置里刚改的地址/令牌立刻生效，状态也重新拉。
-        if (_vpsMode) { BuildTransfer(); return; }
+        // 统一互传页每次进来都重建，读后台 RelayService 的最新状态。
+        if (!_showLocal) { BuildTransfer(); return; }
         if (_session == null || _status == null) BuildTransfer();
         else UpdateTransfer();
     }
@@ -135,7 +135,7 @@ public sealed partial class TransferView : Grid
             if (!StillAvailable(_binding))
                 _ = StopTransfer("网络已切换，请重新开启并扫码。");
         }
-        else if (IsVisible && !_vpsMode) BuildTransfer();
+        else if (IsVisible && _showLocal) BuildTransfer();
     }
 
     private static bool StillAvailable(LocalNetwork chosen)
@@ -207,9 +207,9 @@ public sealed partial class TransferView : Grid
         _status = _check = null;
         _shownRevision = -1;
         _connected = _session?.Paired == true;
-        if (_vpsMode) { BuildVps(); return; }
+        if (!_showLocal) { BuildUnified(); return; }
         _vpsTimer.Stop();
-        _body.Children.Add(ModeSegment());
+        _body.Children.Add(LocalBackRow());
         if (_session is not { } session) { BuildNetworkChoice(); return; }
 
         var top = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
@@ -341,11 +341,16 @@ public sealed partial class TransferView : Grid
 
     private void UpdateTransfer()
     {
-        // 在 VPS 页时局域网会话照常在后台跑，但别把界面拽回去；切回来再同步。
-        if (_vpsMode) return;
         if (_session is not { } session) return;
         if (session.Expired) { _ = StopTransfer("本次互传已到期，请重新扫码。"); return; }
         if (!session.Listening) { _ = StopTransfer("服务已停止，请重新开启。"); return; }
+        // 统一页上局域网会话在后台跑：配对状态变了才重画（发送路径会跟着变），
+        // 正在传 VPS 文件时不打断。
+        if (!_showLocal)
+        {
+            if (session.Paired != _connected && !_vpsBusy && IsVisible) BuildTransfer();
+            return;
+        }
         if (session.Paired != _connected) { BuildTransfer(); return; }
         var left = session.Until - DateTimeOffset.UtcNow;
         if (_status != null)

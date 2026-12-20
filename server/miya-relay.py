@@ -1,19 +1,33 @@
 #!/usr/bin/env python3
-"""MiyaIsland VPS relay: server status + short-lived file transfer.
+"""MiyaIsland VPS relay: status, file transfer, clipboard, devices.
 
 Single file, Python 3 standard library only. No dependencies, no database.
 
-Protocol (version 1) -- the MiyaIsland client is built against exactly this:
+Protocol (version 2) -- the MiyaIsland client is built against exactly this:
 
+    GET    /api/info              (no auth) {version, tls_port, tls_fingerprint}
     GET    /api/status            (auth) server status JSON
     POST   /api/upload?name=<fn>  (auth) raw body -> {code, name, size, expires_unix}
     GET    /api/files             (auth) {files: [...]} newest first
     DELETE /api/files/<code>      (auth) {ok: true}
     GET    /d/<code>              (no auth; the code itself is the secret) download
+    POST   /api/clipboard         (auth) {text, origin, hash, ts} -> {ok, seq, unchanged}
+    GET    /api/clipboard?since=N (auth) latest clipboard, or {seq, unchanged: true}
+    POST   /api/heartbeat         (auth) {device, kind} -> {ok, last_seen}
+    GET    /api/devices           (auth) {devices: [{device, kind, last_seen, online}]}
     GET    /                      phone-friendly web page
 
 Auth is ``Authorization: Bearer <token>`` compared in constant time.
 Errors are JSON ``{"error": "..."}`` with a proper HTTP status.
+
+The same routes are served over plain HTTP (8765, kept for compatibility
+and for phones/Shortcuts that reject self-signed certificates) and, when
+a certificate is present, HTTPS (8766). install.sh generates a long-lived
+self-signed certificate once and keeps it on reinstall; the desktop
+client discovers it through /api/info and pins its SHA-256 fingerprint,
+so nobody has to trust a CA or own a domain. /api/info itself carries
+nothing sensitive -- only the version, the TLS port and the public
+certificate's fingerprint.
 
 Configuration (environment):
     MIYA_RELAY_TOKEN        the token itself (takes precedence)
@@ -21,17 +35,22 @@ Configuration (environment):
                             (default: <data>/token, then <data>/../token)
     MIYA_RELAY_DATA         data directory (default: ~/.miya-relay)
     MIYA_RELAY_HOST         bind address (default: 0.0.0.0)
-    MIYA_RELAY_PORT         port (default: 8765)
+    MIYA_RELAY_PORT         HTTP port (default: 8765)
+    MIYA_RELAY_TLS_PORT     HTTPS port (default: 8766; 0 disables TLS)
+    MIYA_RELAY_TLS_CERT     certificate PEM (default: <data>/tls/cert.pem,
+                            then <data>/../tls/cert.pem)
+    MIYA_RELAY_TLS_KEY      private key PEM (same places, key.pem)
     MIYA_RELAY_TTL_SECONDS  file lifetime (default: 86400 = 24h)
 
-WARNING: this speaks plain HTTP. The token and the files travel
-unencrypted, so anyone on the network path could read them. It is meant
-for one person's own VPS with a long random token, not as a public file
-host. Put it behind Caddy/HTTPS with a domain if that ever changes.
+WARNING: the HTTP port is unencrypted -- token, files and clipboard
+travel in the clear there, so anyone on the network path could read
+them. Prefer HTTPS; HTTP remains only as a fallback. This is meant for
+one person's own VPS with a long random token, not as a public host.
 See docs/vps-relay.md.
 """
 
 import argparse
+import hashlib
 import hmac
 import json
 import os
@@ -39,6 +58,7 @@ import re
 import secrets
 import shutil
 import socket
+import ssl
 import sys
 import threading
 import time
@@ -46,8 +66,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
-VERSION = "1"
+VERSION = "2"
 MAX_UPLOAD_BYTES = 200 * 1024 * 1024  # 200 MiB
+MAX_CLIPBOARD_BYTES = 256 * 1024  # of UTF-8 text, not of JSON escaping
+# JSON may escape every non-ASCII char as \\uXXXX, so the body can be
+# several times the text it carries; the text itself is capped after parsing.
+MAX_JSON_BYTES = 2 * 1024 * 1024
+DEVICE_ONLINE_SECONDS = 90
+MAX_DEVICES = 32
 CHUNK = 256 * 1024
 # No 0/O, 1/I/l: codes get read aloud and typed on a phone.
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -62,6 +88,8 @@ DATA_DIR = Path.home() / ".miya-relay"
 FILES_DIR = DATA_DIR / "files"
 TOKEN = ""
 TTL_SECONDS = 24 * 60 * 60
+TLS_PORT = None  # actual bound HTTPS port, None when TLS is not serving
+TLS_FINGERPRINT = None  # sha256 of the cert DER, hex lowercase, no colons
 
 _request_slots = threading.BoundedSemaphore(MAX_CONCURRENT)
 _cpu_lock = threading.Lock()
@@ -302,6 +330,139 @@ def _record_download_miss(ip):
 
 
 # --------------------------------------------------------------------------
+# Clipboard + devices
+#
+# The clipboard is exactly one item -- the latest -- with a sequence
+# number that only moves when the content hash changes. Clients poll
+# with ?since=<seq they already have> and usually get "unchanged" back,
+# and a client echoing back what it just applied is deduped by hash, so
+# two machines cannot bounce the same text between them forever.
+# Both stores live in the data directory as 0600 JSON (the clipboard is
+# private by nature), written atomically, and survive a restart.
+# --------------------------------------------------------------------------
+
+_clipboard_lock = threading.Lock()
+_clipboard = None  # {"seq", "text", "origin", "hash", "ts"} or None
+_devices_lock = threading.Lock()
+_devices = {}  # device name -> {"device", "kind", "last_seen"}
+
+
+def _write_private_json(path, payload):
+    """Atomic write, 0600 from the moment the file exists."""
+    tmp = path.with_name(".tmp-%s-%s" % (path.name, secrets.token_hex(6)))
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(payload, fh, ensure_ascii=False)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def _load_state():
+    """Read clipboard/devices back from disk; anything unreadable is dropped."""
+    global _clipboard, _devices
+    try:
+        raw = json.loads((DATA_DIR / "clipboard.json").read_text(encoding="utf-8"))
+        _clipboard = {
+            "seq": int(raw["seq"]),
+            "text": str(raw["text"]),
+            "origin": str(raw.get("origin", "")),
+            "hash": str(raw.get("hash", "")),
+            "ts": float(raw.get("ts", 0)),
+        }
+        if _clipboard["seq"] < 1:
+            _clipboard = None
+    except (OSError, ValueError, KeyError, TypeError):
+        _clipboard = None
+    try:
+        raw = json.loads((DATA_DIR / "devices.json").read_text(encoding="utf-8"))
+        _devices = {
+            str(name): {
+                "device": str(name),
+                "kind": str(entry.get("kind", "")),
+                "last_seen": float(entry.get("last_seen", 0)),
+            }
+            for name, entry in raw.items()
+            if isinstance(entry, dict)
+        }
+    except (OSError, ValueError, AttributeError, TypeError):
+        _devices = {}
+
+
+def clipboard_get(since):
+    """since is an int the client already has, or None for 'just give me it'."""
+    with _clipboard_lock:
+        current = dict(_clipboard) if _clipboard else None
+    if current is None:
+        return {"seq": 0, "unchanged": True}
+    if since is not None and since >= current["seq"]:
+        return {"seq": current["seq"], "unchanged": True}
+    return current
+
+
+def clipboard_put(text, origin, content_hash, ts):
+    """Store unless the hash matches the latest. Returns (seq, unchanged)."""
+    global _clipboard
+    content_hash = content_hash.strip().lower()
+    if not content_hash:
+        # Web page / iPhone Shortcut: no hash handy, so use the canonical
+        # one the desktop client computes too (sha256 of the UTF-8 text).
+        content_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    with _clipboard_lock:
+        if _clipboard and hmac.compare_digest(_clipboard["hash"], content_hash):
+            return _clipboard["seq"], True
+        seq = (_clipboard["seq"] if _clipboard else 0) + 1
+        _clipboard = {
+            "seq": seq,
+            "text": text,
+            "origin": origin,
+            "hash": content_hash,
+            "ts": ts,
+        }
+        _write_private_json(DATA_DIR / "clipboard.json", _clipboard)
+        return seq, False
+
+
+def heartbeat(device, kind):
+    now = time.time()
+    with _devices_lock:
+        _devices[device] = {"device": device, "kind": kind, "last_seen": now}
+        if len(_devices) > MAX_DEVICES:  # one person, not a fleet
+            oldest = sorted(_devices.values(), key=lambda d: d["last_seen"])
+            for entry in oldest[: len(_devices) - MAX_DEVICES]:
+                _devices.pop(entry["device"], None)
+        try:
+            _write_private_json(DATA_DIR / "devices.json", _devices)
+        except OSError:
+            pass  # presence is best-effort; never fail a heartbeat over it
+    return now
+
+
+def devices_payload():
+    now = time.time()
+    with _devices_lock:
+        entries = [dict(entry) for entry in _devices.values()]
+    entries.sort(key=lambda d: d["last_seen"], reverse=True)
+    return {
+        "devices": [
+            {
+                "device": entry["device"],
+                "kind": entry["kind"],
+                "last_seen": entry["last_seen"],
+                "online": now - entry["last_seen"] < DEVICE_ONLINE_SECONDS,
+            }
+            for entry in entries
+        ],
+        "now": now,
+    }
+
+
+# --------------------------------------------------------------------------
 # HTTP
 # --------------------------------------------------------------------------
 
@@ -314,7 +475,13 @@ class Handler(BaseHTTPRequestHandler):
     # and status polls (the island asks often) are not logged at all.
     def log_request(self, code="-", size="-"):
         path = urlsplit(getattr(self, "path", "")).path
-        if path == "/api/status" and str(code) == "200":
+        # Polls and heartbeats arrive every few seconds; logging them
+        # would bury everything else (and the clipboard text is never
+        # logged anywhere, on any route).
+        if str(code) == "200" and (
+            path in ("/api/status", "/api/info", "/api/devices", "/api/heartbeat")
+            or (path == "/api/clipboard" and self.command == "GET")
+        ):
             return
         sys.stderr.write(
             "%s %s %s %s\n"
@@ -414,9 +581,39 @@ class Handler(BaseHTTPRequestHandler):
                         ),
                     ),
                 )
+            elif path == "/api/info" and method == "GET":
+                # Deliberately unauthenticated and content-free: this is
+                # how the client learns where HTTPS lives and which
+                # certificate to pin before it sends the token anywhere.
+                self._json(
+                    200,
+                    {
+                        "version": int(VERSION),
+                        "tls_port": TLS_PORT,
+                        "tls_fingerprint": TLS_FINGERPRINT,
+                    },
+                )
             elif path == "/api/status" and method == "GET":
                 if self._require_auth():
                     self._json(200, status_payload())
+            elif path == "/api/clipboard" and method == "GET":
+                if self._require_auth():
+                    raw = parse_qs(parsed.query).get("since", [None])[0]
+                    try:
+                        since = int(raw) if raw is not None else None
+                    except ValueError:
+                        self._error(400, "since 应该是个整数")
+                        return
+                    self._json(200, clipboard_get(since))
+            elif path == "/api/clipboard" and method == "POST":
+                if self._require_auth():
+                    self._clipboard_post()
+            elif path == "/api/heartbeat" and method == "POST":
+                if self._require_auth():
+                    self._heartbeat_post()
+            elif path == "/api/devices" and method == "GET":
+                if self._require_auth():
+                    self._json(200, devices_payload())
             elif path == "/api/upload" and method == "POST":
                 if self._require_auth():
                     self._upload(parsed.query)
@@ -428,9 +625,16 @@ class Handler(BaseHTTPRequestHandler):
                     self._delete(path[len("/api/files/"):])
             elif path.startswith("/d/") and method == "GET":
                 self._download(path[len("/d/"):])
-            elif path in ("/", "/api/status", "/api/upload", "/api/files") or path.startswith(
-                ("/api/files/", "/d/")
-            ):
+            elif path in (
+                "/",
+                "/api/info",
+                "/api/status",
+                "/api/upload",
+                "/api/files",
+                "/api/clipboard",
+                "/api/heartbeat",
+                "/api/devices",
+            ) or path.startswith(("/api/files/", "/d/")):
                 self._error(405, "这个地址不支持这种请求")
             else:
                 self._error(404, "没有这个地址")
@@ -445,6 +649,70 @@ class Handler(BaseHTTPRequestHandler):
                 self.close_connection = True
         finally:
             _request_slots.release()
+
+    def _read_json(self):
+        """Parsed JSON object body, or None after answering with an error."""
+        raw_length = self.headers.get("Content-Length")
+        if raw_length is None:
+            self._error(411, "需要 Content-Length")
+            return None
+        try:
+            length = int(raw_length)
+        except ValueError:
+            self._error(400, "Content-Length 不对")
+            return None
+        if length < 0:
+            self._error(400, "Content-Length 不对")
+            return None
+        if length > MAX_JSON_BYTES:
+            self._error(413, "内容太大了")
+            return None
+        try:
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            self._error(400, "不是有效的 JSON")
+            return None
+        if not isinstance(payload, dict):
+            self._error(400, "JSON 应该是一个对象")
+            return None
+        return payload
+
+    def _clipboard_post(self):
+        payload = self._read_json()
+        if payload is None:
+            return
+        text = payload.get("text")
+        if not isinstance(text, str):
+            self._error(400, "text 应该是字符串")
+            return
+        if len(text.encode("utf-8")) > MAX_CLIPBOARD_BYTES:
+            self._error(413, "剪贴板内容太长了，上限 256 KB")
+            return
+        origin = payload.get("origin", "")
+        content_hash = payload.get("hash", "")
+        ts = payload.get("ts")
+        seq, unchanged = clipboard_put(
+            text,
+            str(origin)[:128] if isinstance(origin, (str, int, float)) else "",
+            content_hash[:128] if isinstance(content_hash, str) else "",
+            float(ts) if isinstance(ts, (int, float)) and not isinstance(ts, bool)
+            else time.time(),
+        )
+        self._json(200, {"ok": True, "seq": seq, "unchanged": unchanged})
+
+    def _heartbeat_post(self):
+        payload = self._read_json()
+        if payload is None:
+            return
+        device = payload.get("device")
+        if not isinstance(device, str) or not device.strip():
+            self._error(400, "device 应该是个非空字符串")
+            return
+        kind = payload.get("kind", "")
+        last_seen = heartbeat(
+            device.strip()[:128], kind[:64] if isinstance(kind, str) else ""
+        )
+        self._json(200, {"ok": True, "last_seen": last_seen})
 
     def _upload(self, query):
         raw_length = self.headers.get("Content-Length")
@@ -621,7 +889,23 @@ PAGE_HTML = r"""<!DOCTYPE html>
     color: var(--text); background: rgba(0,0,0,.28); border: 1px solid var(--line);
     outline: none;
   }
-  input:focus { border-color: var(--accent); }
+  textarea {
+    width: 100%; min-height: 84px; resize: vertical; padding: 13px 14px;
+    border-radius: 14px; font-size: 16px; line-height: 1.55; font-family: inherit;
+    color: var(--text); background: rgba(0,0,0,.28); border: 1px solid var(--line);
+    outline: none;
+  }
+  .clip-text {
+    background: rgba(0,0,0,.25); border: 1px solid rgba(255,255,255,.08);
+    border-radius: 16px; padding: 14px; font-size: 15px; line-height: 1.65;
+    white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow: auto;
+  }
+  .device { display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 14px; }
+  .device .dot { width: 9px; height: 9px; border-radius: 50%; background: #5b5470; flex: none; }
+  .device.on .dot { background: #34d399; box-shadow: 0 0 8px rgba(52,211,153,.8); }
+  .device .when { color: var(--muted); font-size: 12px; margin-left: auto; text-align: right; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  input:focus, textarea:focus { border-color: var(--accent); }
   input::placeholder { color: #7d759c; }
   .row { display: flex; gap: 10px; }
   .row input { flex: 1; min-width: 0; }
@@ -723,6 +1007,29 @@ PAGE_HTML = r"""<!DOCTYPE html>
     <div class="meta" id="statusMeta"></div>
   </section>
 
+  <section id="clipCard" class="hidden">
+    <h2>剪贴板 <button class="small ghost" id="clipRefresh">刷新</button></h2>
+    <div class="clip-text" id="clipText">还没有内容。</div>
+    <div class="meta" id="clipMeta"></div>
+    <div class="actions">
+      <button class="small primary" id="clipCopy">复制到手机</button>
+    </div>
+    <p class="muted">想发给电脑：把文字粘到下面，点发送，电脑那边会自动收到。</p>
+    <textarea id="clipInput" placeholder="长按这里粘贴，或者直接打字…"></textarea>
+    <div class="actions">
+      <button class="small" id="clipPaste">粘贴手机剪贴板</button>
+      <button class="small primary" id="clipSend">发送到电脑</button>
+    </div>
+    <p class="muted" style="margin-bottom:0">iOS 不让网页在后台偷偷读写剪贴板，所以手机这边要你点一下才行；
+    电脑之间是全自动的。想少点几下，可以看文档里的快捷指令做法。</p>
+  </section>
+
+  <section id="devicesCard" class="hidden">
+    <h2>设备</h2>
+    <div id="devices"></div>
+    <p class="muted hidden" id="devicesEmpty" style="margin:0">还没有设备报到过。</p>
+  </section>
+
   <section id="uploadCard" class="hidden">
     <h2>传个文件 <span class="sub">最大 200 MB · 24 小时后自动删</span></h2>
     <div class="drop" id="drop">
@@ -754,7 +1061,7 @@ PAGE_HTML = r"""<!DOCTYPE html>
   </section>
 
   <footer>
-    这是普通 HTTP，令牌和文件在路上没有加密，只适合自己用。<br>
+    电脑小岛会自己走 HTTPS。这个网页如果是 http:// 打开的，令牌、文件和剪贴板在路上没有加密，只适合自己用。<br>
     <button class="small ghost hidden" id="forget">忘掉这台设备上的令牌</button>
   </footer>
 </main>
@@ -829,7 +1136,7 @@ async function api(path, options) {
 }
 function showSignedIn(on) {
   $("tokenCard").classList.toggle("hidden", on);
-  ["statusCard", "uploadCard", "filesCard", "forget"].forEach(
+  ["statusCard", "clipCard", "devicesCard", "uploadCard", "filesCard", "forget"].forEach(
     id => $(id).classList.toggle("hidden", !on));
 }
 function setMetric(prefix, percent, detail) {
@@ -884,11 +1191,56 @@ async function loadFiles() {
     list.appendChild(li);
   });
 }
+let clipLatest = null;
+function fmtAgo(ts) {
+  if (!ts) return "";
+  const s = Math.max(0, Math.floor(Date.now() / 1000 - ts));
+  if (s < 60) return "刚刚";
+  if (s < 3600) return Math.floor(s / 60) + " 分钟前";
+  if (s < 86400) return Math.floor(s / 3600) + " 小时前";
+  return Math.floor(s / 86400) + " 天前";
+}
+async function loadClipboard() {
+  const data = await api("/api/clipboard");
+  clipLatest = data.unchanged ? null : data;
+  $("clipText").textContent = clipLatest ? clipLatest.text : "还没有内容。";
+  $("clipMeta").textContent = clipLatest
+    ? "来自 " + (clipLatest.origin || "未知设备") + " · " + fmtAgo(clipLatest.ts)
+    : "";
+  $("clipCopy").disabled = !clipLatest;
+}
+async function loadDevices() {
+  const data = await api("/api/devices");
+  const box = $("devices");
+  box.textContent = "";
+  $("devicesEmpty").classList.toggle("hidden", data.devices.length > 0);
+  data.devices.forEach(d => {
+    const row = document.createElement("div");
+    row.className = "device" + (d.online ? " on" : "");
+    const dot = document.createElement("i"); dot.className = "dot";
+    const name = document.createElement("span");
+    name.textContent = d.device + (d.kind ? "（" + d.kind + "）" : "");
+    const when = document.createElement("span");
+    when.className = "when";
+    when.textContent = d.online ? "在线" : fmtAgo(d.last_seen) + "见过";
+    row.append(dot, name, when);
+    box.appendChild(row);
+  });
+}
+function heartbeat() {
+  // Only while this page is open -- iOS gives a web page no background life.
+  api("/api/heartbeat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ device: "phone-web", kind: "web" })
+  }).catch(() => {});
+}
 async function refreshAll() {
   try {
     await loadStatus();
     showSignedIn(true);
-    await loadFiles();
+    heartbeat();
+    await Promise.all([loadFiles(), loadClipboard(), loadDevices()]);
     return true;
   } catch (e) {
     if (e.status === 401) {
@@ -999,9 +1351,45 @@ $("codeGo").onclick = () => {
 };
 $("codeInput").addEventListener("keydown", e => { if (e.key === "Enter") $("codeGo").click(); });
 
+$("clipRefresh").onclick = () => loadClipboard().catch(e => toast(e.message));
+$("clipCopy").onclick = () => {
+  if (clipLatest) copyText(clipLatest.text, "复制好了，去粘贴吧");
+};
+$("clipPaste").onclick = async () => {
+  // Reading the clipboard needs a secure context and a tap; over plain
+  // HTTP Safari simply will not, so point at the long-press instead.
+  try {
+    if (!navigator.clipboard || !window.isSecureContext) throw new Error("insecure");
+    $("clipInput").value = await navigator.clipboard.readText();
+    if (!$("clipInput").value) toast("手机剪贴板是空的");
+  } catch (e) {
+    $("clipInput").focus();
+    toast("这个页面读不了剪贴板，长按输入框粘贴吧");
+  }
+};
+$("clipSend").onclick = async () => {
+  const text = $("clipInput").value;
+  if (!text) { toast("先粘点文字进来"); return; }
+  try {
+    // No hash: the server computes the canonical sha256, same as the island.
+    const r = await api("/api/clipboard", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: text, origin: "phone-web", ts: Date.now() / 1000 })
+    });
+    toast(r.unchanged ? "这段已经是最新剪贴板啦" : "发出去啦，电脑马上收到");
+    loadClipboard().catch(() => {});
+  } catch (e) { toast(e.message); }
+};
+
 if (token) refreshAll();
 setInterval(() => {
-  if (token && document.visibilityState === "visible") loadStatus().catch(() => {});
+  if (token && document.visibilityState === "visible") {
+    heartbeat();
+    loadStatus().catch(() => {});
+    loadClipboard().catch(() => {});
+    loadDevices().catch(() => {});
+  }
 }, 15000);
 </script>
 </body>
@@ -1031,12 +1419,90 @@ def _read_token(data_dir):
     return ""
 
 
+class _TlsServer(ThreadingHTTPServer):
+    """HTTPS, with the handshake done in the request thread.
+
+    Wrapping the listening socket instead would let one port scan, one
+    plain-HTTP probe or one silent connection raise out of accept() and
+    kill the TLS listener (or wedge it) for everyone.
+    """
+
+    daemon_threads = True
+    tls_context = None
+
+    def process_request_thread(self, request, client_address):
+        try:
+            request.settimeout(15)
+            request = self.tls_context.wrap_socket(request, server_side=True)
+        except (OSError, ssl.SSLError):
+            try:
+                request.close()
+            except OSError:
+                pass
+            return
+        super().process_request_thread(request, client_address)
+
+
+def _tls_paths(data_dir):
+    """(cert, key) from the environment, else the first place both exist."""
+    cert = os.environ.get("MIYA_RELAY_TLS_CERT")
+    key = os.environ.get("MIYA_RELAY_TLS_KEY")
+    if cert and key:
+        return Path(cert).expanduser(), Path(key).expanduser()
+    for folder in (data_dir / "tls", data_dir.parent / "tls"):
+        if (folder / "cert.pem").is_file() and (folder / "key.pem").is_file():
+            return folder / "cert.pem", folder / "key.pem"
+    return None, None
+
+
+def _start_tls(host, port, data_dir):
+    """Serve the same Handler over HTTPS in a thread.
+
+    Returns the server, or None when TLS is unavailable for any reason
+    (no certificate, unreadable key, port taken): plain HTTP must keep
+    working either way, and /api/info then reports tls_port: null.
+    """
+    global TLS_PORT, TLS_FINGERPRINT
+    if not port:
+        return None
+    cert, key = _tls_paths(data_dir)
+    if cert is None:
+        sys.stderr.write("miya-relay: no TLS certificate, HTTPS off (HTTP only)\n")
+        return None
+    try:
+        fingerprint = hashlib.sha256(
+            ssl.PEM_cert_to_DER_cert(cert.read_text(encoding="ascii"))
+        ).hexdigest()
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+        context.load_cert_chain(cert, key)
+        server = _TlsServer((host, port), Handler)
+        server.tls_context = context
+    except (OSError, ValueError, ssl.SSLError) as exc:
+        sys.stderr.write("miya-relay: HTTPS unavailable (%s), HTTP only\n" % (exc,))
+        return None
+    TLS_PORT = server.server_address[1]
+    TLS_FINGERPRINT = fingerprint
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    sys.stderr.write(
+        "miya-relay HTTPS on %s:%d, fingerprint %s\n" % (host, TLS_PORT, fingerprint)
+    )
+    sys.stderr.flush()
+    return server
+
+
 def main(argv=None):
     global DATA_DIR, FILES_DIR, TOKEN, TTL_SECONDS
     parser = argparse.ArgumentParser(description="MiyaIsland VPS relay")
     parser.add_argument("--host", default=os.environ.get("MIYA_RELAY_HOST", "0.0.0.0"))
     parser.add_argument(
         "--port", type=int, default=int(os.environ.get("MIYA_RELAY_PORT", "8765"))
+    )
+    parser.add_argument(
+        "--tls-port",
+        type=int,
+        default=int(os.environ.get("MIYA_RELAY_TLS_PORT", "8766")),
+        help="HTTPS port when a certificate is present (0 disables)",
     )
     parser.add_argument("--data", default=os.environ.get("MIYA_RELAY_DATA", "~/.miya-relay"))
     args = parser.parse_args(argv)
@@ -1057,6 +1523,8 @@ def main(argv=None):
         sys.stderr.write("miya-relay: warning, that token is short; use a long random one\n")
 
     cleanup_expired(force=True)
+    _load_state()
+    tls_server = _start_tls(args.host, args.tls_port, DATA_DIR)
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     server.daemon_threads = True
     sys.stderr.write(
@@ -1070,6 +1538,9 @@ def main(argv=None):
         pass
     finally:
         server.server_close()
+        if tls_server is not None:
+            tls_server.shutdown()
+            tls_server.server_close()
     return 0
 
 

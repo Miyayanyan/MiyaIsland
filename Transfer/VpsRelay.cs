@@ -5,6 +5,9 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
@@ -41,6 +44,30 @@ public sealed class VpsFile
     [JsonPropertyName("name")] public string Name { get; set; } = "";
     [JsonPropertyName("size")] public long Size { get; set; }
     [JsonPropertyName("expires_unix")] public long ExpiresUnix { get; set; }
+}
+
+public sealed class VpsInfo
+{
+    [JsonPropertyName("version")] public int Version { get; set; }
+    [JsonPropertyName("tls_port")] public int? TlsPort { get; set; }
+    [JsonPropertyName("tls_fingerprint")] public string? TlsFingerprint { get; set; }
+}
+
+public sealed class VpsClipboard
+{
+    public long Seq { get; set; }
+    public bool Unchanged { get; set; }
+    public string? Text { get; set; }
+    public string? Origin { get; set; }
+    public string? Hash { get; set; }
+    public long Ts { get; set; }
+}
+
+public sealed class VpsDevice
+{
+    public string Name { get; set; } = "";
+    public string Kind { get; set; } = "";
+    public bool Online { get; set; } = true;
 }
 
 public static class VpsText
@@ -132,6 +159,54 @@ public static class VpsText
         return text.Length == 0 ? fallback : text;
     }
 
+    public const int MaxClipboardChars = 32768;
+
+    // 剪贴板去重指纹：正文的 SHA256（小写十六进制），和服务器算的同一套。
+    public static string ClipboardHash(string text)
+    {
+        using var sha = SHA256.Create();
+        return Hex(sha.ComputeHash(Encoding.UTF8.GetBytes(text)));
+    }
+
+    public static string Hex(byte[] bytes)
+    {
+        var builder = new StringBuilder(bytes.Length * 2);
+        foreach (var b in bytes) builder.Append(b.ToString("x2", CultureInfo.InvariantCulture));
+        return builder.ToString();
+    }
+
+    // 证书指纹统一成小写无分隔的十六进制；不是 SHA256 形状就当没有。
+    public static string? NormalizeFingerprint(string? input)
+    {
+        var text = (input ?? "").Trim().ToLowerInvariant()
+            .Replace(":", "").Replace(" ", "").Replace("-", "");
+        if (text.Length != 64) return null;
+        foreach (var c in text)
+            if (!(c >= '0' && c <= '9' || c >= 'a' && c <= 'f')) return null;
+        return text;
+    }
+
+    public static string CertificateFingerprint(X509Certificate2 certificate)
+    {
+        using var sha = SHA256.Create();
+        return Hex(sha.ComputeHash(certificate.GetRawCertData()));
+    }
+
+    // http 基地址 + 服务器报的 TLS 端口 -> 直连 https 基地址。
+    // 挂在反代子路径下、或本来就是 https 时不猜，返回 null。
+    public static string? TlsBase(string normalizedBase, int? tlsPort)
+    {
+        if (tlsPort is not { } port || port <= 0 || port > 65535) return null;
+        if (!Uri.TryCreate(normalizedBase, UriKind.Absolute, out var uri)) return null;
+        if (uri.Scheme != Uri.UriSchemeHttp) return null;
+        if (uri.AbsolutePath.Trim('/').Length > 0) return null;
+        var host = uri.Host.Contains(":") && !uri.Host.StartsWith("[") ? "[" + uri.Host + "]" : uri.Host;
+        return $"https://{host}:{port}";
+    }
+
+    public static bool IsHttps(string normalizedBase) =>
+        normalizedBase.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+
     // 同名不覆盖：名字 (1).ext、名字 (2).ext……
     public static string UniquePath(string directory, string fileName)
     {
@@ -154,15 +229,39 @@ public sealed class VpsClient
     private static readonly HttpClient Shared = new() { Timeout = Timeout.InfiniteTimeSpan };
 
     private readonly string _base;
+    private readonly string _publicBase;
     private readonly string _token;
+    private readonly HttpClient _http;
 
-    public VpsClient(string normalizedBase, string token)
+    // publicBase 是给手机扫的地址：小岛自己走钉住指纹的自签 https 时，
+    // 二维码仍用 http，不然 iPhone 会被自签证书警告拦住。
+    public VpsClient(string normalizedBase, string token, HttpClient? http = null,
+        string? publicBase = null)
     {
         _base = normalizedBase;
         _token = token;
+        _http = http ?? Shared;
+        _publicBase = publicBase ?? normalizedBase;
     }
 
-    public string DownloadUrl(string code) => _base + "/d/" + Uri.EscapeDataString(code);
+    // 只认这一张证书（TOFU 钉住的指纹）的 HttpClient：自签没关系，
+    // 换了证书——哪怕是正经 CA 签的——都拒绝。回调只挂在这个 handler 上，
+    // 不动全局 ServicePointManager，别的请求不受影响。
+    public static HttpClient CreatePinnedHttpClient(string fingerprint)
+    {
+        var pinned = VpsText.NormalizeFingerprint(fingerprint)
+            ?? throw new VpsException("证书指纹看着不对。");
+        var handler = new HttpClientHandler
+        {
+            ServerCertificateCustomValidationCallback = (_, certificate, _, _) =>
+                certificate != null &&
+                string.Equals(VpsText.CertificateFingerprint(certificate), pinned,
+                    StringComparison.Ordinal)
+        };
+        return new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+    }
+
+    public string DownloadUrl(string code) => _publicBase + "/d/" + Uri.EscapeDataString(code);
 
     private HttpRequestMessage Request(HttpMethod method, string path, bool auth = true)
     {
@@ -171,14 +270,14 @@ public sealed class VpsClient
         return request;
     }
 
-    private static async Task<HttpResponseMessage> Send(HttpRequestMessage request,
+    private async Task<HttpResponseMessage> Send(HttpRequestMessage request,
         TimeSpan timeout, CancellationToken cancel, bool headersOnly = false)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         limit.CancelAfter(timeout);
         try
         {
-            return await Shared.SendAsync(request,
+            return await _http.SendAsync(request,
                 headersOnly ? HttpCompletionOption.ResponseHeadersRead : HttpCompletionOption.ResponseContentRead,
                 limit.Token).ConfigureAwait(false);
         }
@@ -321,6 +420,124 @@ public sealed class VpsClient
         }
         progress?.Report(100);
         return target;
+    }
+
+    // —— v2：自动连接 / 设备 / 剪贴板 ——
+
+    // 不带令牌问服务器有没有 TLS、证书指纹是什么。老服务器没有这个接口，
+    // 调用方拿 VpsException 当「没 TLS」处理即可。
+    public async Task<VpsInfo> InfoAsync(CancellationToken cancel = default)
+    {
+        using var request = Request(HttpMethod.Get, "/api/info", auth: false);
+        using var response = await Send(request, TimeSpan.FromSeconds(3), cancel).ConfigureAwait(false);
+        await EnsureOk(response).ConfigureAwait(false);
+        return await ReadJson<VpsInfo>(response).ConfigureAwait(false);
+    }
+
+    private HttpRequestMessage JsonRequest(HttpMethod method, string path, string json)
+    {
+        var request = Request(method, path);
+        request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+        request.Headers.ExpectContinue = false;
+        return request;
+    }
+
+    public async Task HeartbeatAsync(string device, string kind, CancellationToken cancel = default)
+    {
+        var json = JsonSerializer.Serialize(new Dictionary<string, string>
+            { ["device"] = device, ["kind"] = kind });
+        using var request = JsonRequest(HttpMethod.Post, "/api/heartbeat", json);
+        using var response = await Send(request, TimeSpan.FromSeconds(3), cancel).ConfigureAwait(false);
+        await EnsureOk(response).ConfigureAwait(false);
+    }
+
+    // 设备列表形状宽容一点：{"devices":[...]} 或裸数组，字段缺了就用兜底。
+    public async Task<List<VpsDevice>> DevicesAsync(CancellationToken cancel = default)
+    {
+        using var request = Request(HttpMethod.Get, "/api/devices");
+        using var response = await Send(request, TimeSpan.FromSeconds(3), cancel).ConfigureAwait(false);
+        await EnsureOk(response).ConfigureAwait(false);
+        var text = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+        var devices = new List<VpsDevice>();
+        try
+        {
+            using var document = JsonDocument.Parse(text);
+            var root = document.RootElement;
+            var list = root.ValueKind == JsonValueKind.Array ? root
+                : root.TryGetProperty("devices", out var inner) ? inner : default;
+            if (list.ValueKind != JsonValueKind.Array) return devices;
+            foreach (var item in list.EnumerateArray())
+            {
+                string? Get(string name) => item.TryGetProperty(name, out var value) &&
+                    value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+                var name = Get("device") ?? Get("name") ?? "";
+                if (name.Length == 0) continue;
+                devices.Add(new VpsDevice
+                {
+                    Name = name, Kind = Get("kind") ?? "",
+                    Online = !item.TryGetProperty("online", out var online) ||
+                             online.ValueKind != JsonValueKind.False
+                });
+            }
+        }
+        catch (JsonException) { /* 看不懂就当没设备，不让连接掉线 */ }
+        return devices;
+    }
+
+    public async Task<VpsClipboard> ClipboardAsync(long since, CancellationToken cancel = default)
+    {
+        using var request = Request(HttpMethod.Get,
+            "/api/clipboard?since=" + since.ToString(CultureInfo.InvariantCulture));
+        using var response = await Send(request, TimeSpan.FromSeconds(3), cancel).ConfigureAwait(false);
+        await EnsureOk(response).ConfigureAwait(false);
+        var text = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+        var result = new VpsClipboard { Seq = since, Unchanged = true };
+        try
+        {
+            using var document = JsonDocument.Parse(text);
+            var root = document.RootElement;
+            if (root.TryGetProperty("seq", out var seq) && seq.TryGetInt64(out var seqValue))
+                result.Seq = seqValue;
+            result.Unchanged = root.TryGetProperty("unchanged", out var unchanged) &&
+                               unchanged.ValueKind == JsonValueKind.True;
+            string? Get(string name) => root.TryGetProperty(name, out var value) &&
+                value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+            result.Text = Get("text");
+            result.Origin = Get("origin");
+            result.Hash = Get("hash");
+            // 服务器的 ts 是浮点秒（手机发 Date.now()/1000），整数解析会失败。
+            if (root.TryGetProperty("ts", out var ts) && ts.ValueKind == JsonValueKind.Number &&
+                ts.TryGetDouble(out var tsValue))
+                result.Ts = (long)tsValue;
+            if (result.Text == null) result.Unchanged = true;
+        }
+        catch (JsonException)
+        {
+            throw new VpsException("服务器回的内容看不懂，版本可能对不上。");
+        }
+        return result;
+    }
+
+    // 返回服务器给的新序号（没给就 0）。服务器按 hash 去重，重发同一段没事。
+    public async Task<long> PostClipboardAsync(string text, string origin, string hash,
+        CancellationToken cancel = default)
+    {
+        var json = JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["text"] = text, ["origin"] = origin, ["hash"] = hash,
+            ["ts"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+        });
+        using var request = JsonRequest(HttpMethod.Post, "/api/clipboard", json);
+        using var response = await Send(request, TimeSpan.FromSeconds(5), cancel).ConfigureAwait(false);
+        await EnsureOk(response).ConfigureAwait(false);
+        try
+        {
+            using var document = JsonDocument.Parse(
+                await response.Content.ReadAsStringAsync().ConfigureAwait(false));
+            return document.RootElement.TryGetProperty("seq", out var seq) &&
+                   seq.TryGetInt64(out var value) ? value : 0;
+        }
+        catch (Exception) { return 0; }
     }
 
     // 边读边发、顺手报进度；不把整个文件读进内存。

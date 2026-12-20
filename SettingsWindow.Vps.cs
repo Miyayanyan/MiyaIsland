@@ -78,7 +78,7 @@ public partial class SettingsWindow
                 var host = string.IsNullOrWhiteSpace(status.Hostname) ? "服务器" : status.Hostname;
                 result.Text = $"通了！{host} 在线，{VpsText.FormatUptime(status.UptimeSeconds)}，" +
                     $"内存 {VpsText.FormatBytes(status.MemUsedBytes)} / {VpsText.FormatBytes(status.MemTotalBytes)}。" +
-                    "去小岛的互传 → VPS 中转就能用了。";
+                    "之后开机自动连，去小岛的互传就能用了。";
             }
             catch (VpsException ex) { result.Text = ex.Message; }
             catch (Exception) { result.Text = "连不上服务器，检查地址、端口和服务有没有在跑。"; }
@@ -87,6 +87,16 @@ public partial class SettingsWindow
         test.Click += (_, _) => _ = Test();
         Row(panel, "连接", test, "只问一次服务器状态，不会传任何文件");
         panel.Children.Add(result);
-        panel.Children.Add(Hint("中转文件最多 200 MB，24 小时后自动从服务器消失。下载链接不用令牌，知道提取码的人就能下载，别把链接发到公开的地方。地址是 http 的话，令牌和文件在路上是明文——自己用没问题，介意的话给服务器套一层 https 再填 https 地址。"));
+        if (settings.PinnedFingerprint.Length > 0)
+        {
+            var forget = ActionButton("重新信任证书", () =>
+            {
+                service.ForgetPin();
+                settings = service.Load();
+                result.Text = "忘掉旧证书了，下次连接会记住服务器现在的证书。";
+            });
+            Row(panel, "加密证书", forget, "只有你重装过服务器、互传提示证书变了时才点");
+        }
+        panel.Children.Add(Hint("配好后开机自动连接、断了自动重连。剪贴板同步只走加密通道（服务器的 https 端口，第一次见到证书就记住指纹，变了会暂停并警告）；只有 http 时剪贴板不跑，文件和状态照常。中转文件最多 200 MB，24 小时后自动消失；知道提取码的人就能下载，别把链接发到公开的地方。"));
     }
 }
