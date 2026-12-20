@@ -1,32 +1,43 @@
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Controls;
 using MiyaIsland.Services;
 namespace MiyaIsland;
 public partial class SettingsWindow
 {
-    private BackdropCapture? _backdrop;
-    public void ApplyBackdrop()
+    // Screenshot visibility is independent of the glass renderer. Settings never samples the desktop.
+    private bool? _captureHidden;
+    public void ApplyCapturePreference()
     {
-        _backdrop??=new BackdropCapture(this,BackdropImage,()=>_settings.ReduceMotion?4:8,()=>((App)Application.Current).BackgroundBlurFailed());
-        _backdrop.SetEnabled(_settings.BackgroundBlur,_settings.HideFromCapture);
-        _backdrop.SetRadius(520,_settings.BlurStrength);
-        BackdropLayer.Visibility=_backdrop.Enabled?Visibility.Visible:Visibility.Collapsed;
+        if (!BackdropCapture.IsSupported) return;
+        var handle = new WindowInteropHelper(this).Handle;
+        var hide = _settings.HideFromCapture;
+        if (handle == IntPtr.Zero || _captureHidden == hide) return;
+        if (SetWindowDisplayAffinity(handle, hide ? 0x11u : 0u))
+            _captureHidden = hide;
+        else
+            System.Diagnostics.Trace.TraceWarning("Settings capture affinity: " + Marshal.GetLastWin32Error());
     }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
     partial void BuildBlur(StackPanel panel)
     {
         if (BackdropCapture.IsSupported)
         {
             int current = !_settings.BackgroundBlur ? 0 : !_settings.LiquidRefraction ? 1 : _settings.LucentGlass ? 3 : 2;
-            Choice(panel,"背景效果",["关闭","柔和模糊","经典折射","Lucent 液态玻璃"],current,i =>
+            Choice(panel,"小岛与歌词背景效果",["关闭","柔和模糊","经典折射","Lucent 液态玻璃"],current,i =>
             {
                 _settings.BackgroundBlur = i != 0;
                 if (i != 0) { _settings.LiquidRefraction = i >= 2; _settings.LucentGlass = i == 3; }
                 Dispatcher.InvokeAsync(Refresh);
             });
             if (_settings.BackgroundBlur)
-                Percent(panel,"模糊强度",0,100,_settings.BlurStrength,v=>_settings.BlurStrength=v);
+                Percent(panel,"小岛与歌词模糊强度",0,100,_settings.BlurStrength,v=>_settings.BlurStrength=v);
         }
         else panel.Children.Add(Hint("背景采样需要 Windows 10 2004 或更新版本。"));
+        panel.Children.Add(Hint("设置窗口使用静态材质，不进行实时桌面采样。"));
         Toggle(panel,"减少动态效果",_settings.ReduceMotion,v=>
         {
             _settings.ReduceMotion=v;Dispatcher.InvokeAsync(Refresh);

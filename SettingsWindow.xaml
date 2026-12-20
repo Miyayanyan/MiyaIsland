@@ -4,9 +4,8 @@
     <Border x:Name="SettingsShadow" CornerRadius="26" Background="{DynamicResource Brush.SettingsBase}" IsHitTestVisible="False">
       <Border.Effect><DropShadowEffect Color="{DynamicResource Color.GlassShadow}" BlurRadius="40" ShadowDepth="6" Direction="270" Opacity="{DynamicResource Glass.ShadowOpacity}"/></Border.Effect>
     </Border>
-    <Grid x:Name="BackdropLayer" Visibility="Collapsed" IsHitTestVisible="False" ClipToBounds="True"><Grid.Clip><RectangleGeometry Rect="0,0,728,488" RadiusX="26" RadiusY="26"/></Grid.Clip><Image x:Name="BackdropImage" Width="824" Height="584" Margin="-48" HorizontalAlignment="Left" VerticalAlignment="Top" Stretch="Fill"/><Border Background="{DynamicResource Brush.SettingsBase}"/></Grid>
-    <Border CornerRadius="26" Opacity=".08" IsHitTestVisible="False"><Border.Background><ImageBrush ImageSource="pack://application:,,,/MiyaIsland;component/Assets/noise.png" TileMode="Tile" Stretch="None" Viewport="0,0,128,128" ViewportUnits="Absolute"/></Border.Background></Border>
-    <Border CornerRadius="26" BorderBrush="{DynamicResource Brush.GlassEdge}" BorderThickness="4" Opacity=".55" IsHitTestVisible="False"><Border.Effect><BlurEffect Radius="14"/></Border.Effect></Border>
+    <!-- Static material: no desktop image, capture timer or backdrop shader. -->
+    <Border CornerRadius="26" Opacity=".04" IsHitTestVisible="False"><Border.Background><ImageBrush ImageSource="pack://application:,,,/MiyaIsland;component/Assets/noise.png" TileMode="Tile" Stretch="None" Viewport="0,0,128,128" ViewportUnits="Absolute"/></Border.Background></Border>
     <Border CornerRadius="26" Background="{DynamicResource Brush.GlassSheen}" IsHitTestVisible="False"/>
     <Border CornerRadius="26" BorderBrush="{DynamicResource Brush.GlassRimTopLeft}" BorderThickness="1" Opacity=".68" IsHitTestVisible="False"/>
     <Border CornerRadius="26" BorderBrush="{DynamicResource Brush.GlassRimBottomRight}" BorderThickness="1" Opacity=".42" IsHitTestVisible="False"/>

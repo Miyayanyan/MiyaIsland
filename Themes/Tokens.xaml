@@ -75,7 +75,7 @@
   </RadialGradientBrush>
 
   <SolidColorBrush x:Key="Brush.CropMask" Color="#99000000" />
-  <SolidColorBrush x:Key="Brush.SettingsBase" Color="#D1100F16" />
+  <SolidColorBrush x:Key="Brush.SettingsBase" Color="#FF100F16" />
 
   <SolidColorBrush x:Key="Brush.PopupBase" Color="#E6100F16" />
   <Color x:Key="Color.GlassShadow">#FF000000</Color>

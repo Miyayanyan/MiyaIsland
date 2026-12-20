@@ -44,7 +44,7 @@ public partial class SettingsWindow : Window
         _apply = apply;
         IslandText.SetOutlines(this, settings.UseOutlineText);
         _changes.Tick += (_, _) => { _changes.Stop(); _apply(); };
-        ApplyBackdrop();
+        SourceInitialized += (_, _) => ApplyCapturePreference();
         foreach (var item in Pages)
         {
             if (item.Group.Length > 0)

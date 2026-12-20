@@ -34,7 +34,9 @@ public class GlassInteractionTests
                 island=new MainWindow(music,prefs,data,false);SetApp(app,"_island",island);island.Show();island.Left=island.Top=-20000;
                 lyrics=new FloatingLyricsWindow(null,null,false,music,null,prefs);SetApp(app,"_lyrics",lyrics);lyrics.Show();lyrics.Left=lyrics.Top=-20000;
                 Step("windows shown");
-                var pages = new SettingsWindow(new AppearanceSettings(), () => {});
+                var pagePrefs = new AppearanceSettings { BackgroundBlur = true };
+                ThemeService.Apply(pagePrefs);
+                var pages = new SettingsWindow(pagePrefs, () => {});
                 try
                 {
                     pages.Show();
@@ -46,11 +48,21 @@ public class GlassInteractionTests
                     Assert.InRange(settingsSurface.ActualHeight, 487d, 489d);
                     Assert.True(settingsSurface.Margin.Bottom >= shadow.BlurRadius + shadow.ShadowDepth);
                     Assert.True(settingsSurface.Margin.Left >= shadow.BlurRadius);
-                    var settingsBackdrop = (Image)pages.FindName("BackdropImage");
-                    Assert.Equal(pages.Width, settingsBackdrop.Width);
-                    Assert.Equal(pages.Height, settingsBackdrop.Height);
-                    Assert.Equal(-settingsSurface.Margin.Left, settingsBackdrop.Margin.Left);
-                    Assert.Equal(-settingsSurface.Margin.Top, settingsBackdrop.Margin.Top);
+                    Assert.Null(pages.FindName("BackdropImage"));
+                    Assert.Null(pages.FindName("BackdropLayer"));
+                    var settingsBase = (Border)pages.FindName("SettingsShadow");
+                    var material = ((SolidColorBrush)settingsBase.Background).Color;
+                    Assert.Equal(byte.MaxValue, material.A);
+                    Assert.True(pagePrefs.BackgroundBlur);
+                    pagePrefs.BackgroundBlur = false;
+                    ThemeService.Apply(pagePrefs);
+                    pages.ApplyCapturePreference();
+                    Assert.Equal(material, ((SolidColorBrush)settingsBase.Background).Color);
+                    pagePrefs.BackgroundBlur = true;
+                    ThemeService.Apply(pagePrefs);
+                    Assert.Equal(material, ((SolidColorBrush)settingsBase.Background).Color);
+                    Assert.NotNull(island.FindName("BackdropImage"));
+                    Assert.NotNull(lyrics.FindName("BackdropImage"));
                     var names = new HashSet<string>();
                     foreach (var index in Enumerable.Range(0, 7))
                     {
@@ -83,7 +95,7 @@ public class GlassInteractionTests
                     Assert.NotNull(island.FindName("NavSettings"));
                     Assert.NotNull(island.FindName("NavScreenshot"));
                 }
-                finally { pages.Close(); }
+                finally { pages.Close(); ThemeService.Apply(prefs); }
                 Step("settings navigation");
                 AssertEmbeddedFont(island.FontFamily);
                 AssertEmbeddedFont(((IslandText)island.FindName("CompactText")).FontFamily);
@@ -239,7 +251,6 @@ public class GlassInteractionTests
 
             var islandPosition = new Rect((width - island.ActualWidth) / 2, settings.ActualHeight, island.ActualWidth, island.ActualHeight);
             var settingsPosition = new Rect(0, 0, settings.ActualWidth, settings.ActualHeight);
-            SetReviewBackdrop(settings, image, settingsPosition);
             SetReviewBackdrop(island, image, islandPosition);
 
             var drawing = new DrawingVisual();
