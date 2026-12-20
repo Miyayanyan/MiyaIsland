@@ -1,6 +1,6 @@
 # Miya Island · Pocket 0.8.0
 
-0.8.0 预览版开发中；当前可下载的正式包仍是 0.7.7：[下载 Windows 11 x64 便携版（0.7.7）](https://github.com/Miyayanyan/MiyaIsland/releases/download/v0.7.7/MiyaIsland-0.7.7-Pocket.zip) · [更新说明](docs/release-notes/v0.7.7.md)
+[下载 Windows 11 x64 便携版（0.8.0）](https://github.com/Miyayanyan/MiyaIsland/releases/download/v0.8.0/MiyaIsland-0.8.0-Pocket.zip) · [更新说明](docs/release-notes/v0.8.0.md)
 
 完整解压后双击 `MiyaIsland.exe`，保留同目录的 `lib` 和配置文件。手机端使用浏览器即可。
 

@@ -183,7 +183,7 @@ public partial class SettingsWindow : Window
                 panel.Children.Add(warning);
                 Choice(panel,"已完成保留天数",["7 天","30 天","90 天","永久"],_settings.CompletedRetentionDays switch{7=>0,90=>2,0=>3,_=>1},i=>_settings.CompletedRetentionDays=new[]{7,30,90,0}[i]);break;
             case 5:
-                panel = Section("Miya Island · 0.8.0 Pocket 预览版");
+                panel = Section("Miya Island · 0.8.0 Pocket");
                 Row(panel,"本地数据",ActionButton("打开文件夹",()=>OpenDirectory(System.IO.Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MiyaIsland"))));
                 Row(panel,"手机接收文件",ActionButton("打开文件夹",()=>OpenDirectory(TransferView.Inbox)));
