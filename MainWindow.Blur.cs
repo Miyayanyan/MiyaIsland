@@ -16,7 +16,7 @@ public partial class MainWindow
         var interactive = _appearance.LiquidRefraction && !_appearance.ReduceMotion && !_appearance.QuietMode;
         var motion = interactive && _morphing ? Math.Sin(Math.PI * DesktopCompat.Clamp(MorphProgress, 0, 1)) : 0;
         var lucent = ConfigureLucent(_backdrop.Enabled && _appearance.LiquidRefraction && _appearance.LucentGlass,
-            interactive, motion, material: _appearance);
+            interactive, motion);
         _backdrop.SetLucentBlur(lucent ? _appearance.BlurStrength : 0);
         bool wasLucent = ClassicFinish.Visibility == Visibility.Collapsed;
         if (lucent && wasLucent) return;
@@ -24,7 +24,7 @@ public partial class MainWindow
         if (!lucent) BackdropImage.Margin = new Thickness(-x, -CanvasMargin, 0, 0);
         BackdropLayer.Visibility = !lucent && _backdrop.Enabled ? Visibility.Visible : Visibility.Collapsed;
         _glassBackdrop.Update(new Rect(x, CanvasMargin, _currentShape.Width, _currentShape.Height),
-            _currentShape.Radius, _appearance.BlurStrength, !lucent && _appearance.LiquidRefraction, interactive, motion);
+            _currentShape.Radius, _appearance.BlurStrength, !lucent && _appearance.LiquidRefraction, interactive, motion, material: _appearance);
     }
     public void NotifyBackdropFailure() => ShowCompact("背景模糊暂时不可用");
 }
