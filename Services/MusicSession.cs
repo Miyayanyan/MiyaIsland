@@ -15,6 +15,9 @@ public sealed record MusicState
     public string PreviousLine { get; init; } = "";
     public string CurrentLine { get; init; } = "播放音乐后自动匹配歌词";
     public string NextLine { get; init; } = "";
+    public string CurrentTranslation { get; init; } = "";
+    // 整首歌有没有译文：悬浮歌词靠它决定要不要一直留着第二行，免得逐句变高。
+    public bool HasTranslation { get; init; }
     public bool HasLyrics { get; init; }
     public string TrackKey { get; init; } = "";
 }
@@ -102,7 +105,9 @@ public sealed class MusicSession : IDisposable
     {
         var cursor = LyricCursor.Locate(_lines, State.Position);
         State = State with { HasLyrics = _lines.Count > 0, PreviousLine = cursor.Previous,
-            CurrentLine = _lines.Count > 0 ? cursor.Current : _status, NextLine = cursor.Next };
+            CurrentLine = _lines.Count > 0 ? cursor.Current : _status, NextLine = cursor.Next,
+            CurrentTranslation = _lines.Count > 0 ? cursor.CurrentTranslation : "",
+            HasTranslation = _lines.Any(line => line.Translation is not null) };
     }
     public async Task TogglePlayAsync() { await _media.ToggleAsync(); await RefreshAsync(); }
     public async Task NextAsync() { await _media.NextAsync(); await RefreshAsync(); }

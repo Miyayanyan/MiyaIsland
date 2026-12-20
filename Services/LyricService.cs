@@ -192,7 +192,10 @@ public sealed class LyricService
             using var document = await NetEaseJsonAsync($"https://music.163.com/api/song/lyric?id={id}&lv=1&kv=1&tv=-1", token);
             if (document is null || !document.RootElement.TryGetProperty("lrc", out var lrc)) continue;
             var lyric = Text(lrc, "lyric");
-            if (LyricQuery.IsSynced(lyric)) return lyric;
+            if (!LyricQuery.IsSynced(lyric)) continue;
+            // tv=-1 时网易云会同时给 tlyric（译文，单独一份 LRC）；有就合并成双语再缓存。
+            var translated = document.RootElement.TryGetProperty("tlyric", out var tlyric) ? Text(tlyric, "lyric") : null;
+            return LyricQuery.IsSynced(translated) ? MergeTranslation(lyric!, translated!) : lyric;
         }
         return null;
     }
@@ -233,17 +236,32 @@ public sealed class LyricService
         return parsed;
     }
 
+    /// <summary>
+    /// 解析 LRC，顺带认双语写法：同一时间戳两行（先原文、后译文），
+    /// 或带时间戳的一行后面紧跟一行没有时间戳的译文。没有译文时结果和以前一样，
+    /// 只是同一时间戳的重复行不再各算一句（第一句是原文，多出来的当译文）。
+    /// </summary>
     public IReadOnlyList<LyricLine> Parse(string lrc)
     {
-        var result = new List<LyricLine>();
+        var entries = new List<(TimeSpan Time, string Text, string? PlainTranslation)>();
+        var lastTagged = new List<int>();   // 上一个带时间戳的行在 entries 里的位置
         foreach (var rawLine in lrc.Replace("\r", string.Empty).Split('\n'))
         {
             var matches = TimeTag.Matches(rawLine);
-            if (matches.Count == 0) continue;
+            if (matches.Count == 0)
+            {
+                // [ti:标题] 之类的元数据、空行、词曲行都不是译文；其余纯文本行算上一句的译文。
+                var plain = rawLine.Trim();
+                if (plain.Length > 0 && plain[0] != '[' && !CreditLine.IsMatch(plain))
+                    foreach (var i in lastTagged)
+                        if (entries[i].PlainTranslation is null) entries[i] = (entries[i].Time, entries[i].Text, plain);
+                continue;
+            }
             var text = rawLine[(matches[^1].Index + matches[^1].Length)..].Trim();
-            if (CreditLine.IsMatch(text)) continue;
+            if (CreditLine.IsMatch(text)) { lastTagged.Clear(); continue; }
             if (string.IsNullOrWhiteSpace(text)) text = "♪";
 
+            lastTagged.Clear();
             foreach (Match match in matches)
             {
                 if (!int.TryParse(match.Groups[1].Value, out var minutes)) continue;
@@ -251,10 +269,47 @@ public sealed class LyricService
                 var fraction = match.Groups[3].Success
                     ? double.Parse("0." + match.Groups[3].Value, CultureInfo.InvariantCulture)
                     : 0;
-                result.Add(new LyricLine(TimeSpan.FromMinutes(minutes) + TimeSpan.FromSeconds(seconds + fraction), text));
+                lastTagged.Add(entries.Count);
+                entries.Add((TimeSpan.FromMinutes(minutes) + TimeSpan.FromSeconds(seconds + fraction), text, null));
             }
         }
-        return result.OrderBy(line => line.Time).ToList();
+
+        var result = new List<LyricLine>();
+        // OrderBy 是稳定排序：同一时间戳内仍保持文件里的先后，原文在前。
+        foreach (var group in entries.OrderBy(entry => entry.Time).GroupBy(entry => entry.Time))
+        {
+            var lines = group.ToList();
+            var sung = lines.FindIndex(line => line.Text != "♪");
+            var original = lines[sung < 0 ? 0 : sung];
+            var translation = original.PlainTranslation ??
+                lines.Select(line => line.Text).FirstOrDefault(text => text != "♪" && text != original.Text) ??
+                lines.Select(line => line.PlainTranslation).FirstOrDefault(text => text is not null);
+            result.Add(new LyricLine(group.Key, original.Text,
+                string.IsNullOrWhiteSpace(translation) || translation == original.Text ? null : translation));
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// 把网易云单独给的译文 LRC 并进原文，输出仍是普通双语 LRC（同一时间戳两行），
+    /// 这样缓存文件不用换格式。译文时间戳偶尔和原文差几百毫秒，所以按最近的一句对，
+    /// 差超过半秒就不硬凑。
+    /// </summary>
+    private string MergeTranslation(string originalLrc, string translationLrc)
+    {
+        var original = Parse(originalLrc);
+        var translated = Parse(translationLrc).Where(line => line.Text != "♪").ToList();
+        if (original.Count == 0 || translated.Count == 0) return originalLrc;
+        var merged = new StringBuilder();
+        foreach (var line in original)
+        {
+            var tag = $"[{(int)line.Time.TotalMinutes:00}:{line.Time.Seconds:00}.{line.Time.Milliseconds:000}]";
+            merged.Append(tag).Append(line.Text).Append('\n');
+            var nearest = translated.OrderBy(candidate => Math.Abs((candidate.Time - line.Time).TotalMilliseconds)).First();
+            if (line.Text != "♪" && Math.Abs((nearest.Time - line.Time).TotalMilliseconds) <= 500 && nearest.Text != line.Text)
+                merged.Append(tag).Append(nearest.Text).Append('\n');
+        }
+        return merged.ToString();
     }
 
     private async Task<IReadOnlyList<LyricLine>> TryReadCacheAsync(string key, CancellationToken token)

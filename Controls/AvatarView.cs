@@ -11,7 +11,8 @@ public sealed class AvatarView : Grid
     private readonly Ellipse _photo=new();
     private readonly Ellipse _ring=new(){StrokeThickness=2,Margin=new Thickness(-3),RenderTransformOrigin=new Point(.5,.5)};
     private readonly Ellipse _badge=new(){Width=9,Height=9,HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Bottom,Margin=new Thickness(0,0,-2,-2),RenderTransformOrigin=new Point(.5,.5)};
-    public AvatarView(){IsHitTestVisible=false;Children.Add(_photo);Children.Add(_ring);Children.Add(_badge);}
+    public AvatarView(){IsHitTestVisible=false;UseLayoutRounding=false;SnapsToDevicePixels=false; // ring/badge breathe sub-pixel; snapping makes them step
+        Children.Add(_photo);Children.Add(_ring);Children.Add(_badge);}
     public void Configure(ImageSource image,AppearanceSettings settings,Ellipse indicator)
     {
         _photo.Fill=new ImageBrush(image){Stretch=Stretch.UniformToFill};

@@ -10,7 +10,7 @@ public partial class FloatingLyricsWindow
         _backdrop??=new BackdropCapture(this,BackdropImage,()=>_preferences.CaptureFps(_expanded),()=>((App)Application.Current).BackgroundBlurFailed());
         _glassBackdrop ??= new LiquidGlassBackdrop(LyricHost, BackdropImage, _backdrop);
         _backdrop.SetEnabled(_preferences.BackgroundBlur, _preferences.HideFromCapture);
-        _backdrop.SetLucentBlur(_preferences.LiquidRefraction && _preferences.LucentGlass ? _preferences.BlurStrength : 0);
+        _backdrop.SetLucentBlur(_preferences.BlurStrength, _preferences.LiquidRefraction && _preferences.LucentGlass, _preferences.GlassQuality);
         var height = LyricHost.ActualHeight > 0 ? LyricHost.ActualHeight : CollapsedHeight;
         _glassBackdrop.Update(new Rect(CanvasMargin, CanvasMargin, LyricWidth, height),
             LyricBorder.CornerRadius.TopLeft, _preferences.BlurStrength, _preferences.LiquidRefraction,

@@ -17,7 +17,7 @@ public partial class MainWindow
         var motion = interactive && _morphing ? Math.Sin(Math.PI * DesktopCompat.Clamp(MorphProgress, 0, 1)) : 0;
         var lucent = ConfigureLucent(_backdrop.Enabled && _appearance.LiquidRefraction && _appearance.LucentGlass,
             interactive, motion);
-        _backdrop.SetLucentBlur(lucent ? _appearance.BlurStrength : 0);
+        _backdrop.SetLucentBlur(_appearance.BlurStrength, lucent, _appearance.GlassQuality);
         bool wasLucent = ClassicFinish.Visibility == Visibility.Collapsed;
         if (lucent && wasLucent) return;
         ClassicFinish.Visibility = ShadowPlate.Visibility = lucent ? Visibility.Collapsed : Visibility.Visible;

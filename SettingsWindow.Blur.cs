@@ -39,7 +39,7 @@ public partial class SettingsWindow
                 Choice(panel,"渲染模式",["高画质","均衡","省电"],
                     _settings.GlassQuality=="High"?0:_settings.GlassQuality=="Eco"?2:1,
                     i=>_settings.GlassQuality=new[]{"High","Balanced","Eco"}[i]);
-                panel.Children.Add(Hint("只改变背景采样频率；呼吸、展开和悬停动画始终跟随屏幕刷新。背景没变化时不会重复上传。"));
+                panel.Children.Add(Hint("改变背景采样频率和采样精细度；呼吸、展开和悬停动画始终跟随屏幕刷新。磨砂是真正的模糊，背景没变化时不会重复计算和上传。"));
             }
             if (_settings.BackgroundBlur && _settings.LiquidRefraction && _settings.LucentGlass)
             {

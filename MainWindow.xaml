@@ -114,7 +114,10 @@
       </StackPanel>
         <Ellipse x:Name="PillReminderDot" Width="6" Height="6" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,5,0" Visibility="Collapsed" IsHitTestVisible="False"/>
         <c:AvatarView x:Name="IslandAvatar" Width="26" Height="26" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed"/>
+        <!-- No pixel snapping: the window snaps layout to whole pixels, and a 9 DIP
+             dot breathing by ~2 DIP then steps instead of gliding. -->
         <Ellipse x:Name="StatusIndicator" Width="9" Height="9" Fill="{StaticResource Accent}"
+                 UseLayoutRounding="False" SnapsToDevicePixels="False"
                  VerticalAlignment="Top" HorizontalAlignment="Left" Margin="12,16.5,0,0" RenderTransformOrigin="0.5,0.5">
           <Ellipse.RenderTransform>
             <ScaleTransform x:Name="IndicatorScaleTransform" ScaleX="1" ScaleY="1" />
@@ -212,6 +215,7 @@
                   <StackPanel VerticalAlignment="Center" Margin="4,0">
                     <c:IslandText x:Name="PreviousLyricText" Foreground="{DynamicResource Brush.Ink3}" FontSize="12" Height="18" TextAlignment="Center" TextTrimming="CharacterEllipsis"/>
                     <c:IslandText x:Name="CurrentLyricText" Text="播放音乐后自动匹配歌词" Foreground="{DynamicResource Brush.Lyric}" FontSize="{StaticResource FontSize.Lyric}" Height="24" TextAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    <c:IslandText x:Name="TranslationLyricText" Foreground="{DynamicResource Brush.Ink2}" FontSize="12" Height="18" TextAlignment="Center" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
                     <c:IslandText x:Name="NextLyricText" Foreground="{DynamicResource Brush.Ink3}" FontSize="12" Height="18" TextAlignment="Center" TextTrimming="CharacterEllipsis"/>
                   </StackPanel>
                 </Border>
@@ -231,7 +235,7 @@
                   IsHitTestVisible="False" Visibility="{Binding Visibility, ElementName=ReminderPanel}"/>
           <Border Background="{DynamicResource Brush.Well}" BorderBrush="{DynamicResource Brush.Separator}" BorderThickness="1" CornerRadius="18"
                   IsHitTestVisible="False" Visibility="{Binding Visibility, ElementName=TransferPanel}"/>
-          <Grid x:Name="ReminderPanel" Margin="13" Visibility="Collapsed"><c:TasksView x:Name="TasksPanel"/></Grid>
+          <Grid x:Name="ReminderPanel" Margin="13" Visibility="Collapsed"><c:TasksView x:Name="TasksPanel" Loaded="TasksPanel_Loaded"/></Grid>
           <Grid x:Name="TransferPanel" Margin="14,10" Visibility="Collapsed"><c:TransferView x:Name="TransferSurface"/></Grid>
         </Grid>
       </Grid>

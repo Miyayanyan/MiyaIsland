@@ -15,7 +15,8 @@ public sealed class AppearanceSettings
     public double GlassDispersion { get; set; } = 100;
     public double GlassHighlight { get; set; } = 100;
     public double GlassSaturation { get; set; } = 100;
-    // "High" | "Balanced" | "Eco" - backdrop sampling rate only; the WPF
+    // "High" | "Balanced" | "Eco" - backdrop sampling rate and Lucent
+    // downsample factor (2/3/4, never the frost itself); the WPF
     // clock (breathing, morph, hover) always runs at display rate.
     public string GlassQuality { get; set; } = "Balanced";
     public int CaptureFps(bool active) => ReduceMotion ? 4 : GlassQuality switch
@@ -36,6 +37,10 @@ public sealed class AppearanceSettings
     public bool ExperimentalBlur { get; set; }
     public int LyricFontSize { get; set; } = 18;
     public bool LyricShowNext { get; set; }
+    // 双语歌词（双语 LRC / 网易云译文）时在当前句下面显示译文；没有译文的歌不受影响。
+    public bool LyricShowTranslation { get; set; } = true;
+    // 专注计时的一轮专注分钟数（15 / 25 / 50，休息分别是 3 / 5 / 10）。
+    public int FocusMinutes { get; set; } = 25;
     public bool LyricShowClock { get; set; } = true;
     public string LyricAlignment { get; set; } = "Center";
     public bool LyricShowCover { get; set; } = true;
@@ -83,4 +88,6 @@ public sealed class AppearanceSettings
     public bool FloatingLyricsLocked { get; set; }
     public double? FloatingLyricsLeft { get; set; }
     public double? FloatingLyricsTop { get; set; }
+    // 悬浮歌词胶囊宽度（拖两端改变，高度不变）；560 是原来的固定宽度。
+    public double FloatingLyricsWidth { get; set; } = 560;
 }

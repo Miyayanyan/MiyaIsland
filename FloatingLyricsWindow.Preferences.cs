@@ -15,7 +15,8 @@ public partial class FloatingLyricsWindow
     public void ApplyPreferences()
     {
         Controls.IslandText.SetOutlines(this, _preferences.UseOutlineText);
-        _expanded=_preferences.LyricShowNext;
+        ApplyLyricWidth(_preferences.FloatingLyricsWidth);
+        _expanded=_preferences.LyricShowNext || (_preferences.LyricShowTranslation && _hasTranslation);
         var size=_preferences.LyricFontSize is 16 or 18 or 22?_preferences.LyricFontSize:18;
         CurrentLyricText.FontSize=size;NextLyricText.FontSize=size-4;
         NextLyricText.Visibility=_expanded?Visibility.Visible:Visibility.Collapsed;
@@ -55,6 +56,7 @@ public partial class FloatingLyricsWindow
         Check(_isLocked?"解锁位置":"锁定位置",_isLocked,v=>{_isLocked=v;UpdateLockVisual();LockChangedByUser?.Invoke(v);});
         var center=new Button {Content="水平居中",Style=(Style)FindResource("Button.Ghost"),IsEnabled=!_isLocked};center.Click+=(_,_)=>{_morePopup!.IsOpen=false;CenterHorizontally();};panel.Children.Add(center);
         Check("显示下一句",_preferences.LyricShowNext,v=>_preferences.LyricShowNext=v);
+        Check("显示歌词译文",_preferences.LyricShowTranslation,v=>_preferences.LyricShowTranslation=v);
         Label("字号");var sizes=new UniformGrid {Columns=3};panel.Children.Add(sizes);
         foreach(var (name,size) in new[]{("小",16),("中",18),("大",22)})
         {var choice=new RadioButton {Content=name,Style=(Style)FindResource("TaskSegment"),GroupName="LyricSize",IsChecked=_preferences.LyricFontSize==size};choice.Checked+=(_,_)=>{_preferences.LyricFontSize=size;ApplyPreferences();PreferencesChanged?.Invoke();};sizes.Children.Add(choice);}
