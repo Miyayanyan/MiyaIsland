@@ -44,7 +44,8 @@ public class IslandTextRenderingTests
         Assert.True(Auto(12, 1.50));    // exactly 18.0px
         Assert.True(Auto(18, 1.00));    // lyrics keep outlines at 100%
         Assert.False(Auto(18, 1.00, 0.70)); // 12.6px on a shrunk island
-        Assert.True(Auto(24, 1.00, 0.70));
+        Assert.False(Auto(24, 1.00, 0.70)); // 16.8px: even a title hints when shrunk that far
+        Assert.True(Auto(24, 1.00));
     }
 
     [Fact]
