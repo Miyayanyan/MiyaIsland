@@ -32,9 +32,20 @@
           </Border>
           <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" Focusable="False"
                         HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" />
-          <TextBlock x:Name="PlaceholderText" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"
-                     Text="{TemplateBinding c:Placeholder.Text}"
-                     Foreground="{DynamicResource Brush.Ink3}" Visibility="Collapsed" IsHitTestVisible="False" />
+          <!-- Placeholder only is IslandText; the body is 100% native, always.
+               An unfocused outline overlay was tried and rejected by the owner:
+               clicking in would jump between outline and native weight, and an
+               ellipsis label cannot reproduce the editor's scroll position, so
+               caret, selection, IME and scroll stay exactly as WPF made them.
+               Mode is the inheriting IslandText.Mode, so 原版灰阶 applies to
+               the placeholder too. -->
+          <c:IslandText x:Name="PlaceholderText" Margin="{TemplateBinding Padding}"
+                        Text="{TemplateBinding c:Placeholder.Text}" TextTrimming="CharacterEllipsis"
+                        TextAlignment="{TemplateBinding TextAlignment}"
+                        FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}"
+                        FontWeight="{TemplateBinding FontWeight}" FontStyle="{TemplateBinding FontStyle}"
+                        FontStretch="{TemplateBinding FontStretch}"
+                        Foreground="{DynamicResource Brush.Ink3}" Visibility="Collapsed" IsHitTestVisible="False" />
         </Grid>
         <ControlTemplate.Triggers>
           <MultiTrigger><MultiTrigger.Conditions>

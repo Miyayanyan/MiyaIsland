@@ -2,6 +2,7 @@ namespace MiyaIsland.Models;
 
 public sealed class AppearanceSettings
 {
+    public bool AutoUpdate { get; set; } = true;
     public string GlassPreset { get; set; } = "Smoke";
     public string? CustomTint { get; set; }
     public double? GlassOpacity { get; set; }
@@ -32,6 +33,18 @@ public sealed class AppearanceSettings
     public bool QuietMode { get; set; }
     public bool ReduceMotion { get; set; }
     public bool UseOutlineText { get; set; } = true;
+    // "Outline" | "Grayscale" (text.1 also wrote "Auto"). Migration:
+    // "Auto" becomes Outline unconditionally — its small-size grayscale was
+    // rejected, so nobody stays in thick text; empty/unknown falls back to
+    // the pre-text.1 UseOutlineText flag, preserving an explicit old
+    // grayscale choice; explicit "Outline"/"Grayscale" always win.
+    public string TextStrokeMode { get; set; } = "";
+    public string EffectiveTextStrokeMode => TextStrokeMode switch
+    {
+        "Grayscale" => "Grayscale",
+        "Outline" or "Auto" => "Outline",
+        _ => UseOutlineText ? "Outline" : "Grayscale"
+    };
     public bool AnimateIndicator() => BreathingEnabled && !ReduceMotion && !QuietMode;
     public bool CanAnimateGlass() => BackgroundBlur && LiquidRefraction && LucentGlass && !ReduceMotion && !QuietMode;
     public bool ExperimentalBlur { get; set; }

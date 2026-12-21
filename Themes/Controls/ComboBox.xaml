@@ -56,9 +56,16 @@
           </Border>
           <p:ToggleButton x:Name="DropDownToggle" Style="{StaticResource ComboBox.DropDownToggle}"
                           IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" />
+          <!-- SelectionBoxItemTemplate 只装 ItemTemplate / 显式 ComboBoxItem 的
+               ContentTemplate，ComboBox 自己从不调用 ItemTemplateSelector，所以
+               闭合框的字符串只能靠这里的选择器变成 IslandText。不要改成在
+               ComboBox 样式上设 ItemTemplateSelector：UpdateSelectionBoxItem 只在
+               它为 null 时才给 UIElement 内容（主题预设的色块+名字行）做 VisualBrush
+               克隆，设上就会把下拉里那个元素本身抢到闭合框里。显式 ItemTemplate
+               仍然优先（ContentTemplate 先于选择器），Rectangle 克隆返回 null 照旧。 -->
           <ContentPresenter x:Name="SelectionPresenter" Margin="{TemplateBinding Padding}" IsHitTestVisible="False" VerticalAlignment="Center"
                             Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
-                            ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}" />
+                            ContentTemplateSelector="{x:Static c:IslandContent.Ellipsis}" />
           <TextBox x:Name="PART_EditableTextBox" Style="{StaticResource ComboBox.EditableTextBox}" Margin="{TemplateBinding Padding}"
                    Visibility="Collapsed" IsReadOnly="{TemplateBinding IsReadOnly}" />
           <c:IconView Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0"
@@ -151,7 +158,13 @@
           </Border>
           <Grid Margin="{TemplateBinding Padding}">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="22" /></Grid.ColumnDefinitions>
-            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+            <!-- 选择器钉在模板的 ContentPresenter 上，不放 ComboBoxItem 样式：
+                 容器准备时会把 ContentTemplateSelector 本地绑定到 ItemTemplateSelector，
+                 样式值会被盖掉。钉了选择器之后自动别名就不再补 ContentTemplate
+                 （三者只要有一个已设就全不补），所以这里必须自己绑定。 -->
+            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                              ContentTemplateSelector="{x:Static c:IslandContent.Ellipsis}" />
             <c:IconView x:Name="SelectedCheck" Grid.Column="1" Width="14" Height="14" Visibility="Hidden" HorizontalAlignment="Right" VerticalAlignment="Center"
                         Data="{StaticResource Icon.Check}" Foreground="{DynamicResource Brush.Accent}" />
           </Grid>

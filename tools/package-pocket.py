@@ -18,8 +18,8 @@ if b'privatePath="lib"' not in files["MiyaIsland.exe.config"]:
 for dll in ("EmbedIO", "NAudio.Wasapi", "QRCoder", "Swan.Lite", "System.Text.Json"):
     if not files.get("lib/" + dll + ".dll"):
         raise FileNotFoundError(dll)
-hashes = [f"{hashlib.sha256(data).hexdigest()}  {name}" for name, data in files.items()]
-files["Notices/SHA256.txt"] = ("\n".join(hashes) + "\n").encode()
+# A Pocket without the restart handshake must never run as an installer.
+files["Notices/PocketUpdate.txt"] = b"miya-pocket-v1\n"
 for f in [Path("LICENSE"), Path("Assets/Fonts/OFL.txt"), *sorted(Path("THIRD-PARTY").glob("*.txt"))]:
     files["Notices/" + f.name] = f.read_bytes()
 
@@ -40,6 +40,9 @@ guide = Path("先看这里.txt").read_text(encoding="utf-8-sig")
 if version not in guide.splitlines()[0]:
     raise ValueError("Update the Pocket guide version")
 files["先看这里.txt"] = guide.replace("\n", "\r\n").encode("utf-8-sig")
+# Include every shipped file so uninstall can preserve edited or unrelated files.
+hashes = [f"{hashlib.sha256(data).hexdigest()}  {name}" for name, data in files.items()]
+files["Notices/SHA256.txt"] = ("\n".join(hashes) + "\n").encode()
 with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
     for name, data in files.items():
         archive.writestr("MiyaIsland/" + name, data)

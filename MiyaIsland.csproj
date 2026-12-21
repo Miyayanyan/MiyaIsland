@@ -13,7 +13,7 @@
     <RootNamespace>MiyaIsland</RootNamespace>
     <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
     <ServerGarbageCollection>false</ServerGarbageCollection>
-    <Version>1.1.0-pocket.1</Version>
+    <Version>1.2.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\MiyaIsland.ico</ApplicationIcon>
   </PropertyGroup>
@@ -39,6 +39,7 @@
     <Reference Include="System.Security" />
     <Reference Include="System.IO.Compression" />
     <PackageReference Include="QRCoder" Version="1.6.0" />
+    <EmbeddedResource Include="Services/PocketUninstall.ps1" LogicalName="MiyaIsland.PocketUninstall.ps1" />
     <EmbeddedResource Include="Transfer/Phone.html" LogicalName="MiyaIsland.Phone.html" />
   </ItemGroup>
 

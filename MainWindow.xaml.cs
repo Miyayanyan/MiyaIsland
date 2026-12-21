@@ -531,6 +531,7 @@ public partial class MainWindow : Window
     private void ReminderTab_Click(object sender, RoutedEventArgs e) { TasksPanel.Refresh(); ShowPanel(ReminderPanel); }
     private void TransferTab_Click(object sender, RoutedEventArgs e) => ShowPanel(TransferPanel);
     private bool _transferAfterReminder;
+    internal bool TransferBusy => TransferSurface.HoldOpen;
     public void OpenTransfer()
     {
         if (_activeReminder is not null) { _transferAfterReminder = true; return; }
@@ -564,7 +565,7 @@ public partial class MainWindow : Window
 
     private void ApplyAppearance(bool resizeWindow)
     {
-        IslandText.SetOutlines(this, _appearance.UseOutlineText);
+        IslandText.SetMode(this, _appearance.EffectiveTextStrokeMode);
         CompactText.FontFamily = UiFonts.Resolve(_appearance.FontFamily);
         ((App)Application.Current).UpdateLyricsFont(CompactText.FontFamily);
         ThemeService.Apply(_appearance);

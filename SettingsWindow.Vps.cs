@@ -21,16 +21,19 @@ public partial class SettingsWindow
     {
         var service = new VpsSettingsService();
         var settings = service.Load();
+        BuildVpsStatus(panel);
         var result = Label("", "Brush.Ink2");
         result.FontSize = 12;
         result.Margin = new Thickness(0, 4, 0, 6);
+        result.Visibility = Visibility.Collapsed;
 
         void Save()
         {
             try { service.Save(settings); }
-            catch (Exception ex) { result.Text = "保存失败：" + ex.Message; }
+            catch (Exception ex) { result.Visibility = Visibility.Visible; result.Text = "保存失败：" + ex.Message; }
         }
 
+        var setup = Section("连接设置");
         const string install =
             "curl -fsSL https://raw.githubusercontent.com/Miyayanyan/MiyaIsland/main/server/install.sh | sudo bash";
         var command = new TextBox { Text = install, IsReadOnly = true, Width = 172,
@@ -44,13 +47,13 @@ public partial class SettingsWindow
         var installRow = new StackPanel { Orientation = Orientation.Horizontal };
         installRow.Children.Add(command);
         installRow.Children.Add(copy);
-        Row(panel, "安装服务", installRow, "在 VPS 上粘贴运行这一行，装完会打印地址和令牌");
+        Row(setup, "安装服务", installRow, "在 VPS 运行，获取地址和令牌");
 
         var address = new TextBox { Text = settings.Address, MaxLength = 200, Width = 240,
             VerticalAlignment = VerticalAlignment.Center };
         Controls.Placeholder.SetText(address, "http://1.2.3.4:8765");
         address.TextChanged += (_, _) => { settings.Address = address.Text; Save(); };
-        Row(panel, "服务器地址", address, "安装完中转服务后打印的那个地址，带端口");
+        Row(setup, "服务器地址", address, "包含协议和端口");
 
         // PasswordBox 没有全局样式，手动贴上和 TextBox 一样的玻璃色。
         var token = new PasswordBox { Password = settings.Token, MaxLength = 200, Width = 240,
@@ -62,11 +65,12 @@ public partial class SettingsWindow
         token.SetResourceReference(Control.BorderBrushProperty, "Brush.Separator");
         token.SetResourceReference(PasswordBox.CaretBrushProperty, "Brush.Ink");
         token.PasswordChanged += (_, _) => { settings.Token = token.Password; Save(); };
-        Row(panel, "令牌", token, "安装命令最后打印的那串，只加密存在这台电脑上");
+        Row(setup, "令牌", token, "仅加密保存在本机");
 
         var test = ActionButton("测试连接", () => { }, "Button.Primary");
         async Task Test()
         {
+            result.Visibility = Visibility.Visible;
             var normalized = VpsText.NormalizeBase(settings.Address);
             if (normalized == null)
             {
@@ -93,20 +97,24 @@ public partial class SettingsWindow
             finally { test.IsEnabled = true; }
         }
         test.Click += (_, _) => _ = Test();
-        Row(panel, "连接", test, "只问一次服务器状态，不会传任何文件");
-        panel.Children.Add(result);
+        Row(setup, "连接", test, "只检查状态，不上传文件");
+        setup.Children.Add(result);
         if (settings.PinnedFingerprint.Length > 0)
         {
             var forget = ActionButton("重新信任证书", () =>
             {
                 service.ForgetPin();
+                result.Visibility = Visibility.Visible;
                 settings = service.Load();
                 result.Text = "忘掉旧证书了，下次连接会记住服务器现在的证书。";
             });
-            Row(panel, "加密证书", forget, "只有你重装过服务器、互传提示证书变了时才点");
+            Row(setup, "加密证书", forget, "仅在确认服务器已更换证书后操作");
         }
-        BuildVpsStatus(panel);
-        panel.Children.Add(Hint("配好后开机自动连接、断了自动重连。剪贴板同步只走加密通道（服务器的 https 端口，第一次见到证书就记住指纹，变了会暂停并警告）；只有 http 时剪贴板不跑，文件和状态照常。手机发给电脑的文件会自动收进接收文件夹；中转文件最多 200 MB，24 小时后自动消失，知道分享链接/提取码的人就能下载，别发到公开的地方。"));
+        var tips = Section("传输说明");
+        tips.Children.Add(Hint("接收  ·  启动后自动连接，断线自动重连。手机发来的文件自动保存到接收文件夹。"));
+        tips.Children.Add(Hint("分享  ·  每个文件最多 200 MB，保留 24 小时。持有链接或提取码的人均可下载，请勿公开。"));
+        tips.Children.Add(Hint("加密  ·  电脑端剪贴板仅通过 HTTPS 同步。首次连接记录证书指纹，指纹变化时暂停同步并提醒。"));
+        tips.Children.Add(Hint("隐私  ·  HTTP 下仍可传文件和查看状态。手机网页若使用 HTTP，内容将明文传输。"));
     }
 
     private IslandText VpsLabel(string text, string ink, double size)
@@ -127,7 +135,7 @@ public partial class SettingsWindow
             RelayService.Shared.Changed += RenderVpsStatus;
             Closed += (_, _) => RelayService.Shared.Changed -= RenderVpsStatus;
         }
-        var card = new StackPanel();
+        var card = new StackPanel { Margin = new Thickness(0, 6, 0, 2) };
         var head = new DockPanel { Margin = new Thickness(0, 0, 0, 2) };
         _vpsDot = new Ellipse { Width = 8, Height = 8, Margin = new Thickness(0, 0, 7, 0),
             VerticalAlignment = VerticalAlignment.Center };
@@ -144,12 +152,7 @@ public partial class SettingsWindow
         (_vpsCpuBar, _vpsCpuText) = AddVpsBar(card, "CPU");
         (_vpsMemBar, _vpsMemText) = AddVpsBar(card, "内存");
         (_vpsDiskBar, _vpsDiskText) = AddVpsBar(card, "硬盘");
-        var plate = ThemeService.Dynamic(new Border { CornerRadius = new CornerRadius(14),
-            Padding = new Thickness(12, 8, 12, 9), Margin = new Thickness(0, 8, 0, 4),
-            Child = card }, Border.BackgroundProperty, "Brush.Control");
-        plate.SetResourceReference(Border.BorderBrushProperty, "Brush.Separator");
-        plate.BorderThickness = new Thickness(1);
-        panel.Children.Add(plate);
+        panel.Children.Add(card);
         RenderVpsStatus();
     }
 
@@ -158,7 +161,7 @@ public partial class SettingsWindow
         var row = new Grid { Margin = new Thickness(0, 4, 0, 0), Height = 18 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(38) });
         row.ColumnDefinitions.Add(new ColumnDefinition());
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(132) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(156) });
         row.Children.Add(VpsLabel(name, "Brush.Ink2", 12));
         var bar = new ProgressBar { Height = 5, Maximum = 100,
             VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 9, 0) };

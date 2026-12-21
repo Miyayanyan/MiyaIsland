@@ -1,6 +1,8 @@
-# Miya Island · Pocket 1.1.0
+# Miya Island · Pocket 1.2.0
 
-[下载 Windows 11 x64 便携版（1.1.0）](https://github.com/Miyayanyan/MiyaIsland/releases/download/v1.1.0/MiyaIsland-1.1.0-Pocket.zip) · [更新说明](docs/release-notes/v1.1.0.md)
+[下载 Windows 11 x64 便携版（1.2.0）](https://github.com/Miyayanyan/MiyaIsland/releases/download/v1.2.0/MiyaIsland-1.2.0-Pocket.zip) · [更新说明](docs/release-notes/v1.2.0.md)
+
+1.2.0 把下拉框、按钮、开关、菜单和提示的文字全部统一成小岛自己的轮廓画法，低 DPI 下不再被系统渲染喂胖；互传布局更紧凑；新增一键更新（校验下载、原地重启、失败回滚）和保留数据的一键卸载。
 
 1.1.0 新增可选的自托管 VPS 中转：手机发文件、电脑自动收到，电脑离线时先暂存、上线补收，还有剪贴板同步和服务器状态。服务器由使用者自己部署，程序不内置任何服务器地址或令牌。注意：电脑到服务器走钉指纹的 HTTPS，但手机网页那一段通常是未加密的 HTTP（Safari / 快捷指令不认自签证书），私密内容请勿走这条路。详见 [VPS 中转说明](docs/vps-relay.md)。不用 VPS 也完全没问题，局域网扫码直传照旧。
 
