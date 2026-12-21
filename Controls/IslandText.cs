@@ -81,13 +81,18 @@ public sealed class IslandText : Control
     {
         IsTabStop = false;
         Focusable = false;
-        DpiChanged += (_, _) => InvalidateVisual();
         LayoutUpdated += (_, _) =>
         {
             if (double.IsNaN(_renderedPhysicalSize) || !IsVisible) return;
             var physical = EffectivePhysicalSize(FontSize, VisualTreeHelper.GetDpi(this).PixelsPerDip, EffectiveScale(TransformToRoot()));
             if (Math.Abs(physical - _renderedPhysicalSize) > 0.01) InvalidateVisual();
         };
+    }
+
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        InvalidateVisual();
     }
 
     private Matrix TransformToRoot()
