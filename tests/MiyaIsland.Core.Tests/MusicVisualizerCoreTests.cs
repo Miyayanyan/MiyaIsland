@@ -372,6 +372,218 @@ public sealed class MusicVisualizerCoreTests(ITestOutputHelper output)
         Assert.InRange(settleSeconds, 0.5, 2.5);
     }
 
+    [Fact]
+    public void LiquidEngineAllEightThemesSimulatePhysicallyAndStayFiniteAtMaxSpeed()
+    {
+        var demo = new VisualizerDemoSignal();
+        var frame = new VisualizerFrame();
+        var engine = new VisualizerLiquidEngine();
+        var glass = GlassPalette.Resolve(new AppearanceSettings { GlassPreset = "Smoke" });
+        var palette = VisualizerColorResolver.ResolveThemePalette(glass);
+        var rippleBuf = new byte[VisualizerLiquidEngine.MaxRippleWidth * VisualizerLiquidEngine.MaxRippleHeight * 4];
+
+        VisualizerTheme[] themes =
+        [
+            VisualizerTheme.Ocean, VisualizerTheme.Serenity, VisualizerTheme.Sunset, VisualizerTheme.Ripple,
+            VisualizerTheme.Heartbeat, VisualizerTheme.Aurora, VisualizerTheme.Spectrum, VisualizerTheme.Breathe
+        ];
+        var surfaces = new[]
+        {
+            (Surface: VisualizerSurface.MainIsland, W: 210.0, H: 42.0),
+            (Surface: VisualizerSurface.MusicPanel, W: 376.0, H: 220.0),
+            (Surface: VisualizerSurface.FloatingLyrics, W: 560.0, H: 44.0)
+        };
+
+        foreach (var theme in themes)
+        {
+            foreach (var (surface, w, h) in surfaces)
+            {
+                demo.Reset();
+                engine.Reset(theme, w, h, surface);
+                int maxBubbles = 0, maxPlumes = 0, maxPulses = 0, maxDroplets = 0;
+                double maxWave = 0, maxBreathe = 0;
+
+                // Simulate 3 seconds at max speed (2.0) and max amplitude (2.0) to verify numerical stability.
+                for (int step = 0; step < 180; step++)
+                {
+                    demo.Sample(1.0 / 60.0, 2.0, frame);
+                    bool alive = engine.Step(theme, frame, 1.0 / 60.0, w, h, surface, amplitude: 2.0, speed: 2.0);
+                    Assert.True(alive);
+                    Assert.True(DesktopCompat.IsFinite(engine.FadeEnvelope));
+                    Assert.InRange(engine.FadeEnvelope, 0.0, 1.001);
+
+                    switch (theme)
+                    {
+                        case VisualizerTheme.Ocean:
+                            maxBubbles = Math.Max(maxBubbles, engine.OceanBubbleCount);
+                            for (int i = 0; i < engine.OceanCount; i++)
+                            {
+                                Assert.True(DesktopCompat.IsFinite(engine.OceanFront[i].Y));
+                                maxWave = Math.Max(maxWave, Math.Abs(engine.OceanY[i]));
+                            }
+                            break;
+                        case VisualizerTheme.Serenity:
+                            for (int i = 0; i < engine.SerenityBlobCount; i++)
+                            {
+                                Assert.True(DesktopCompat.IsFinite(engine.SerenityBlobs[i].X));
+                                Assert.True(DesktopCompat.IsFinite(engine.SerenityBlobs[i].Swell.X));
+                            }
+                            break;
+                        case VisualizerTheme.Sunset:
+                            maxPlumes = Math.Max(maxPlumes, engine.SunsetPlumeCount);
+                            Assert.True(DesktopCompat.IsFinite(engine.SunsetHorizonY));
+                            break;
+                        case VisualizerTheme.Ripple:
+                            for (int i = 0; i < engine.RippleW * engine.RippleH; i += 17)
+                                Assert.True(DesktopCompat.IsFinite(engine.RippleCurrent[i]));
+                            break;
+                        case VisualizerTheme.Heartbeat:
+                            maxPulses = Math.Max(maxPulses, engine.HeartPulseCount);
+                            for (int i = 0; i < VisualizerLiquidEngine.HeartbeatNodes; i++)
+                                Assert.True(DesktopCompat.IsFinite(engine.HeartPoints[i].X) && DesktopCompat.IsFinite(engine.HeartPoints[i].Y));
+                            break;
+                        case VisualizerTheme.Aurora:
+                            for (int r = 0; r < VisualizerLiquidEngine.AuroraRibbonCount; r++)
+                                Assert.True(DesktopCompat.IsFinite(engine.AuroraRibbons[r].Top[0].Y));
+                            break;
+                        case VisualizerTheme.Spectrum:
+                            maxDroplets = Math.Max(maxDroplets, engine.SpectrumDropletCount);
+                            for (int i = 0; i < engine.SpectrumCount; i++)
+                                Assert.True(DesktopCompat.IsFinite(engine.SpectrumX[i]) && engine.SpectrumX[i] >= 0);
+                            break;
+                        case VisualizerTheme.Breathe:
+                            maxBreathe = Math.Max(maxBreathe, engine.BreatheSpring.X);
+                            Assert.True(DesktopCompat.IsFinite(engine.BreatheSpring.X));
+                            break;
+                    }
+                }
+
+                if (theme == VisualizerTheme.Ocean)
+                {
+                    Assert.True(maxBubbles > 0, $"Ocean should spawn bubbles on beats ({surface})");
+                    Assert.True(maxWave > 0.5, $"Ocean surface should physically slosh ({surface})");
+                }
+                else if (theme == VisualizerTheme.Sunset)
+                {
+                    Assert.True(maxPlumes > 0, $"Sunset should spawn rising dye plumes ({surface})");
+                }
+                else if (theme == VisualizerTheme.Ripple)
+                {
+                    engine.RenderRipplePixelsPbgra32(rippleBuf, palette, 1.0, 1.0);
+                    int lit = 0;
+                    for (int i = 3; i < engine.RippleW * engine.RippleH * 4; i += 4)
+                        if (rippleBuf[i] > 20) lit++;
+                    Assert.True(lit > 20, $"Ripple 2D heightfield should render visible refraction pixels ({surface})");
+                }
+                else if (theme == VisualizerTheme.Heartbeat)
+                {
+                    Assert.True(maxPulses > 0, $"Heartbeat should emit travelling pulses on beats ({surface})");
+                }
+                else if (theme == VisualizerTheme.Spectrum)
+                {
+                    Assert.True(maxDroplets > 0, $"Spectrum should fling droplets on strong peaks ({surface})");
+                }
+                else if (theme == VisualizerTheme.Breathe)
+                {
+                    Assert.True(maxBreathe > 0.3, $"Breathe envelope should rise smoothly with audio ({surface})");
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void LiquidEngineAllEightThemesSettleNaturallyToSleepOnPauseAndStayIdleOnRemote()
+    {
+        var analyzer = new AudioSpectrumAnalyzer(48000);
+        var frame = new VisualizerFrame();
+        var engine = new VisualizerLiquidEngine();
+
+        VisualizerTheme[] themes =
+        [
+            VisualizerTheme.Ocean, VisualizerTheme.Serenity, VisualizerTheme.Sunset, VisualizerTheme.Ripple,
+            VisualizerTheme.Heartbeat, VisualizerTheme.Aurora, VisualizerTheme.Spectrum, VisualizerTheme.Breathe
+        ];
+
+        foreach (var theme in themes)
+        {
+            analyzer.NotifyAudioStopped();
+            engine.Reset(theme, 376, 220, VisualizerSurface.MusicPanel);
+
+            // Active playback for 0.6s
+            for (int i = 0; i < 36; i++)
+            {
+                PushSine(analyzer, 110.0, 0.8f, 1.0 / 60.0);
+                analyzer.Step(1.0 / 60.0, 0.55, 1.0, frame);
+                engine.Step(theme, frame, 1.0 / 60.0, 376, 220, VisualizerSurface.MusicPanel, 1.0, 1.0);
+            }
+            Assert.True(engine.FadeEnvelope > 0.8);
+
+            // Pause: no more audio chunks arrive; verify smooth inertial settle to sleep.
+            int settleFrames = 0;
+            bool stillRunning = true;
+            while (stillRunning && settleFrames < 480)
+            {
+                analyzer.Step(1.0 / 60.0, 0.55, 1.0, frame);
+                stillRunning = engine.Step(theme, frame, 1.0 / 60.0, 376, 220, VisualizerSurface.MusicPanel, 1.0, 1.0);
+                settleFrames++;
+            }
+
+            Assert.False(stillRunning, $"Theme {theme} did not settle within 8 seconds after pause");
+            Assert.Equal(0.0, engine.FadeEnvelope);
+            Assert.True(engine.IsSettled(theme, frame, 220));
+            output.WriteLine($"[Liquid Pause->Sleep] {theme,-10}: {settleFrames} frames ({settleFrames / 60.0:F2} s)");
+        }
+    }
+
+    [Fact]
+    public void LiquidEngineSteadyStateZeroAllocationAndFrameTimeBenchmark()
+    {
+        var demo = new VisualizerDemoSignal();
+        var frame = new VisualizerFrame();
+        var engine = new VisualizerLiquidEngine();
+        var glass = GlassPalette.Resolve(new AppearanceSettings { GlassPreset = "Smoke" });
+        var palette = VisualizerColorResolver.ResolveThemePalette(glass);
+        var rippleBuf = new byte[VisualizerLiquidEngine.MaxRippleWidth * VisualizerLiquidEngine.MaxRippleHeight * 4];
+
+        VisualizerTheme[] themes =
+        [
+            VisualizerTheme.Ocean, VisualizerTheme.Serenity, VisualizerTheme.Sunset, VisualizerTheme.Ripple,
+            VisualizerTheme.Heartbeat, VisualizerTheme.Aurora, VisualizerTheme.Spectrum, VisualizerTheme.Breathe
+        ];
+
+        const int iterations = 300;
+        var sw = new Stopwatch();
+        foreach (var theme in themes)
+        {
+            demo.Reset();
+            engine.Reset(theme, 376, 220, VisualizerSurface.MusicPanel);
+            for (int i = 0; i < 30; i++)
+            {
+                demo.Sample(1.0 / 60.0, 1.0, frame);
+                engine.Step(theme, frame, 1.0 / 60.0, 376, 220, VisualizerSurface.MusicPanel, 1.0, 1.0);
+                if (theme == VisualizerTheme.Ripple)
+                    engine.RenderRipplePixelsPbgra32(rippleBuf, palette, 1.0, 1.0);
+            }
+
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            sw.Restart();
+            for (int i = 0; i < iterations; i++)
+            {
+                demo.Sample(1.0 / 60.0, 1.0, frame);
+                engine.Step(theme, frame, 1.0 / 60.0, 376, 220, VisualizerSurface.MusicPanel, 1.0, 1.0);
+                if (theme == VisualizerTheme.Ripple)
+                    engine.RenderRipplePixelsPbgra32(rippleBuf, palette, 1.0, 1.0);
+            }
+            sw.Stop();
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            double avgUs = sw.Elapsed.TotalMilliseconds * 1000.0 / iterations;
+            output.WriteLine($"[Liquid Physics CPU] {theme,-10} (376x220): avg={avgUs:F1} us/frame, alloc={allocated} B");
+
+            Assert.Equal(0, allocated);
+            Assert.True(avgUs < 2000.0, $"Theme {theme} physics took {avgUs:F1} us/frame");
+        }
+    }
+
     private static void PushSine(AudioSpectrumAnalyzer analyzer, double frequencyHz, float amplitude, double durationSeconds)
     {
         const int sr = 48000;

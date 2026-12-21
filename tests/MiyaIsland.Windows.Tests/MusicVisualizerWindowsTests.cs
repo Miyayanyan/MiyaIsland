@@ -41,16 +41,16 @@ public sealed class MusicVisualizerWindowsTests(ITestOutputHelper output)
 
             var sizes = new[]
             {
-                (Name: "MainIsland", W: 210, H: 42),
-                (Name: "MusicPanel", W: 376, H: 220),
-                (Name: "FloatingLyrics", W: 560, H: 44)
+                (Name: "MainIsland", Surface: VisualizerSurface.MainIsland, W: 210, H: 42),
+                (Name: "MusicPanel", Surface: VisualizerSurface.MusicPanel, W: 376, H: 220),
+                (Name: "FloatingLyrics", Surface: VisualizerSurface.FloatingLyrics, W: 560, H: 44)
             };
 
             foreach (var theme in AllThemes)
             {
-                foreach (var (name, w, h) in sizes)
+                foreach (var (name, surface, w, h) in sizes)
                 {
-                    var view = new MusicVisualizerView();
+                    var view = new MusicVisualizerView { Surface = surface };
                     var options = new VisualizerRenderOptions(true, theme, VisualizerColorMode.Theme, "#FF8B7CFF", 1.0, 1.0, 0.72, 0.72, 60);
                     view.RenderSnapshotForTest(activeFrame, options, palette);
                     var pixels = RenderPixels(view, w, h);
@@ -67,6 +67,55 @@ public sealed class MusicVisualizerWindowsTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void FloatingLyricsCenterCorridorRemainsReadableOnLightAndDarkGlass()
+    {
+        RunSta(() =>
+        {
+            var demo = new VisualizerDemoSignal();
+            var activeFrame = new VisualizerFrame();
+            for (int i = 0; i < 30; i++) demo.Sample(1.0 / 60.0, 1.0, activeFrame);
+
+            const int w = 560, h = 44;
+            var presets = new[] { "Smoke", "Milk" };
+            foreach (var preset in presets)
+            {
+                var glass = GlassPalette.Resolve(new AppearanceSettings { GlassPreset = preset });
+                var palette = VisualizerColorResolver.ResolveThemePalette(glass);
+
+                foreach (var theme in AllThemes)
+                {
+                    var view = new MusicVisualizerView { Surface = VisualizerSurface.FloatingLyrics };
+                    var options = new VisualizerRenderOptions(true, theme, VisualizerColorMode.Theme, "#FF8B7CFF", 1.0, 1.0, 0.72, 0.72, 60);
+                    view.RenderSnapshotForTest(activeFrame, options, palette);
+                    var pixels = RenderPixels(view, w, h);
+
+                    // Inspect center lyrics corridor (x in [110, 450], y in [8, 36]):
+                    // ensure visualizer stays translucent and never washes out thin Miya Round text with opaque glare.
+                    double alphaSum = 0;
+                    int opaqueWhiteCount = 0;
+                    int sampleCount = 0;
+                    for (int y = 8; y < 36; y++)
+                    {
+                        for (int x = 110; x < 450; x++)
+                        {
+                            int idx = (y * w + x) * 4;
+                            byte b = pixels[idx], g = pixels[idx + 1], r = pixels[idx + 2], a = pixels[idx + 3];
+                            alphaSum += a / 255.0;
+                            if (a > 225 && r > 225 && g > 225 && b > 225) opaqueWhiteCount++;
+                            sampleCount++;
+                        }
+                    }
+
+                    double avgAlpha = alphaSum / sampleCount;
+                    double whiteRatio = (double)opaqueWhiteCount / sampleCount;
+                    Assert.True(avgAlpha < 0.76, $"Theme {theme} ({preset}) FloatingLyrics avg alpha too heavy: {avgAlpha:F3}");
+                    Assert.True(whiteRatio < 0.02, $"Theme {theme} ({preset}) FloatingLyrics had harsh opaque white glare ratio: {whiteRatio:P2}");
+                }
+            }
+        });
+    }
+
+    [Fact]
     public void WpfVisualizerRenderingMeetsFrameTimeBudgetAcrossAllEightThemes()
     {
         RunSta(() =>
@@ -75,7 +124,7 @@ public sealed class MusicVisualizerWindowsTests(ITestOutputHelper output)
             var frame = new VisualizerFrame();
             var glass = GlassPalette.Resolve(new AppearanceSettings { GlassPreset = "Smoke" });
             var palette = VisualizerColorResolver.ResolveThemePalette(glass);
-            var view = new MusicVisualizerView();
+            var view = new MusicVisualizerView { Surface = VisualizerSurface.MusicPanel };
 
             const int w = 376, h = 220;
             const int framesPerTheme = 24;
@@ -95,6 +144,7 @@ public sealed class MusicVisualizerWindowsTests(ITestOutputHelper output)
                     target.Render(view);
                 }
 
+                long memBefore = GC.GetTotalMemory(false);
                 var sw = Stopwatch.StartNew();
                 for (int i = 0; i < framesPerTheme; i++)
                 {
@@ -105,10 +155,11 @@ public sealed class MusicVisualizerWindowsTests(ITestOutputHelper output)
                     target.Render(view);
                 }
                 sw.Stop();
+                long memDeltaKb = Math.Max(0, (GC.GetTotalMemory(false) - memBefore) / 1024);
                 double avgMs = sw.Elapsed.TotalMilliseconds / framesPerTheme;
-                output.WriteLine($"[WPF Software Render] {theme,-10} ({w}x{h}): avg={avgMs:F2} ms/frame");
-                // Generous CI ceiling for software RenderTargetBitmap on virtualized runner.
-                Assert.True(avgMs < 25.0, $"Theme {theme} software render averaged {avgMs:F2} ms/frame");
+                output.WriteLine($"[WPF Software Render] {theme,-10} ({w}x{h}): avg={avgMs:F2} ms/frame, managedDelta={memDeltaKb} KB");
+                // Generous CI ceiling for software RenderTargetBitmap + GPU BlurEffect fallback on virtualized runner.
+                Assert.True(avgMs < 30.0, $"Theme {theme} software render averaged {avgMs:F2} ms/frame");
             }
         });
     }

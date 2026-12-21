@@ -54,6 +54,7 @@
               PreviewMouseLeftButtonDown="LyricBorder_PreviewMouseLeftButtonDown">
         <Grid>
           <Grid x:Name="BackdropLayer" Visibility="Collapsed" IsHitTestVisible="False" ClipToBounds="True"><Image x:Name="BackdropImage" Width="592" Height="108" Margin="-16,-16,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Stretch="Fill"/><Border Background="{DynamicResource Brush.IslandBase}"/></Grid>
+          <c:MusicVisualizerView x:Name="LyricsVisualizer" Surface="FloatingLyrics" IsHitTestVisible="False"/>
           <!-- 与主岛相同的玻璃层 -->
           <Border CornerRadius="{Binding CornerRadius, ElementName=LyricBorder}" Opacity="0.08" IsHitTestVisible="False">
             <Border.Background>
@@ -75,7 +76,6 @@
                   BorderThickness="1.2" BorderBrush="{DynamicResource Brush.GlassRimTopLeft}" />
           <Border CornerRadius="{Binding CornerRadius, ElementName=LyricBorder}" IsHitTestVisible="False"
                   BorderThickness="1.2" BorderBrush="{DynamicResource Brush.GlassRimBottomRight}" />
-          <c:MusicVisualizerView x:Name="LyricsVisualizer" Surface="FloatingLyrics" IsHitTestVisible="False"/>
 
           <!-- 内容：左 20 内边距；歌词在 “左边距 ~ 右侧位” 之间居中；右侧位宽 96，平时是时钟，悬停时是按钮 -->
           <Grid>

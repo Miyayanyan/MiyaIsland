@@ -80,6 +80,7 @@
       <Border x:Name="IslandBorder" CornerRadius="21" Background="Transparent">
         <Grid>
           <Grid x:Name="BackdropLayer" Visibility="Collapsed" IsHitTestVisible="False" ClipToBounds="True"><Image x:Name="BackdropImage" Width="478" Height="400" HorizontalAlignment="Left" VerticalAlignment="Top" Stretch="Fill"/><Border Background="{DynamicResource Brush.IslandBase}"/></Grid>
+          <c:MusicVisualizerView x:Name="IslandVisualizer" Surface="MainIsland" IsHitTestVisible="False"/>
           <Grid x:Name="ClassicFinish" IsHitTestVisible="False">
           <!-- L2 颗粒 -->
           <Border CornerRadius="{Binding CornerRadius, ElementName=IslandBorder}" Opacity="0.08" IsHitTestVisible="False">
@@ -108,7 +109,6 @@
                   BorderThickness="1.2" BorderBrush="{DynamicResource Brush.GlassRimBottomRight}" />
 
           </Grid>
-          <c:MusicVisualizerView x:Name="IslandVisualizer" Surface="MainIsland" IsHitTestVisible="False"/>
       <StackPanel x:Name="CompactContent" Orientation="Horizontal" Margin="28,0,8,0" VerticalAlignment="Center" HorizontalAlignment="Left" Opacity="0" IsHitTestVisible="False">
         <StackPanel x:Name="Equalizer" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0"><Rectangle x:Name="Bar1" Width="2" Height="5" Fill="{DynamicResource Brush.Ink2}" Margin="0,0,2,0"/><Rectangle x:Name="Bar2" Width="2" Height="11" Fill="{DynamicResource Brush.Ink2}" Margin="0,0,2,0"/><Rectangle x:Name="Bar3" Width="2" Height="7" Fill="{DynamicResource Brush.Ink2}"/></StackPanel>
         <c:IslandText x:Name="CompactClock" FontSize="12" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource Brush.Ink}" VerticalAlignment="Center"/>

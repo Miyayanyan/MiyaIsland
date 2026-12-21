@@ -41,6 +41,7 @@
     <Compile Include="..\..\Services\AudioSpectrumAnalyzer.cs" Link="Services\AudioSpectrumAnalyzer.cs" />
     <Compile Include="..\..\Services\VisualizerColorResolver.cs" Link="Services\VisualizerColorResolver.cs" />
     <Compile Include="..\..\Services\VisualizerDemoSignal.cs" Link="Services\VisualizerDemoSignal.cs" />
+    <Compile Include="..\..\Services\VisualizerLiquidEngine.cs" Link="Services\VisualizerLiquidEngine.cs" />
   </ItemGroup>
 </Project>
 

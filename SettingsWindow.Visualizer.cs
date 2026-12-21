@@ -282,6 +282,7 @@ public partial class SettingsWindow
         if (demoActive && !options.Enabled)
             options = options with { Enabled = true, TargetFps = Math.Max(30, options.TargetFps) };
 
+        _previewVisualizer.Surface = _previewSurface;
         _previewVisualizer.Configure(options, glass, isActive: theme != VisualizerTheme.Off, useDemoSignal: demoActive);
 
         if (_previewCaption is not null)

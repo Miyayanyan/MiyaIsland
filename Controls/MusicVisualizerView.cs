@@ -1,39 +1,56 @@
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
+using System.Windows.Media.Imaging;
 using MiyaIsland.Models;
 using MiyaIsland.Services;
+using Color = System.Windows.Media.Color;
+using Pen = System.Windows.Media.Pen;
+using Point = System.Windows.Point;
+using Brush = System.Windows.Media.Brush;
 
 namespace MiyaIsland.Controls;
 
 /// <summary>
 /// Lucent liquid-glass music visualizer surface.
-/// Renders 8 refined dynamic themes via retained-minimal WPF DrawingContext calls without
-/// per-frame layout invalidation or heavy Effect shaders on text.
-/// Automatically sleeps (unhooks CompositionTarget.Rendering) when paused, silent, or hidden.
+/// Renders 8 physical liquid themes across three hardware-accelerated native WPF Visual layers:
+///   1) Soft volume layer (DrawingVisual + GPU BlurEffect) for translucent glass-interior colour flow;
+///   2) Edge bevel refraction layer (expanded soft drawing clipped to an EvenOdd annular rim);
+///   3) Crisp detail layer (meniscus highlights, bubbles, 2D wave-equation refraction bitmap,
+///      jelly core, aurora rays, elastic liquid spectrum silhouette + flinging droplets, inner glow).
+/// Reuses pooled brushes/pens/buffers and unhooks CompositionTarget.Rendering once settled or hidden.
 /// </summary>
 public sealed class MusicVisualizerView : FrameworkElement
 {
-    private const int RipplePoolSize = 6;
-    private const int WaveControlPoints = 18;
-
-    private struct RipplePulse
-    {
-        public bool Active;
-        public double X;
-        public double Y;
-        public double Age;
-        public double Duration;
-        public double Strength;
-        public bool Secondary;
-    }
+    private static readonly VisualizerRgb WhiteRgb = new(255, 255, 255);
+    private static readonly VisualizerRgb LightMuteRgb = new(40, 30, 80);
+    private static readonly VisualizerRgb SunsetWarmA = new(255, 140, 100);
+    private static readonly VisualizerRgb SunsetWarmB = new(255, 198, 120);
+    private static readonly VisualizerRgb SunsetWarmC = new(205, 90, 160);
 
     private readonly AudioVisualizerService _service;
     private readonly VisualizerFrame _frame = new();
     private readonly VisualizerDemoSignal _demo = new();
-    private readonly RipplePulse[] _ripples = new RipplePulse[RipplePoolSize];
-    private readonly Point[] _wavePoints = new Point[WaveControlPoints];
-    private readonly double[] _spectrumSmooth = new double[VisualizerFrame.BandCount];
+    private readonly VisualizerLiquidEngine _engine = new();
+    private readonly DrawPool _pool = new();
+
+    private readonly VisualCollection _visuals;
+    private readonly ContainerVisual _rootVisual = new();
+    private readonly DrawingVisual _softVisual = new();
+    private readonly DrawingVisual _bevelVisual = new();
+    private readonly DrawingVisual _crispVisual = new();
+    private readonly BlurEffect _softBlur = new() { Radius = 7.0, RenderingBias = RenderingBias.Performance };
+    private readonly BlurEffect _bevelBlur = new() { Radius = 3.5, RenderingBias = RenderingBias.Performance };
+    private readonly ScaleTransform _bevelTransform = new(1, 1);
+
+    private double _cachedWidth;
+    private double _cachedHeight;
+    private double _cachedRadius;
+    private VisualizerSurface _cachedSurface = (VisualizerSurface)(-1);
+    private WriteableBitmap? _rippleBitmap;
+    private byte[]? _ripplePixels;
+    private int _rippleBmpW;
+    private int _rippleBmpH;
 
     private VisualizerRenderOptions _options = new(false, VisualizerTheme.Off, VisualizerColorMode.AlbumCover, "#FF8B7CFF", 1, 1, 0.65, 0.72, 45);
     private GlassPalette _glass = ThemeService.Current;
@@ -48,11 +65,10 @@ public sealed class MusicVisualizerView : FrameworkElement
     private bool _rendering;
     private bool _wakeQueued;
     private bool _manualTestMode;
+    private bool _snapshotPending;
+    private bool _hasDrawnContent;
     private TimeSpan? _lastRenderTime;
     private double _frameAccumulator;
-    private double _rippleCooldown;
-    private int _nextRippleIndex;
-    private float _prevBeat;
 
     public VisualizerSurface Surface { get; set; } = VisualizerSurface.MainIsland;
 
@@ -70,15 +86,49 @@ public sealed class MusicVisualizerView : FrameworkElement
         SnapsToDevicePixels = false;
         ClipToBounds = true;
 
+        _softVisual.Effect = _softBlur;
+        _bevelVisual.Effect = _bevelBlur;
+        _bevelVisual.Opacity = 0.55;
+        RenderOptions.SetBitmapScalingMode(_crispVisual, BitmapScalingMode.HighQuality);
+
+        _rootVisual.Children.Add(_softVisual);
+        _rootVisual.Children.Add(_bevelVisual);
+        _rootVisual.Children.Add(_crispVisual);
+
+        _visuals = new VisualCollection(this) { _rootVisual };
+
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
         IsVisibleChanged += (_, _) => ReconcileLifecycle();
     }
 
+    protected override int VisualChildrenCount => _visuals.Count;
+    protected override Visual GetVisualChild(int index) => _visuals[index];
+
+    protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
+    {
+        base.OnRenderSizeChanged(sizeInfo);
+        if (ActualWidth >= 4 && ActualHeight >= 4)
+        {
+            EnsureGeometryCache(ActualWidth, ActualHeight);
+            if (_manualTestMode && _snapshotPending)
+            {
+                _snapshotPending = false;
+                RenderSnapshotNow();
+            }
+            else if (_hasDrawnContent && _options.Theme != VisualizerTheme.Off)
+            {
+                RenderCurrentState();
+            }
+        }
+    }
+
     public void Configure(VisualizerRenderOptions options, GlassPalette glass, bool isActive, bool useDemoSignal = false)
     {
         _manualTestMode = false;
-        var themeChanged = _options.Theme != options.Theme;
+        _snapshotPending = false;
+        bool themeChanged = _options.Theme != options.Theme;
+        bool surfaceChanged = _cachedSurface != Surface;
         _options = options;
         _glass = glass;
         _active = isActive;
@@ -86,10 +136,18 @@ public sealed class MusicVisualizerView : FrameworkElement
 
         RefreshTargetPalette();
 
-        if (themeChanged)
+        if (themeChanged || surfaceChanged)
         {
-            ClearThemeState();
-            InvalidateVisual();
+            if (ActualWidth >= 4 && ActualHeight >= 4)
+            {
+                EnsureGeometryCache(ActualWidth, ActualHeight);
+                _engine.Reset(_options.Theme, ActualWidth, ActualHeight, Surface);
+            }
+            else
+            {
+                _engine.ClearToRest();
+            }
+            ClearVisuals();
         }
 
         ReconcileLifecycle();
@@ -107,15 +165,38 @@ public sealed class MusicVisualizerView : FrameworkElement
         _paletteInitialized = true;
         _colorTransitioning = false;
 
-        for (int i = 0; i < VisualizerFrame.BandCount; i++)
-            _spectrumSmooth[i] = frame.Bands[i];
-
-        if (options.Theme == VisualizerTheme.Ripple && frame.Activity > 0.05f)
+        if (ActualWidth >= 4 && ActualHeight >= 4)
         {
-            _ripples[0] = new RipplePulse { Active = true, X = 0.5, Y = 0.52, Age = 0.32, Duration = 1.25, Strength = 0.85, Secondary = false };
-            _ripples[1] = new RipplePulse { Active = true, X = 0.35, Y = 0.52, Age = 0.68, Duration = 1.35, Strength = 0.65, Secondary = true };
+            _snapshotPending = false;
+            RenderSnapshotNow();
         }
-        InvalidateVisual();
+        else
+        {
+            _snapshotPending = true;
+            ClearVisuals();
+        }
+    }
+
+    private void RenderSnapshotNow()
+    {
+        double w = ActualWidth;
+        double h = ActualHeight;
+        if (w < 4 || h < 4 || _options.Theme == VisualizerTheme.Off || !_options.Enabled || _options.Opacity <= 0.005)
+        {
+            ClearVisuals();
+            return;
+        }
+
+        EnsureGeometryCache(w, h);
+        if (_frame.IsSettled && _frame.Activity <= 0.001f)
+        {
+            _engine.ClearToRest();
+            ClearVisuals();
+            return;
+        }
+
+        _engine.SeedForSnapshot(_options.Theme, _frame, w, h, Surface, _options.Amplitude, _options.Speed);
+        RenderCurrentState();
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -142,7 +223,8 @@ public sealed class MusicVisualizerView : FrameworkElement
             return;
         }
         RefreshTargetPalette();
-        if (ShouldAnimate() && !_frame.IsSettled) StartRenderLoop();
+        if (ShouldAnimate() && !_engine.IsSettled(_options.Theme, _frame, ActualHeight))
+            StartRenderLoop();
     }
 
     private void OnServiceAudioWoke()
@@ -191,16 +273,16 @@ public sealed class MusicVisualizerView : FrameworkElement
         if (!ShouldAnimate())
         {
             StopRenderLoop();
-            if (!_frame.IsSettled)
+            if (!_frame.IsSettled || _hasDrawnContent)
             {
                 _frame.ClearToRest();
-                ClearThemeState();
-                InvalidateVisual();
+                _engine.ClearToRest();
+                ClearVisuals();
             }
             return;
         }
 
-        if (_useDemoSignal || _service.HasLocalAudio || !_frame.IsSettled || _colorTransitioning)
+        if (_useDemoSignal || _service.HasLocalAudio || !_engine.IsSettled(_options.Theme, _frame, ActualHeight) || _colorTransitioning)
             StartRenderLoop();
     }
 
@@ -223,7 +305,7 @@ public sealed class MusicVisualizerView : FrameworkElement
         if (_rendering) return;
         _rendering = true;
         _lastRenderTime = null;
-        _frameAccumulator = 1.0; // draw immediately on first tick
+        _frameAccumulator = 1.0;
         CompositionTarget.Rendering += OnCompositionRendering;
     }
 
@@ -235,12 +317,13 @@ public sealed class MusicVisualizerView : FrameworkElement
         _lastRenderTime = null;
     }
 
-    private void ClearThemeState()
+    private void ClearVisuals()
     {
-        Array.Clear(_ripples, 0, _ripples.Length);
-        Array.Clear(_spectrumSmooth, 0, _spectrumSmooth.Length);
-        _rippleCooldown = 0;
-        _prevBeat = 0;
+        _rootVisual.Opacity = 0;
+        using (_softVisual.RenderOpen()) { }
+        using (_bevelVisual.RenderOpen()) { }
+        using (_crispVisual.RenderOpen()) { }
+        _hasDrawnContent = false;
     }
 
     private void OnCompositionRendering(object? sender, EventArgs e)
@@ -249,7 +332,8 @@ public sealed class MusicVisualizerView : FrameworkElement
         {
             StopRenderLoop();
             _frame.ClearToRest();
-            InvalidateVisual();
+            _engine.ClearToRest();
+            ClearVisuals();
             return;
         }
 
@@ -257,16 +341,16 @@ public sealed class MusicVisualizerView : FrameworkElement
         if (_lastRenderTime == now) return;
 
         double dt = _lastRenderTime is TimeSpan last
-            ? DesktopCompat.Clamp((now - last).TotalSeconds, 0.001, 0.06)
+            ? DesktopCompat.Clamp((now - last).TotalSeconds, 0.001, 0.05)
             : 1.0 / 60.0;
         _lastRenderTime = now;
 
-        int targetFps = _options.TargetFps > 0 ? _options.TargetFps : 45;
-        double minInterval = (1.0 / targetFps) - 0.002;
+        double targetFps = DesktopCompat.Clamp(_options.TargetFps > 0 ? _options.TargetFps : 45, 15, 60);
         _frameAccumulator += dt;
-        if (_frameAccumulator < minInterval) return;
+        double interval = 1.0 / targetFps;
+        if (_frameAccumulator < interval * 0.85) return;
 
-        double stepDt = DesktopCompat.Clamp(_frameAccumulator, 0.001, 0.08);
+        double stepDt = Math.Min(_frameAccumulator, 0.05);
         _frameAccumulator = 0;
 
         if (_useDemoSignal)
@@ -274,627 +358,1100 @@ public sealed class MusicVisualizerView : FrameworkElement
         else
             _service.SampleFrame(_options.Smoothing, _options.Speed, _frame);
 
-        UpdateColorTransition(stepDt);
-        UpdateThemePhysics(stepDt);
-        InvalidateVisual();
+        if (_colorTransitioning)
+        {
+            double blend = 1.0 - Math.Exp(-stepDt * 7.5);
+            _currentPalette = VisualizerColorResolver.LerpPalette(_currentPalette, _targetPalette, blend);
+            if (RgbClose(_currentPalette.Primary, _targetPalette.Primary) &&
+                RgbClose(_currentPalette.Secondary, _targetPalette.Secondary) &&
+                RgbClose(_currentPalette.Glow, _targetPalette.Glow))
+            {
+                _currentPalette = _targetPalette;
+                _colorTransitioning = false;
+            }
+        }
 
-        // Sleep with 0% CPU/GPU usage once pause/silence transition has naturally settled.
-        if (!_useDemoSignal && _frame.IsSettled && !HasActiveRipples() && !_colorTransitioning)
+        double w = ActualWidth;
+        double h = ActualHeight;
+        if (w < 4 || h < 4) return;
+
+        EnsureGeometryCache(w, h);
+        bool keepAlive = _engine.Step(_options.Theme, _frame, stepDt, w, h, Surface, _options.Amplitude, _options.Speed);
+
+        if (!keepAlive && !_colorTransitioning)
+        {
+            ClearVisuals();
             StopRenderLoop();
-    }
-
-    private void UpdateColorTransition(double dt)
-    {
-        if (!_colorTransitioning) return;
-        double blend = 1.0 - Math.Exp(-4.5 * dt);
-        _currentPalette = VisualizerColorResolver.LerpPalette(_currentPalette, _targetPalette, blend);
-        if (ColorDistance(_currentPalette.Primary, _targetPalette.Primary) <= 2 &&
-            ColorDistance(_currentPalette.Secondary, _targetPalette.Secondary) <= 2)
-        {
-            _currentPalette = _targetPalette;
-            _colorTransitioning = false;
-        }
-    }
-
-    private void UpdateThemePhysics(double dt)
-    {
-        // Smooth bar heights for Spectrum theme.
-        double barFollow = 1.0 - Math.Exp(-dt * (26.0 - _options.Smoothing * 16.0));
-        for (int i = 0; i < VisualizerFrame.BandCount; i++)
-        {
-            double target = _frame.Bands[i];
-            double cur = _spectrumSmooth[i];
-            double alpha = target > cur ? Math.Min(1.0, barFollow * 1.8) : barFollow;
-            double next = cur + (target - cur) * alpha;
-            _spectrumSmooth[i] = next < 0.002 && !_frame.HasLocalAudio ? 0 : next;
-        }
-
-        // Advance ripple pulses when Ripple theme is active.
-        if (_options.Theme == VisualizerTheme.Ripple)
-        {
-            _rippleCooldown = Math.Max(0, _rippleCooldown - dt);
-            bool beatRising = _frame.Beat > 0.48f && _frame.Beat > _prevBeat + 0.08f;
-            bool softSwell = _frame.HasLocalAudio && _frame.Bass > 0.32f && _rippleCooldown <= 0;
-            if ((beatRising && _rippleCooldown <= 0.18) || softSwell)
-            {
-                SpawnRipple(Math.Max(_frame.Beat, _frame.Bass * 0.85f));
-                _rippleCooldown = beatRising ? 0.34 / Math.Max(0.6, _options.Speed) : 0.62 / Math.Max(0.6, _options.Speed);
-            }
-            for (int i = 0; i < _ripples.Length; i++)
-            {
-                if (!_ripples[i].Active) continue;
-                _ripples[i].Age += dt * _options.Speed;
-                if (_ripples[i].Age >= _ripples[i].Duration)
-                    _ripples[i].Active = false;
-            }
-        }
-        _prevBeat = _frame.Beat;
-    }
-
-    private void SpawnRipple(double strength)
-    {
-        // Alternate gently across balanced focal offsets so capsules feel organic, never mechanical.
-        double offset = (_nextRippleIndex % 3) switch
-        {
-            0 => 0.50,
-            1 => 0.38,
-            _ => 0.62
-        };
-        _ripples[_nextRippleIndex] = new RipplePulse
-        {
-            Active = true,
-            X = offset,
-            Y = 0.52,
-            Age = 0,
-            Duration = 1.15 + (1.0 - Math.Min(1.0, strength)) * 0.45,
-            Strength = DesktopCompat.Clamp(strength, 0.25, 1.0),
-            Secondary = (_nextRippleIndex & 1) == 1
-        };
-        _nextRippleIndex = (_nextRippleIndex + 1) % _ripples.Length;
-    }
-
-    private bool HasActiveRipples()
-    {
-        if (_options.Theme != VisualizerTheme.Ripple) return false;
-        for (int i = 0; i < _ripples.Length; i++)
-            if (_ripples[i].Active) return true;
-        return false;
-    }
-
-    protected override void OnRender(DrawingContext dc)
-    {
-        if (_options.Theme == VisualizerTheme.Off || (!_options.Enabled && !_useDemoSignal && !_manualTestMode))
             return;
+        }
 
-        double width = ActualWidth;
-        double height = ActualHeight;
-        if (width < 4 || height < 4) return;
+        RenderCurrentState();
+    }
 
-        double masterAlpha = DesktopCompat.Clamp(_options.Opacity * _frame.Activity, 0, 1);
-        if (masterAlpha <= 0.003 && !HasActiveRipples()) return;
+    private void EnsureGeometryCache(double w, double h)
+    {
+        double radius = Surface switch
+        {
+            VisualizerSurface.MusicPanel or VisualizerSurface.SettingsPreview => Math.Min(17.0, h * 0.5),
+            _ => h * 0.5
+        };
 
+        if (Math.Abs(_cachedWidth - w) < 0.5 &&
+            Math.Abs(_cachedHeight - h) < 0.5 &&
+            Math.Abs(_cachedRadius - radius) < 0.5 &&
+            _cachedSurface == Surface)
+        {
+            return;
+        }
+
+        _cachedWidth = w;
+        _cachedHeight = h;
+        _cachedRadius = radius;
+        _cachedSurface = Surface;
+
+        var outerClip = new RectangleGeometry(new Rect(0, 0, w, h), radius, radius);
+        outerClip.Freeze();
+        _rootVisual.Clip = outerClip;
+
+        // GPU blur radius calibrated to match HTML low-res offscreen blur softness.
+        double softRadius = DesktopCompat.Clamp(h * 0.085, 3.2, 12.5);
+        _softBlur.Radius = softRadius;
+        _bevelBlur.Radius = DesktopCompat.Clamp(softRadius * 0.42, 2.0, 5.0);
+
+        double bv = Math.Min(12.0, h * 0.20);
+        double m = bv * 1.4;
+        _bevelTransform.CenterX = w * 0.5;
+        _bevelTransform.CenterY = h * 0.5;
+        _bevelTransform.ScaleX = (w + 2.0 * m) / Math.Max(1.0, w);
+        _bevelTransform.ScaleY = (h + m) / Math.Max(1.0, h);
+
+        var bevelClip = new StreamGeometry { FillRule = FillRule.EvenOdd };
+        using (var ctx = bevelClip.Open())
+        {
+            AddRoundedRect(ctx, 0, 0, w, h, radius);
+            double iw = Math.Max(0, w - 2.0 * bv);
+            double ih = Math.Max(0, h - 2.0 * bv);
+            if (iw > 1 && ih > 1)
+                AddRoundedRect(ctx, bv, bv, iw, ih, Math.Max(0, radius - bv));
+        }
+        bevelClip.Freeze();
+        _bevelVisual.Clip = bevelClip;
+    }
+
+    private void RenderCurrentState()
+    {
+        double w = ActualWidth;
+        double h = ActualHeight;
+        if (w < 4 || h < 4 || _options.Theme == VisualizerTheme.Off || !_options.Enabled)
+        {
+            ClearVisuals();
+            return;
+        }
+
+        double effectiveOpacity = DesktopCompat.Clamp(_options.Opacity, 0.0, 1.0) * _engine.FadeEnvelope;
+        if (effectiveOpacity <= 0.004)
+        {
+            ClearVisuals();
+            return;
+        }
+
+        bool isLyrics = Surface == VisualizerSurface.FloatingLyrics;
+        double softLayerScale = isLyrics ? 0.88 : 1.0;
+        double whiteScale = isLyrics ? 0.52 : 1.0;
         double amp = DesktopCompat.Clamp(_options.Amplitude, 0.2, 2.0);
-        if (!_paletteInitialized) _currentPalette = _service.ResolvePalette(_options, _glass);
+
+        _rootVisual.Opacity = effectiveOpacity;
+        _bevelVisual.Opacity = isLyrics ? 0.44 : 0.55;
+
+        // Open and detach previous frame's drawings first so pooled brushes can be safely mutated in-place.
+        using (var clearBevel = _bevelVisual.RenderOpen()) { }
+        using var softDc = _softVisual.RenderOpen();
+        using var crispDc = _crispVisual.RenderOpen();
+        _pool.Reset();
+
+        var ctx = new RenderCtx(w, h, _cachedRadius, amp, softLayerScale, whiteScale, isLyrics, _currentPalette, _frame, _engine);
 
         switch (_options.Theme)
         {
             case VisualizerTheme.Ocean:
-                DrawOcean(dc, width, height, masterAlpha, amp);
+                RenderOceanSoft(softDc, ctx);
+                RenderOceanCrisp(crispDc, ctx);
                 break;
             case VisualizerTheme.Serenity:
-                DrawSerenity(dc, width, height, masterAlpha, amp);
+                RenderSerenitySoft(softDc, ctx);
+                RenderSerenityCrisp(crispDc, ctx);
                 break;
             case VisualizerTheme.Sunset:
-                DrawSunset(dc, width, height, masterAlpha, amp);
+                RenderSunsetSoft(softDc, ctx);
+                RenderSunsetCrisp(crispDc, ctx);
                 break;
             case VisualizerTheme.Ripple:
-                DrawRipple(dc, width, height, Math.Max(masterAlpha, _options.Opacity * 0.45), amp);
+                RenderRippleSoft(softDc, ctx);
+                RenderRippleCrisp(crispDc, ctx);
                 break;
             case VisualizerTheme.Heartbeat:
-                DrawHeartbeat(dc, width, height, masterAlpha, amp);
+                RenderHeartbeatSoft(softDc, ctx);
+                RenderHeartbeatCrisp(crispDc, ctx);
                 break;
             case VisualizerTheme.Aurora:
-                DrawAurora(dc, width, height, masterAlpha, amp);
+                RenderAuroraSoft(softDc, ctx);
+                RenderAuroraCrisp(crispDc, ctx);
                 break;
             case VisualizerTheme.Spectrum:
-                DrawSpectrum(dc, width, height, masterAlpha, amp);
+                RenderSpectrumSoft(softDc, ctx);
+                RenderSpectrumCrisp(crispDc, ctx);
                 break;
             case VisualizerTheme.Breathe:
-                DrawBreathe(dc, width, height, masterAlpha, amp);
+                RenderBreatheSoft(softDc, ctx);
+                RenderBreatheCrisp(crispDc, ctx);
                 break;
         }
-    }
 
-    // 1. Ocean: layered frosted liquid swells + delicate specular crest meniscus.
-    private void DrawOcean(DrawingContext dc, double w, double h, double alpha, double amp)
-    {
-        double t = _frame.Phase;
-        double bass = _frame.Bass * amp;
-        double mid = _frame.Mid * amp;
-        double treble = _frame.Treble * amp;
+        softDc.Close();
+        crispDc.Close();
 
-        // Layer 1 (deep back swell)
-        DrawLiquidWaveLayer(dc, w, h,
-            baseYRatio: 0.70,
-            waveAmp: h * (0.10 + 0.16 * Math.Min(1.2, bass)),
-            freq: 1.85,
-            phase: -t * 0.85,
-            bandOffset: 0,
-            topColor: ToColor(_currentPalette.Secondary, alpha * 0.34),
-            bottomColor: ToColor(_currentPalette.Secondary, alpha * 0.06),
-            crestColor: null);
-
-        // Layer 2 (mid current)
-        DrawLiquidWaveLayer(dc, w, h,
-            baseYRatio: 0.77,
-            waveAmp: h * (0.08 + 0.18 * Math.Min(1.3, 0.55 * bass + 0.45 * mid)),
-            freq: 2.55,
-            phase: t * 1.15 + 1.4,
-            bandOffset: 6,
-            topColor: ToColor(VisualizerColorResolver.Lerp(_currentPalette.Primary, _currentPalette.Secondary, 0.45), alpha * 0.42),
-            bottomColor: ToColor(_currentPalette.Primary, alpha * 0.08),
-            crestColor: null);
-
-        // Layer 3 (front Lucent crest with soft specular highlight)
-        DrawLiquidWaveLayer(dc, w, h,
-            baseYRatio: 0.83,
-            waveAmp: h * (0.06 + 0.17 * Math.Min(1.4, 0.4 * mid + 0.6 * treble + 0.35 * _frame.Beat)),
-            freq: 3.1,
-            phase: -t * 1.55 + 2.8,
-            bandOffset: 12,
-            topColor: ToColor(_currentPalette.Primary, alpha * 0.50),
-            bottomColor: ToColor(_currentPalette.Primary, alpha * 0.12),
-            crestColor: ToColor(_currentPalette.Glow, alpha * (0.48 + 0.28 * _frame.Beat)));
-    }
-
-    private void DrawLiquidWaveLayer(
-        DrawingContext dc, double w, double h,
-        double baseYRatio, double waveAmp, double freq, double phase, int bandOffset,
-        Color topColor, Color bottomColor, Color? crestColor)
-    {
-        double baseY = h * baseYRatio;
-        for (int i = 0; i < WaveControlPoints; i++)
+        // Edge bevel refraction: draw the soft volume slightly magnified inside the EvenOdd annular bevel clip.
+        var softDrawing = _softVisual.Drawing;
+        if (softDrawing is not null)
         {
-            double u = (double)i / (WaveControlPoints - 1);
-            int bIdx = DesktopCompat.Clamp(bandOffset + (int)(u * 14), 0, VisualizerFrame.BandCount - 1);
-            double bandLift = _frame.Bands[bIdx] * waveAmp * 0.55;
-            double envelope = 0.38 + 0.62 * Math.Sin(u * Math.PI);
-            double swell = Math.Sin(u * Math.PI * freq + phase) * waveAmp * 0.52
-                         + Math.Sin(u * Math.PI * (freq * 1.9) - phase * 0.72) * waveAmp * 0.24;
-            double y = DesktopCompat.Clamp(baseY - (swell + bandLift) * envelope, h * 0.12, h * 0.96);
-            _wavePoints[i] = new Point(u * w, y);
+            using var bevelDc = _bevelVisual.RenderOpen();
+            bevelDc.PushTransform(_bevelTransform);
+            bevelDc.DrawDrawing(softDrawing);
+            bevelDc.Pop();
         }
 
-        var fillGeo = BuildSmoothClosedArea(_wavePoints, w, h);
-        var fillBrush = new LinearGradientBrush(topColor, bottomColor, 90);
-        fillBrush.Freeze();
-        dc.DrawGeometry(fillBrush, null, fillGeo);
+        _hasDrawnContent = true;
+    }
 
-        if (crestColor is { } rim)
+    // =========================================================================
+    // 1. 潮汐 Ocean
+    // =========================================================================
+
+    private void RenderOceanSoft(DrawingContext dc, in RenderCtx ctx)
+    {
+        var e = ctx.Engine;
+        int n = e.OceanCount;
+        if (n < 2) return;
+        double w = ctx.W, h = ctx.H, s = ctx.SoftScale;
+        var p = ctx.Palette;
+
+        // Back liquid wave
+        var backGeo = BuildFilledCurveToBottom(e.OceanBack, n, w, h + 4);
+        var backBrush = _pool.Linear2(
+            new Point(0, h * 0.3), new Point(0, h),
+            Rgba(p.Glow, 0.50 * s),
+            Rgba(p.Primary, 0.22 * s));
+        dc.DrawGeometry(backBrush, null, backGeo);
+
+        // Front liquid wave
+        var frontGeo = BuildFilledCurveToBottom(e.OceanFront, n, w, h + 4);
+        double top = h * (1.0 - e.OceanLevel.X) - h * 0.15;
+        var frontBrush = _pool.Linear3(
+            new Point(0, top), new Point(0, h),
+            Rgba(p.Secondary, 0.84 * s), 0.0,
+            Rgba(p.Primary, 0.68 * s), 0.5,
+            Rgba(Mix(p.Primary, p.Glow, 0.4), 0.50 * s), 1.0);
+        dc.DrawGeometry(frontBrush, null, frontGeo);
+
+        // 3 subsurface caustic glows drifting beneath front meniscus
+        var lc = Mix(p.Glow, WhiteRgb, 0.5);
+        double causticAlpha = (0.14 + 0.30 * ctx.Frame.Beat * ctx.Amp) * s;
+        double r = Math.Max(h * 0.45, w * 0.08);
+        for (int k = 0; k < 3; k++)
         {
-            var crestGeo = BuildSmoothCurve(_wavePoints);
-            var pen = new Pen(FrozenBrush(rim), 1.15) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-            pen.Freeze();
-            dc.DrawGeometry(null, pen, crestGeo);
+            double x = w * (0.18 + 0.32 * k + 0.08 * Math.Sin(e.Time * 0.6 + k * 2.0));
+            int idx = DesktopCompat.Clamp((int)Math.Round(x / w * (n - 1)), 0, n - 1);
+            DrawGlow(dc, x, e.OceanFront[idx].Y + h * 0.12, r, lc, causticAlpha, 0.42, p.IsLightSurface);
         }
     }
 
-    // 2. Serenity: slow drifting pearlescent light pools + silky whisper ribbons.
-    private void DrawSerenity(DrawingContext dc, double w, double h, double alpha, double amp)
+    private void RenderOceanCrisp(DrawingContext dc, in RenderCtx ctx)
     {
-        double t = _frame.Phase * 0.65;
-        double energy = DesktopCompat.Clamp((_frame.Mid * 0.6 + _frame.Volume * 0.4) * amp, 0, 1.4);
+        var e = ctx.Engine;
+        int n = e.OceanCount;
+        if (n < 2) return;
+        double w = ctx.W, ws = ctx.WhiteScale;
 
-        // Two drifting frosted light pools.
-        double cx1 = w * (0.30 + 0.18 * Math.Sin(t * 0.75));
-        double cy1 = h * (0.48 + 0.14 * Math.Cos(t * 0.55));
-        DrawSoftHalo(dc, cx1, cy1, w * (0.30 + 0.08 * energy), h * (0.58 + 0.14 * energy),
-            _currentPalette.Primary, alpha * (0.30 + 0.16 * energy));
+        var surfaceGeo = BuildOpenCurve(e.OceanFront, n);
+        double fx = DesktopCompat.Clamp(0.5 + 0.35 * Math.Sin(e.Time * 0.4), 0.0, 1.0);
 
-        double cx2 = w * (0.72 + 0.16 * Math.Cos(t * 0.62 + 1.2));
-        double cy2 = h * (0.54 + 0.12 * Math.Sin(t * 0.48 + 0.8));
-        DrawSoftHalo(dc, cx2, cy2, w * (0.28 + 0.08 * _frame.Treble * amp), h * (0.52 + 0.14 * energy),
-            _currentPalette.Secondary, alpha * (0.26 + 0.14 * energy));
+        // Meniscus specular highlight (attenuated gently on FloatingLyrics to protect text contrast)
+        double peakAlpha = ctx.IsLyrics ? 0.38 : 0.75;
+        var spotBrush = _pool.Linear5(
+            new Point(0, 0), new Point(w, 0),
+            Rgba(WhiteRgb, 0), 0.0,
+            Rgba(WhiteRgb, 0.08 * ws), DesktopCompat.Clamp(fx - 0.28, 0.01, 0.96),
+            Rgba(WhiteRgb, peakAlpha * ws), DesktopCompat.Clamp(fx, 0.02, 0.98),
+            Rgba(WhiteRgb, 0.10 * ws), DesktopCompat.Clamp(fx + 0.28, 0.03, 0.99),
+            Rgba(WhiteRgb, 0), 1.0);
+        dc.DrawGeometry(null, _pool.Pen(spotBrush, 1.1), surfaceGeo);
 
-        // Two delicate floating silk ribbons.
-        for (int r = 0; r < 2; r++)
+        var haloBrush = _pool.Linear3(
+            new Point(0, 0), new Point(w, 0),
+            Rgba(WhiteRgb, 0), 0.0,
+            Rgba(WhiteRgb, 0.22 * ws), fx,
+            Rgba(WhiteRgb, 0), 1.0);
+        dc.DrawGeometry(null, _pool.Pen(haloBrush, 4.0), surfaceGeo);
+
+        // Glass bubbles with specular highlight dot
+        var bubFill = _pool.Solid(Rgba(WhiteRgb, 0.10 * ws));
+        var bubPen = _pool.Pen(_pool.Solid(Rgba(WhiteRgb, 0.50 * ws)), 0.65);
+        var bubDot = _pool.Solid(Rgba(WhiteRgb, 0.75 * ws));
+        for (int i = 0; i < e.OceanBubbleCount; i++)
         {
-            double midY = h * (r == 0 ? 0.52 : 0.60);
-            double sway = h * (0.10 + 0.14 * energy) * (r == 0 ? 1.0 : 0.72);
-            for (int i = 0; i < WaveControlPoints; i++)
-            {
-                double u = (double)i / (WaveControlPoints - 1);
-                double fade = Math.Sin(u * Math.PI);
-                int b = DesktopCompat.Clamp((int)(u * 18) + r * 5, 0, VisualizerFrame.BandCount - 1);
-                double y = midY + (Math.Sin(u * Math.PI * (1.6 + r * 0.5) + t * (1.0 - r * 0.3) + r * 2.1) * sway
-                                   - _frame.Bands[b] * sway * 0.45) * fade;
-                _wavePoints[i] = new Point(u * w, DesktopCompat.Clamp(y, h * 0.14, h * 0.88));
-            }
+            var b = e.OceanBubbles[i];
+            dc.DrawEllipse(bubFill, bubPen, new Point(b.X, b.Y), b.R, b.R);
+            dc.DrawEllipse(bubDot, null, new Point(b.X - b.R * 0.35, b.Y - b.R * 0.35), b.R * 0.3, b.R * 0.3);
+        }
+    }
 
-            var curve = BuildSmoothCurve(_wavePoints);
-            var col = r == 0 ? _currentPalette.Glow : _currentPalette.Secondary;
-            var ribbonBrush = new LinearGradientBrush
+    // =========================================================================
+    // 2. 静谧 Serenity
+    // =========================================================================
+
+    private void RenderSerenitySoft(DrawingContext dc, in RenderCtx ctx)
+    {
+        var e = ctx.Engine;
+        double w = ctx.W, h = ctx.H, s = ctx.SoftScale;
+        var p = ctx.Palette;
+        bool panel = VisualizerLiquidEngine.IsPanel(Surface, w, h);
+        double sx = Math.Max(1.0, w / Math.Max(1.0, h) * (panel ? 0.50 : 0.34));
+
+        // Ambient frosted tint wash
+        dc.DrawRectangle(_pool.Solid(Rgba(Mix(p.Primary, p.Secondary, 0.5), 0.12 * s)), null, new Rect(0, 0, w, h));
+
+        for (int i = 0; i < e.SerenityBlobCount; i++)
+        {
+            var o = e.SerenityBlobs[i];
+            var col = i switch
             {
-                StartPoint = new Point(0, 0.5),
-                EndPoint = new Point(1, 0.5)
+                0 => p.Primary,
+                1 => p.Secondary,
+                2 => p.Glow,
+                3 => Mix(p.Primary, p.Secondary, 0.5),
+                4 => Mix(p.Secondary, p.Glow, 0.5),
+                _ => p.Primary
             };
-            ribbonBrush.GradientStops.Add(new GradientStop(ToColor(col, 0), 0));
-            ribbonBrush.GradientStops.Add(new GradientStop(ToColor(col, alpha * (r == 0 ? 0.48 : 0.34)), 0.32));
-            ribbonBrush.GradientStops.Add(new GradientStop(ToColor(col, alpha * (r == 0 ? 0.56 : 0.38)), 0.68));
-            ribbonBrush.GradientStops.Add(new GradientStop(ToColor(col, 0), 1));
-            ribbonBrush.Freeze();
-
-            var pen = new Pen(ribbonBrush, r == 0 ? 1.6 : 1.1) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-            pen.Freeze();
-            dc.DrawGeometry(null, pen, curve);
+            double R = (panel ? h * 0.50 : h * 1.05) * o.Swell.X;
+            DrawEllipticalGlow(dc, o.X * w, o.Y * h, R * sx, R, col, 0.52 * s, 0.50, p.IsLightSurface);
         }
     }
 
-    // 3. Sunset: warm dusk horizon wash, soft twilight clouds, and rhythm-blooming bokeh motes.
-    private void DrawSunset(DrawingContext dc, double w, double h, double alpha, double amp)
+    private void RenderSerenityCrisp(DrawingContext dc, in RenderCtx ctx)
     {
-        double t = _frame.Phase * 0.8;
-        // Blend user palette delicately toward warm rose-amber dusk without violating chosen color identity.
-        var warmAmber = VisualizerColorResolver.HarmonizeForGlass(
-            VisualizerColorResolver.Lerp(_currentPalette.Primary, new VisualizerRgb(244, 168, 128), 0.45),
-            _currentPalette.IsLightSurface, 0.66);
-        var twilightRose = VisualizerColorResolver.HarmonizeForGlass(
-            VisualizerColorResolver.Lerp(_currentPalette.Secondary, new VisualizerRgb(218, 126, 168), 0.42),
-            _currentPalette.IsLightSurface, 0.62);
+        var e = ctx.Engine;
+        double w = ctx.W, h = ctx.H, ws = ctx.WhiteScale;
+        var col = ctx.Palette.IsLightSurface ? Mix(ctx.Palette.Primary, LightMuteRgb, 0.3) : WhiteRgb;
 
-        double swell = DesktopCompat.Clamp((_frame.Volume * 0.7 + _frame.Bass * 0.5) * amp, 0, 1.4);
+        for (int i = 0; i < VisualizerLiquidEngine.MaxSerenityMotes; i++)
+        {
+            var m = e.SerenityMotes[i];
+            double x = ((m.X + e.Time * 0.006 * (1.0 + (m.Seed % 1.0))) % 1.0) * w;
+            if (x < 0) x += w;
+            double y = m.Y * h + Math.Sin(e.Time * 0.4 + m.Seed) * h * 0.08;
+            double a = (0.08 + (0.12 + 0.40 * ctx.Frame.Treble * ctx.Amp) * (0.5 + 0.5 * Math.Sin(e.Time * 1.7 + m.Seed * 3.0))) * ws;
+            dc.DrawEllipse(_pool.Solid(Rgba(col, a)), null, new Point(x, y), m.R, m.R);
+        }
+    }
 
-        // Warm horizon atmospheric wash.
-        var wash = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
-        wash.GradientStops.Add(new GradientStop(ToColor(twilightRose, alpha * 0.04), 0.0));
-        wash.GradientStops.Add(new GradientStop(ToColor(twilightRose, alpha * (0.18 + 0.12 * swell)), 0.52));
-        wash.GradientStops.Add(new GradientStop(ToColor(warmAmber, alpha * (0.34 + 0.18 * swell)), 1.0));
-        wash.Freeze();
+    // =========================================================================
+    // 3. 暮光 Sunset
+    // =========================================================================
+
+    private void RenderSunsetSoft(DrawingContext dc, in RenderCtx ctx)
+    {
+        var e = ctx.Engine;
+        double w = ctx.W, h = ctx.H, s = ctx.SoftScale;
+        var p = ctx.Palette;
+
+        var wa = Mix(p.Primary, SunsetWarmA, 0.45);
+        var wb = Mix(p.Secondary, SunsetWarmB, 0.45);
+        var wc = Mix(p.Glow, SunsetWarmC, 0.35);
+
+        // Vertical dusk gradient
+        var dusk = _pool.Linear3(
+            new Point(0, 0), new Point(0, h),
+            Rgba(wc, 0), 0.0,
+            Rgba(wc, 0.14 * s), 0.55,
+            Rgba(wc, 0.45 * s), 1.0);
+        dc.DrawRectangle(dusk, null, new Rect(0, 0, w, h));
+
+        // Breathing horizon glow
+        double hy = e.SunsetHorizonY;
+        double r = Math.Max(4.0, (h - hy) * 1.7 + h * 0.25);
+        DrawEllipticalGlow(dc, w * 0.5, h * 1.02, Math.Max(w * 0.62, r), r, wb, 0.74 * s, 0.40, p.IsLightSurface);
+
+        // Drifting warm sun orb
+        double sx = w * (0.5 + 0.28 * VisualizerLiquidEngine.Noise(e.Time * 0.05, 3.0));
+        double sunR = h * (0.24 + 0.08 * ctx.Frame.Beat * ctx.Amp);
+        DrawGlow(dc, sx, hy + h * 0.06, sunR, Mix(wb, WhiteRgb, 0.45), (ctx.IsLyrics ? 0.62 : 0.88) * s, 0.55, p.IsLightSurface);
+
+        // Diffusing rising dye plumes
+        for (int i = 0; i < e.SunsetPlumeCount; i++)
+        {
+            var pl = e.SunsetPlumes[i];
+            double a = Math.Sin(Math.PI * pl.Life) * (pl.Burst ? 0.32 : 0.22) * s;
+            if (a <= 0.005) continue;
+            DrawGlow(dc, pl.X, pl.Y, pl.R0 * (1.0 + pl.Life * 2.2), Mix(wa, wc, pl.Life), a, 0.50, p.IsLightSurface);
+        }
+    }
+
+    private void RenderSunsetCrisp(DrawingContext dc, in RenderCtx ctx)
+    {
+        var e = ctx.Engine;
+        double w = ctx.W, ws = ctx.WhiteScale;
+        double hy = e.SunsetHorizonY;
+        double a = (0.18 + 0.40 * ctx.Frame.Beat * ctx.Amp) * ws;
+        var lineBrush = _pool.Linear3(
+            new Point(0, 0), new Point(w, 0),
+            Rgba(WhiteRgb, 0), 0.0,
+            Rgba(WhiteRgb, a), 0.5,
+            Rgba(WhiteRgb, 0), 1.0);
+        dc.DrawRectangle(lineBrush, null, new Rect(0, hy - 0.5, w, 1.0));
+
+        var softLineBrush = _pool.Linear3(
+            new Point(0, 0), new Point(w, 0),
+            Rgba(WhiteRgb, 0), 0.0,
+            Rgba(WhiteRgb, a * 0.25), 0.5,
+            Rgba(WhiteRgb, 0), 1.0);
+        dc.DrawRectangle(softLineBrush, null, new Rect(0, hy - 2.0, w, 4.0));
+    }
+
+    // =========================================================================
+    // 4. 水纹 Ripple — real 2D wave-equation refraction bitmap
+    // =========================================================================
+
+    private void RenderRippleSoft(DrawingContext dc, in RenderCtx ctx)
+    {
+        var e = ctx.Engine;
+        double w = ctx.W, h = ctx.H, s = ctx.SoftScale;
+        var p = ctx.Palette;
+
+        var wash = _pool.Linear2(
+            new Point(0, 0), new Point(w, h),
+            Rgba(p.Primary, 0.26 * s),
+            Rgba(p.Secondary, 0.26 * s));
         dc.DrawRectangle(wash, null, new Rect(0, 0, w, h));
 
-        // Soft glowing sun-disk bloom resting near the horizon.
-        double sunR = Math.Min(w * 0.36, h * (0.72 + 0.25 * swell));
-        DrawSoftHalo(dc, w * (0.5 + 0.08 * Math.Sin(t * 0.45)), h * 0.92, sunR * 1.45, sunR,
-            warmAmber, alpha * (0.42 + 0.22 * _frame.Beat));
+        if (e.RippleGlowAlpha > 0.01)
+            DrawGlow(dc, e.RippleGlowX * w, e.RippleGlowY * h, Math.Max(w, h) * 0.45, p.Glow, 0.45 * e.RippleGlowAlpha * s, 0.42, p.IsLightSurface);
+    }
 
-        // Layered twilight cloud wave.
-        DrawLiquidWaveLayer(dc, w, h,
-            baseYRatio: 0.78,
-            waveAmp: h * (0.08 + 0.14 * swell),
-            freq: 1.65,
-            phase: t * 0.65,
-            bandOffset: 4,
-            topColor: ToColor(twilightRose, alpha * 0.36),
-            bottomColor: ToColor(warmAmber, alpha * 0.14),
-            crestColor: ToColor(_currentPalette.Glow, alpha * (0.36 + 0.2 * _frame.Beat)));
+    private void RenderRippleCrisp(DrawingContext dc, in RenderCtx ctx)
+    {
+        var e = ctx.Engine;
+        int gw = e.RippleW;
+        int gh = e.RippleH;
+        if (gw < 4 || gh < 4) return;
 
-        // Gentle translucent bokeh motes drifting on treble & beat.
-        int motes = w < 150 ? 3 : 5;
-        for (int i = 0; i < motes; i++)
+        if (_rippleBitmap is null || _ripplePixels is null || _rippleBmpW != gw || _rippleBmpH != gh)
         {
-            double seed = i * 1.73 + 0.4;
-            double mx = w * (0.14 + 0.72 * ((0.5 + 0.5 * Math.Sin(seed + t * (0.28 + i * 0.06)))));
-            double rise = (t * (0.14 + i * 0.03) + i * 0.21) % 1.0;
-            double my = h * (0.92 - rise * 0.72);
-            double bandEnergy = _frame.Bands[DesktopCompat.Clamp(14 + i * 3, 0, VisualizerFrame.BandCount - 1)] * amp;
-            double radius = Math.Max(3.0, Math.Min(w, h) * (0.07 + 0.06 * bandEnergy + 0.04 * _frame.Beat));
-            double moteAlpha = alpha * Math.Sin(rise * Math.PI) * (0.26 + 0.32 * bandEnergy);
-            DrawSoftHalo(dc, mx, my, radius, radius, i % 2 == 0 ? _currentPalette.Glow : warmAmber, moteAlpha);
+            _rippleBmpW = gw;
+            _rippleBmpH = gh;
+            _ripplePixels = new byte[gw * gh * 4];
+            _rippleBitmap = new WriteableBitmap(gw, gh, 96, 96, PixelFormats.Pbgra32, null);
+        }
+
+        e.RenderRipplePixelsPbgra32(_ripplePixels, ctx.Palette, ctx.SoftScale, ctx.WhiteScale);
+        _rippleBitmap.WritePixels(new Int32Rect(0, 0, gw, gh), _ripplePixels, gw * 4, 0);
+        dc.DrawImage(_rippleBitmap, new Rect(0, 0, ctx.W, ctx.H));
+    }
+
+    // =========================================================================
+    // 5. 脉动 Heartbeat — springy jelly core + travelling pulses
+    // =========================================================================
+
+    private void RenderHeartbeatSoft(DrawingContext dc, in RenderCtx ctx)
+    {
+        var e = ctx.Engine;
+        double w = ctx.W, s = ctx.SoftScale;
+        var p = ctx.Palette;
+        double cx = e.HeartCenterX, cy = e.HeartCenterY, R = e.HeartRadius;
+        double rms = DesktopCompat.Clamp((ctx.Frame.Bass * 0.45 + ctx.Frame.Mid * 0.35 + ctx.Frame.Treble * 0.20) * 1.15, 0, 1.2);
+
+        DrawEllipticalGlow(dc, w * 0.5, cy, w * 0.55, Math.Max(4.0, R * 1.1), p.Primary, (0.12 + 0.12 * rms * ctx.Amp) * s, 0.50, p.IsLightSurface);
+
+        double haloR = Math.Max(4.0, R * (2.6 + 1.2 * e.HeartGlow));
+        DrawEllipticalGlow(dc, cx, cy, haloR * 1.5, haloR, p.Secondary, (0.42 + 0.30 * e.HeartGlow) * s, 0.45, p.IsLightSurface);
+
+        for (int i = 0; i < e.HeartPulseCount; i++)
+        {
+            var pu = e.HeartPulses[i];
+            double ez = 1.0 - Math.Pow(1.0 - pu.Life, 3.0);
+            double a = (1.0 - pu.Life) * 0.50 * pu.Strength * s;
+            double pr = Math.Max(2.0, R * (1.4 - 0.4 * pu.Life));
+            var col = Mix(p.Primary, p.Secondary, pu.Life);
+            DrawGlow(dc, cx - ez * w * 0.6, cy, pr, col, a, 0.42, p.IsLightSurface);
+            DrawGlow(dc, cx + ez * w * 0.6, cy, pr, col, a, 0.42, p.IsLightSurface);
         }
     }
 
-    // 4. Ripple: concentric liquid glass refraction rings expanding from beats.
-    private void DrawRipple(DrawingContext dc, double w, double h, double alpha, double amp)
+    private void RenderHeartbeatCrisp(DrawingContext dc, in RenderCtx ctx)
     {
-        double ambient = DesktopCompat.Clamp((_frame.Volume * 0.7 + _frame.Bass * 0.5) * amp, 0, 1.3);
-        if (_frame.Activity > 0.01f)
-        {
-            DrawSoftHalo(dc, w * 0.5, h * 0.52,
-                w * (0.26 + 0.16 * ambient), h * (0.48 + 0.22 * ambient),
-                _currentPalette.Primary, alpha * _frame.Activity * (0.24 + 0.18 * _frame.Beat));
-        }
+        var e = ctx.Engine;
+        var p = ctx.Palette;
+        double cx = e.HeartCenterX, cy = e.HeartCenterY, R = e.HeartRadius;
+        if (R <= 1) return;
 
-        double maxRx = w * 0.56;
-        double maxRy = Math.Max(h * 0.62, Math.Min(w, h) * 0.52);
+        double coreAlpha = ctx.IsLyrics ? 0.72 : 1.0;
+        var jellyGeo = BuildClosedSmoothLoop(e.HeartPoints, VisualizerLiquidEngine.HeartbeatNodes);
+        var coreBrush = _pool.Radial3(
+            new Point(cx, cy), new Point(cx - R * 0.30, cy - R * 0.35), R * 1.6, R * 1.6,
+            Rgba(Mix(p.Glow, WhiteRgb, 0.40 * ctx.WhiteScale), 0.94 * coreAlpha), 0.0,
+            Rgba(p.Primary, 0.88 * coreAlpha), 0.45,
+            Rgba(p.Secondary, 0.80 * coreAlpha), 1.0);
+        var rimPen = _pool.Pen(_pool.Solid(Rgba(WhiteRgb, 0.20 * ctx.WhiteScale)), 0.8);
+        dc.DrawGeometry(coreBrush, rimPen, jellyGeo);
 
-        for (int i = 0; i < _ripples.Length; i++)
-        {
-            var r = _ripples[i];
-            if (!r.Active) continue;
+        // Top-left glossy specular highlight on jelly core
+        double hx = cx - R * 0.28 * e.HeartScaleX.X;
+        double hy = cy - R * 0.42 * e.HeartScaleY.X;
+        DrawEllipticalGlow(dc, hx, hy, R * 0.55, R * 0.25, WhiteRgb, 0.56 * ctx.WhiteScale * coreAlpha, 0.40, true);
 
-            double p = DesktopCompat.Clamp(r.Age / r.Duration, 0, 1);
-            // Fast initial expansion, calm water damping at the edge.
-            double eased = 1.0 - Math.Pow(1.0 - p, 2.3);
-            double fade = Math.Pow(1.0 - p, 1.65) * Math.Min(1.0, p * 7.0);
-            double rx = Math.Max(4.0, maxRx * (0.08 + eased * (0.72 + 0.24 * amp * r.Strength)));
-            double ry = Math.Max(4.0, maxRy * (0.14 + eased * (0.76 + 0.22 * amp * r.Strength)));
-            var center = new Point(w * r.X, h * r.Y);
-
-            var tint = r.Secondary ? _currentPalette.Secondary : _currentPalette.Primary;
-            double ringAlpha = alpha * fade * (0.38 + 0.42 * r.Strength);
-            if (ringAlpha <= 0.005) continue;
-
-            // Soft wide refraction halo ring.
-            var softPen = new Pen(FrozenBrush(ToColor(tint, ringAlpha * 0.55)), Math.Max(2.2, 5.2 * (1.0 - p * 0.55)));
-            softPen.Freeze();
-            dc.DrawEllipse(null, softPen, center, rx, ry);
-
-            // Crisp Fresnel specular edge.
-            var rimPen = new Pen(FrozenBrush(ToColor(_currentPalette.Glow, ringAlpha * 0.85)), 1.05);
-            rimPen.Freeze();
-            dc.DrawEllipse(null, rimPen, center, rx, ry);
-        }
+        // Bottom-right subsurface bounce highlight
+        double bx = cx + R * 0.20;
+        double by = cy + R * 0.60 * e.HeartScaleY.X;
+        DrawEllipticalGlow(dc, bx, by, R * 0.45, R * 0.14, Mix(p.Glow, WhiteRgb, 0.5), 0.25 * ctx.WhiteScale * coreAlpha, 0.40, true);
     }
 
-    // 5. Heartbeat: centered liquid beat bloom + organic translucent cardiac pulse filament.
-    private void DrawHeartbeat(DrawingContext dc, double w, double h, double alpha, double amp)
+    // =========================================================================
+    // 6. 极光 Aurora — 3 layered flow-field curtains + fine vertical rays
+    // =========================================================================
+
+    private void RenderAuroraSoft(DrawingContext dc, in RenderCtx ctx)
     {
-        double beat = DesktopCompat.Clamp(_frame.Beat * amp, 0, 1.4);
-        double bass = DesktopCompat.Clamp(_frame.Bass * amp, 0, 1.3);
-        double t = _frame.Phase;
+        var e = ctx.Engine;
+        double s = ctx.SoftScale;
+        var p = ctx.Palette;
 
-        // Soft core glow blooming on every beat.
-        double coreScale = 0.22 + 0.22 * beat + 0.10 * bass;
-        DrawSoftHalo(dc, w * 0.5, h * 0.52, w * coreScale * 1.35, h * (0.42 + 0.34 * beat),
-            _currentPalette.Primary, alpha * (0.28 + 0.34 * beat));
-        DrawSoftHalo(dc, w * 0.5, h * 0.52, w * coreScale * 0.72, h * (0.26 + 0.22 * beat),
-            _currentPalette.Glow, alpha * (0.16 + 0.24 * beat));
-
-        // Organic cardiac pulse curve (Gaussian-windowed dual peak + smooth audio waveform).
-        double centerY = h * 0.54;
-        double maxLift = h * DesktopCompat.Clamp(0.26 * amp * (0.35 + 0.65 * Math.Max(beat, bass)), 0.04, 0.42);
-        double pulsePos = 0.5 + 0.08 * Math.Sin(t * 1.4);
-
-        for (int i = 0; i < WaveControlPoints; i++)
+        for (int i = 0; i < VisualizerLiquidEngine.AuroraRibbonCount; i++)
         {
-            double u = (double)i / (WaveControlPoints - 1);
-            double edgeFade = Math.Sin(u * Math.PI);
-            double dx = (u - pulsePos) * 8.5;
-            // Smooth organic double-beat silhouette (systolic peak + subtle diastolic echo).
-            double systolic = Math.Exp(-dx * dx * 1.6) * (0.45 + 0.85 * beat);
-            double dip = -0.34 * Math.Exp(-Math.Pow(dx - 0.85, 2) * 3.0) * (0.4 + 0.6 * beat);
-            double diastolic = 0.36 * Math.Exp(-Math.Pow(dx - 1.75, 2) * 1.9) * (0.35 + 0.65 * bass);
-            int wIdx = DesktopCompat.Clamp((int)(u * (VisualizerFrame.WaveformCount - 1)), 0, VisualizerFrame.WaveformCount - 1);
-            double waveRipple = _frame.Waveform[wIdx] * 0.24 * (0.4 + 0.6 * _frame.Mid);
-
-            double y = centerY - (systolic + dip + diastolic + waveRipple) * maxLift * edgeFade;
-            _wavePoints[i] = new Point(u * w, DesktopCompat.Clamp(y, h * 0.12, h * 0.88));
-        }
-
-        // Translucent veil beneath pulse line.
-        var areaGeo = BuildSmoothClosedArea(_wavePoints, w, h);
-        var areaBrush = new LinearGradientBrush(
-            ToColor(_currentPalette.Primary, alpha * (0.26 + 0.22 * beat)),
-            ToColor(_currentPalette.Secondary, 0), 90);
-        areaBrush.Freeze();
-        dc.DrawGeometry(areaBrush, null, areaGeo);
-
-        // Luminous cardiac filament with soft outer aura.
-        var curve = BuildSmoothCurve(_wavePoints);
-        var glowPen = new Pen(FrozenBrush(ToColor(_currentPalette.Primary, alpha * (0.34 + 0.26 * beat))), 3.4)
-            { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-        glowPen.Freeze();
-        dc.DrawGeometry(null, glowPen, curve);
-
-        var filamentBrush = new LinearGradientBrush { StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5) };
-        filamentBrush.GradientStops.Add(new GradientStop(ToColor(_currentPalette.Glow, 0), 0));
-        filamentBrush.GradientStops.Add(new GradientStop(ToColor(_currentPalette.Glow, alpha * (0.62 + 0.28 * beat)), 0.30));
-        filamentBrush.GradientStops.Add(new GradientStop(ToColor(_currentPalette.Glow, alpha * (0.78 + 0.20 * beat)), 0.50));
-        filamentBrush.GradientStops.Add(new GradientStop(ToColor(_currentPalette.Glow, alpha * (0.62 + 0.28 * beat)), 0.70));
-        filamentBrush.GradientStops.Add(new GradientStop(ToColor(_currentPalette.Glow, 0), 1));
-        filamentBrush.Freeze();
-
-        var corePen = new Pen(filamentBrush, 1.35) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-        corePen.Freeze();
-        dc.DrawGeometry(null, corePen, curve);
-    }
-
-    // 6. Aurora: drifting frosted translucent vertical curtains harmonized with the chosen palette.
-    private void DrawAurora(DrawingContext dc, double w, double h, double alpha, double amp)
-    {
-        double t = _frame.Phase * 0.75;
-        var accentShift = VisualizerColorResolver.HarmonizeForGlass(
-            VisualizerColorResolver.ShiftHue(_currentPalette.Secondary, 28, 0.03),
-            _currentPalette.IsLightSurface, 0.58);
-
-        int curtains = w < 140 ? 4 : 6;
-        for (int c = 0; c < curtains; c++)
-        {
-            double frac = (c + 0.5) / curtains;
-            int bIdx = DesktopCompat.Clamp((int)(frac * 24), 0, VisualizerFrame.BandCount - 1);
-            double band = DesktopCompat.Clamp(_frame.Bands[bIdx] * amp, 0, 1.4);
-
-            double sway = Math.Sin(t * (0.65 + c * 0.11) + c * 1.4) * w * 0.07;
-            double cx = w * frac + sway;
-            double curtainW = w * (0.24 + 0.10 * band);
-            double topY = h * DesktopCompat.Clamp(0.46 - 0.34 * band - 0.08 * _frame.Beat, 0.04, 0.55);
-            double slant = Math.Cos(t * 0.52 + c * 0.9) * curtainW * 0.18;
-
-            var color = (c % 3) switch
+            var r = e.AuroraRibbons[i];
+            var (c0, c1) = i switch
             {
-                0 => _currentPalette.Primary,
-                1 => _currentPalette.Secondary,
-                _ => accentShift
+                0 => (p.Glow, p.Primary),
+                1 => (p.Primary, p.Secondary),
+                _ => (p.Secondary, p.Glow)
             };
 
-            var geo = new StreamGeometry();
-            using (var ctx = geo.Open())
+            double mn = double.MaxValue, mx = double.MinValue;
+            for (int j = 0; j <= VisualizerLiquidEngine.AuroraCols; j++)
             {
-                ctx.BeginFigure(new Point(cx - curtainW * 0.5, h), true, true);
-                ctx.QuadraticBezierTo(
-                    new Point(cx - curtainW * 0.36 + slant * 0.5, (h + topY) * 0.5),
-                    new Point(cx - curtainW * 0.22 + slant, topY), true, true);
-                ctx.QuadraticBezierTo(
-                    new Point(cx + slant, topY - h * (0.04 + 0.05 * band)),
-                    new Point(cx + curtainW * 0.22 + slant, topY), true, true);
-                ctx.QuadraticBezierTo(
-                    new Point(cx + curtainW * 0.36 + slant * 0.5, (h + topY) * 0.5),
-                    new Point(cx + curtainW * 0.5, h), true, true);
+                if (r.Top[j].Y < mn) mn = r.Top[j].Y;
+                if (r.Bot[j].Y > mx) mx = r.Bot[j].Y;
             }
-            geo.Freeze();
+            if (mx - mn < 1.0) continue;
 
-            double cAlpha = alpha * (0.18 + 0.30 * band);
-            var brush = new LinearGradientBrush { StartPoint = new Point(0.5, 0), EndPoint = new Point(0.5, 1) };
-            brush.GradientStops.Add(new GradientStop(ToColor(_currentPalette.Glow, 0), 0.0));
-            brush.GradientStops.Add(new GradientStop(ToColor(_currentPalette.Glow, cAlpha * 0.72), 0.16));
-            brush.GradientStops.Add(new GradientStop(ToColor(color, cAlpha), 0.50));
-            brush.GradientStops.Add(new GradientStop(ToColor(color, cAlpha * 0.18), 0.88));
-            brush.GradientStops.Add(new GradientStop(ToColor(color, 0), 1.0));
-            brush.Freeze();
+            double k = (0.5 + 0.5 * r.Energy.X) * s;
+            var lift0 = p.IsLightSurface ? c0 : Mix(c0, WhiteRgb, 0.18);
+            var brush = _pool.Linear4(
+                new Point(0, mn), new Point(0, mx),
+                Rgba(lift0, 0), 0.0,
+                Rgba(lift0, 0.62 * k), 0.35,
+                Rgba(c1, 0.28 * k), 0.75,
+                Rgba(c1, 0), 1.0);
 
-            dc.DrawGeometry(brush, null, geo);
+            var ribbonGeo = BuildClosedRibbon(r.Top, r.Bot, VisualizerLiquidEngine.AuroraCols + 1);
+            dc.DrawGeometry(brush, null, ribbonGeo);
         }
     }
 
-    // 7. Spectrum: architectural frosted glass micro-pills with delicate top specular glints.
-    private void DrawSpectrum(DrawingContext dc, double w, double h, double alpha, double amp)
+    private void RenderAuroraCrisp(DrawingContext dc, in RenderCtx ctx)
     {
-        int barCount = w < 120 ? 12 : w < 250 ? 20 : 28;
-        double padX = Math.Min(20, w * 0.06);
-        double usableW = Math.Max(10, w - padX * 2);
-        double slot = usableW / barCount;
-        double barW = DesktopCompat.Clamp(slot * 0.52, 2.2, 6.5);
-        double radius = barW * 0.5;
-        bool tallPanel = h >= 110;
-        double baseline = tallPanel ? h * 0.78 : h * 0.86;
-        double maxBarH = tallPanel ? h * 0.52 : h * 0.64;
+        var e = ctx.Engine;
+        double w = ctx.W;
+        double rayScale = ctx.IsLyrics ? 0.58 : 1.0;
+        var p = ctx.Palette;
+        double step = Math.Max(4.0, w / 64.0);
+        int cols = VisualizerLiquidEngine.AuroraCols;
 
-        for (int i = 0; i < barCount; i++)
+        for (int i = 0; i < 2; i++)
         {
-            double u = (double)i / Math.Max(1, barCount - 1);
-            // Symmetric tasteful mapping across perceptual frequency range.
-            int bandIdx = DesktopCompat.Clamp((int)(u * (VisualizerFrame.BandCount - 4)), 0, VisualizerFrame.BandCount - 1);
-            double value = DesktopCompat.Clamp(_spectrumSmooth[bandIdx] * amp, 0, 1.35);
-            double barH = Math.Max(2.5, Math.Min(maxBarH, value * maxBarH * 0.88 + 2.5 * _frame.Activity));
-            double x = padX + i * slot + (slot - barW) * 0.5;
-            double y = baseline - barH;
+            var r = e.AuroraRibbons[i];
+            var c0 = i == 0 ? p.Glow : p.Primary;
+            var col = Mix(c0, WhiteRgb, 0.35 * ctx.WhiteScale);
+            var rayBrush = _pool.RelativeVertical3(Rgba(col, 0), 0.0, Rgba(col, 0.90), 0.30, Rgba(col, 0), 1.0);
 
-            var barTint = VisualizerColorResolver.Lerp(_currentPalette.Primary, _currentPalette.Secondary, u);
-            double barAlpha = alpha * (0.28 + 0.54 * Math.Min(1.0, value));
-            var barBrush = new LinearGradientBrush(
-                ToColor(_currentPalette.Glow, barAlpha * 0.92),
-                ToColor(barTint, barAlpha * 0.42), 90);
-            barBrush.Freeze();
-
-            dc.DrawRoundedRectangle(barBrush, null, new Rect(x, y, barW, barH), radius, radius);
-
-            // Delicate top specular meniscus glint.
-            if (barH > 5)
+            for (double x = step * 0.5 + i * step * 0.5; x < w; x += step)
             {
-                var capBrush = FrozenBrush(ToColor(_currentPalette.Glow, Math.Min(1.0, barAlpha * 1.15)));
-                dc.DrawRoundedRectangle(capBrush, null, new Rect(x, y, barW, Math.Min(2.4, barW)), radius, radius);
+                int j = DesktopCompat.Clamp((int)Math.Round(x / w * cols), 0, cols);
+                double top = r.Top[j].Y;
+                double bot = r.Bot[cols - j].Y;
+                double len = bot - top;
+                if (len <= 1.5) continue;
+
+                int bi = Math.Min(VisualizerFrame.BandCount - 1, (int)(x / w * 28.0));
+                double bv = ctx.Frame.Bands[bi];
+                double a = (0.10 + 0.42 * bv * ctx.Amp) * (0.5 + 0.5 * Math.Sin(x * 0.7 + e.AuroraPhase * 3.0 + i)) * rayScale;
+                if (a <= 0.02) continue;
+
+                dc.PushOpacity(Math.Min(0.95, a));
+                dc.DrawRectangle(rayBrush, null, new Rect(x - 0.5, top, 1.0, len));
+                dc.Pop();
             }
+        }
+    }
 
-            // Subtle mirrored glass reflection on taller surfaces (Expanded Music Panel / Settings Preview).
-            if (tallPanel && barH > 4)
+    // =========================================================================
+    // 7. 频谱 Spectrum — elastic liquid silhouette + flinging droplets
+    // =========================================================================
+
+    private void RenderSpectrumSoft(DrawingContext dc, in RenderCtx ctx)
+    {
+        var e = ctx.Engine;
+        int m = e.SpectrumCount;
+        if (m < 2) return;
+        double w = ctx.W, s = ctx.SoftScale;
+        var p = ctx.Palette;
+        double rms = DesktopCompat.Clamp((ctx.Frame.Bass * 0.45 + ctx.Frame.Mid * 0.35 + ctx.Frame.Treble * 0.20) * 1.15, 0, 1.2);
+
+        DrawEllipticalGlow(dc, w * 0.5, e.SpectrumBaseY, w * 0.55, Math.Max(4.0, e.SpectrumHeight * 0.9), p.Primary, (0.22 + 0.30 * rms * ctx.Amp) * s, 0.50, p.IsLightSurface);
+
+        var bodyGeo = BuildSpectrumGeometry(e, w, ctx.H);
+        dc.DrawGeometry(_pool.Solid(Rgba(p.Secondary, 0.60 * s)), null, bodyGeo);
+
+        for (int i = 0; i < e.SpectrumDropletCount; i++)
+        {
+            var d = e.SpectrumDroplets[i];
+            DrawGlow(dc, d.X, d.Y, d.R * 4.0, p.Glow, 0.50 * s, 0.42, p.IsLightSurface);
+        }
+    }
+
+    private void RenderSpectrumCrisp(DrawingContext dc, in RenderCtx ctx)
+    {
+        var e = ctx.Engine;
+        int m = e.SpectrumCount;
+        if (m < 2) return;
+        double w = ctx.W, h = ctx.H, s = ctx.SoftScale, ws = ctx.WhiteScale;
+        var p = ctx.Palette;
+
+        Brush fillBrush;
+        if (e.SpectrumMirrored)
+        {
+            fillBrush = _pool.Linear3(
+                new Point(0, e.SpectrumBaseY - e.SpectrumHeight),
+                new Point(0, e.SpectrumBaseY + e.SpectrumHeight),
+                Rgba(p.Glow, 0.85 * s), 0.0,
+                Rgba(p.Primary, 0.50 * s), 0.5,
+                Rgba(p.Glow, 0.70 * s), 1.0);
+        }
+        else
+        {
+            fillBrush = _pool.Linear2(
+                new Point(0, e.SpectrumBaseY - e.SpectrumHeight),
+                new Point(0, h),
+                Rgba(p.Glow, 0.85 * s),
+                Rgba(p.Primary, 0.40 * s));
+        }
+
+        var bodyGeo = BuildSpectrumGeometry(e, w, h);
+        dc.DrawGeometry(fillBrush, null, bodyGeo);
+
+        var topLine = BuildOpenCurve(e.SpectrumTop, m + 2);
+        dc.DrawGeometry(null, _pool.Pen(_pool.Solid(Rgba(WhiteRgb, 0.42 * ws)), 0.9), topLine);
+
+        var dropFill = _pool.Solid(Rgba(Mix(p.Glow, WhiteRgb, 0.35 * ws), 0.92 * s));
+        var dropDot = _pool.Solid(Rgba(WhiteRgb, 0.85 * ws));
+        for (int i = 0; i < e.SpectrumDropletCount; i++)
+        {
+            var d = e.SpectrumDroplets[i];
+            dc.DrawEllipse(dropFill, null, new Point(d.X, d.Y), d.R, d.R);
+            dc.DrawEllipse(dropDot, null, new Point(d.X - d.R * 0.3, d.Y - d.R * 0.3), d.R * 0.35, d.R * 0.35);
+        }
+    }
+
+    // =========================================================================
+    // 8. 呼吸 Breathe — whole-glass volume luminance + luminous inner rim
+    // =========================================================================
+
+    private void RenderBreatheSoft(DrawingContext dc, in RenderCtx ctx)
+    {
+        var e = ctx.Engine;
+        double w = ctx.W, h = ctx.H, s = ctx.SoftScale;
+        var p = ctx.Palette;
+        double k = DesktopCompat.Clamp(e.BreatheSpring.X, 0.0, 1.2);
+        var col = Mix(p.Primary, p.Secondary, 0.5 + 0.5 * Math.Sin(e.Time * 0.15));
+
+        var wash = _pool.Linear2(
+            new Point(0, 0), new Point(w, 0),
+            Rgba(p.Primary, (0.08 + 0.22 * k) * s),
+            Rgba(p.Secondary, (0.08 + 0.22 * k) * s));
+        dc.DrawRectangle(wash, null, new Rect(0, 0, w, h));
+
+        double R = h * (0.50 + 0.55 * k);
+        double sx = Math.Max(1.0, w / Math.Max(1.0, h) * 0.45);
+        DrawEllipticalGlow(dc, w * 0.5, h * 0.5, R * sx, R, Mix(col, WhiteRgb, 0.22 * ctx.WhiteScale), (0.30 + 0.50 * k) * s, 0.55, p.IsLightSurface);
+
+        double ox = w * 0.5 + Math.Cos(e.BreatheOrbit) * w * 0.25;
+        double oy = h * 0.5 + Math.Sin(e.BreatheOrbit * 1.3) * h * 0.20;
+        DrawGlow(dc, ox, oy, h * 0.70, p.Glow, 0.28 * k * s, 0.42, p.IsLightSurface);
+    }
+
+    private void RenderBreatheCrisp(DrawingContext dc, in RenderCtx ctx)
+    {
+        var e = ctx.Engine;
+        double w = ctx.W, h = ctx.H, r = ctx.Radius;
+        var p = ctx.Palette;
+        double k = DesktopCompat.Clamp(e.BreatheSpring.X, 0.0, 1.2);
+        var col = Mix(p.Primary, p.Secondary, 0.5 + 0.5 * Math.Sin(e.Time * 0.15));
+        double innerR = Math.Max(0, r - 1.2);
+
+        // Two-pass soft luminous inner border (wide outer halo + crisp inner filament) — avoids heavy DropShadowEffect cost.
+        var outerGlowPen = _pool.Pen(_pool.Solid(Rgba(col, 0.22 * k * ctx.SoftScale)), 5.0);
+        dc.DrawRoundedRectangle(null, outerGlowPen, new Rect(2.0, 2.0, Math.Max(0, w - 4.0), Math.Max(0, h - 4.0)), Math.Max(0, r - 2.0), Math.Max(0, r - 2.0));
+
+        var midGlowPen = _pool.Pen(_pool.Solid(Rgba(col, 0.34 * k * ctx.SoftScale)), 2.6);
+        dc.DrawRoundedRectangle(null, midGlowPen, new Rect(1.5, 1.5, Math.Max(0, w - 3.0), Math.Max(0, h - 3.0)), Math.Max(0, r - 1.5), Math.Max(0, r - 1.5));
+
+        var rimPen = _pool.Pen(_pool.Solid(Rgba(Mix(col, WhiteRgb, 0.50 * ctx.WhiteScale), (0.10 + 0.35 * k) * ctx.WhiteScale)), 1.3);
+        dc.DrawRoundedRectangle(null, rimPen, new Rect(1.2, 1.2, Math.Max(0, w - 2.4), Math.Max(0, h - 2.4)), innerR, innerR);
+    }
+
+    // =========================================================================
+    // Geometry & Glow Helpers
+    // =========================================================================
+
+    private void DrawGlow(DrawingContext dc, double x, double y, double r, VisualizerRgb col, double alpha, double midStop, bool isLight)
+    {
+        if (r <= 0.5 || alpha <= 0.004) return;
+        var centerCol = isLight ? col : Mix(col, WhiteRgb, 0.22);
+        var brush = _pool.Radial3(
+            new Point(x, y), new Point(x, y), r, r,
+            Rgba(centerCol, alpha), 0.0,
+            Rgba(col, alpha * 0.44), midStop,
+            Rgba(col, 0), 1.0);
+        dc.DrawRectangle(brush, null, new Rect(x - r, y - r, r * 2.0, r * 2.0));
+    }
+
+    private void DrawEllipticalGlow(DrawingContext dc, double x, double y, double rx, double ry, VisualizerRgb col, double alpha, double midStop, bool isLight)
+    {
+        if (rx <= 0.5 || ry <= 0.5 || alpha <= 0.004) return;
+        var centerCol = isLight ? col : Mix(col, WhiteRgb, 0.20);
+        var brush = _pool.Radial3(
+            new Point(x, y), new Point(x, y), rx, ry,
+            Rgba(centerCol, alpha), 0.0,
+            Rgba(col, alpha * 0.44), midStop,
+            Rgba(col, 0), 1.0);
+        dc.DrawRectangle(brush, null, new Rect(x - rx, y - ry, rx * 2.0, ry * 2.0));
+    }
+
+    private static StreamGeometry BuildOpenCurve(VisualizerLiquidEngine.Vec2[] pts, int count)
+    {
+        var geo = new StreamGeometry();
+        using (var ctx = geo.Open())
+        {
+            ctx.BeginFigure(new Point(pts[0].X, pts[0].Y), isFilled: false, isClosed: false);
+            AppendSmoothTo(ctx, pts, count, isStroked: true);
+        }
+        geo.Freeze();
+        return geo;
+    }
+
+    private static StreamGeometry BuildFilledCurveToBottom(VisualizerLiquidEngine.Vec2[] pts, int count, double w, double bottomY)
+    {
+        var geo = new StreamGeometry();
+        using (var ctx = geo.Open())
+        {
+            ctx.BeginFigure(new Point(pts[0].X, pts[0].Y), isFilled: true, isClosed: true);
+            AppendSmoothTo(ctx, pts, count, isStroked: false);
+            ctx.LineTo(new Point(w, bottomY), isStroked: false, isSmoothJoin: false);
+            ctx.LineTo(new Point(0, bottomY), isStroked: false, isSmoothJoin: false);
+        }
+        geo.Freeze();
+        return geo;
+    }
+
+    private static StreamGeometry BuildClosedRibbon(VisualizerLiquidEngine.Vec2[] top, VisualizerLiquidEngine.Vec2[] bot, int count)
+    {
+        var geo = new StreamGeometry();
+        using (var ctx = geo.Open())
+        {
+            ctx.BeginFigure(new Point(top[0].X, top[0].Y), isFilled: true, isClosed: true);
+            AppendSmoothTo(ctx, top, count, isStroked: false);
+            ctx.LineTo(new Point(bot[0].X, bot[0].Y), isStroked: false, isSmoothJoin: false);
+            AppendSmoothTo(ctx, bot, count, isStroked: false);
+        }
+        geo.Freeze();
+        return geo;
+    }
+
+    private static StreamGeometry BuildSpectrumGeometry(VisualizerLiquidEngine e, double w, double h)
+    {
+        int count = e.SpectrumCount + 2;
+        var geo = new StreamGeometry();
+        using (var ctx = geo.Open())
+        {
+            ctx.BeginFigure(new Point(e.SpectrumTop[0].X, e.SpectrumTop[0].Y), isFilled: true, isClosed: true);
+            AppendSmoothTo(ctx, e.SpectrumTop, count, isStroked: false);
+            if (e.SpectrumMirrored)
             {
-                double reflH = Math.Min(h - baseline - 3, barH * 0.28);
-                if (reflH > 1.5)
+                ctx.LineTo(new Point(e.SpectrumBot[0].X, e.SpectrumBot[0].Y), isStroked: false, isSmoothJoin: false);
+                AppendSmoothTo(ctx, e.SpectrumBot, count, isStroked: false);
+            }
+            else
+            {
+                ctx.LineTo(new Point(w, h + 4), isStroked: false, isSmoothJoin: false);
+                ctx.LineTo(new Point(0, h + 4), isStroked: false, isSmoothJoin: false);
+            }
+        }
+        geo.Freeze();
+        return geo;
+    }
+
+    private static StreamGeometry BuildClosedSmoothLoop(VisualizerLiquidEngine.Vec2[] pts, int count)
+    {
+        var geo = new StreamGeometry();
+        using (var ctx = geo.Open())
+        {
+            var last = pts[count - 1];
+            var first = pts[0];
+            ctx.BeginFigure(new Point((last.X + first.X) * 0.5, (last.Y + first.Y) * 0.5), isFilled: true, isClosed: true);
+            for (int i = 0; i < count; i++)
+            {
+                var a = pts[i];
+                var b = pts[(i + 1) % count];
+                ctx.QuadraticBezierTo(
+                    new Point(a.X, a.Y),
+                    new Point((a.X + b.X) * 0.5, (a.Y + b.Y) * 0.5),
+                    isStroked: true, isSmoothJoin: true);
+            }
+        }
+        geo.Freeze();
+        return geo;
+    }
+
+    private static void AppendSmoothTo(StreamGeometryContext ctx, VisualizerLiquidEngine.Vec2[] pts, int count, bool isStroked)
+    {
+        for (int i = 1; i < count - 1; i++)
+        {
+            ctx.QuadraticBezierTo(
+                new Point(pts[i].X, pts[i].Y),
+                new Point((pts[i].X + pts[i + 1].X) * 0.5, (pts[i].Y + pts[i + 1].Y) * 0.5),
+                isStroked: isStroked, isSmoothJoin: true);
+        }
+        ctx.LineTo(new Point(pts[count - 1].X, pts[count - 1].Y), isStroked: isStroked, isSmoothJoin: true);
+    }
+
+    private static void AddRoundedRect(StreamGeometryContext ctx, double x, double y, double w, double h, double r)
+    {
+        r = Math.Max(0, Math.Min(r, Math.Min(w, h) * 0.5));
+        if (r < 0.1)
+        {
+            ctx.BeginFigure(new Point(x, y), true, true);
+            ctx.LineTo(new Point(x + w, y), false, false);
+            ctx.LineTo(new Point(x + w, y + h), false, false);
+            ctx.LineTo(new Point(x, y + h), false, false);
+            return;
+        }
+        var arc = new Size(r, r);
+        ctx.BeginFigure(new Point(x + r, y), true, true);
+        ctx.LineTo(new Point(x + w - r, y), false, false);
+        ctx.ArcTo(new Point(x + w, y + r), arc, 0, false, SweepDirection.Clockwise, false, false);
+        ctx.LineTo(new Point(x + w, y + h - r), false, false);
+        ctx.ArcTo(new Point(x + w - r, y + h), arc, 0, false, SweepDirection.Clockwise, false, false);
+        ctx.LineTo(new Point(x + r, y + h), false, false);
+        ctx.ArcTo(new Point(x, y + h - r), arc, 0, false, SweepDirection.Clockwise, false, false);
+        ctx.LineTo(new Point(x, y + r), false, false);
+        ctx.ArcTo(new Point(x + r, y), arc, 0, false, SweepDirection.Clockwise, false, false);
+    }
+
+    private static VisualizerRgb Mix(VisualizerRgb a, VisualizerRgb b, double t) =>
+        VisualizerColorResolver.Lerp(a, b, t);
+
+    private static Color Rgba(VisualizerRgb c, double alpha)
+    {
+        byte a = (byte)DesktopCompat.Clamp((int)Math.Round(DesktopCompat.Clamp(alpha, 0.0, 1.0) * 255.0), 0, 255);
+        return Color.FromArgb(a, c.R, c.G, c.B);
+    }
+
+    private static bool RgbClose(VisualizerRgb a, VisualizerRgb b) =>
+        Math.Abs(a.R - b.R) <= 1 && Math.Abs(a.G - b.G) <= 1 && Math.Abs(a.B - b.B) <= 1;
+
+    private readonly struct RenderCtx(
+        double w,
+        double h,
+        double radius,
+        double amp,
+        double softScale,
+        double whiteScale,
+        bool isLyrics,
+        VisualizerPalette palette,
+        VisualizerFrame frame,
+        VisualizerLiquidEngine engine)
+    {
+        public readonly double W = w;
+        public readonly double H = h;
+        public readonly double Radius = radius;
+        public readonly double Amp = amp;
+        public readonly double SoftScale = softScale;
+        public readonly double WhiteScale = whiteScale;
+        public readonly bool IsLyrics = isLyrics;
+        public readonly VisualizerPalette Palette = palette;
+        public readonly VisualizerFrame Frame = frame;
+        public readonly VisualizerLiquidEngine Engine = engine;
+    }
+
+    /// <summary>
+    /// Per-instance reusable brush & pen pool. Each draw call within a frame claims its own distinct slot
+    /// so brushes are never aliased inside a frame and never reallocated across frames.
+    /// </summary>
+    private sealed class DrawPool
+    {
+        private readonly List<RadialGradientBrush> _radials = new(80);
+        private readonly List<LinearGradientBrush> _linears2 = new(16);
+        private readonly List<LinearGradientBrush> _linears3 = new(16);
+        private readonly List<LinearGradientBrush> _linears4 = new(8);
+        private readonly List<LinearGradientBrush> _linears5 = new(4);
+        private readonly List<LinearGradientBrush> _relVert3 = new(4);
+        private readonly List<SolidColorBrush> _solids = new(32);
+        private readonly List<Pen> _pens = new(16);
+
+        private int _radialIdx;
+        private int _linear2Idx;
+        private int _linear3Idx;
+        private int _linear4Idx;
+        private int _linear5Idx;
+        private int _relVert3Idx;
+        private int _solidIdx;
+        private int _penIdx;
+
+        public void Reset()
+        {
+            _radialIdx = 0;
+            _linear2Idx = 0;
+            _linear3Idx = 0;
+            _linear4Idx = 0;
+            _linear5Idx = 0;
+            _relVert3Idx = 0;
+            _solidIdx = 0;
+            _penIdx = 0;
+        }
+
+        public SolidColorBrush Solid(Color c)
+        {
+            SolidColorBrush b;
+            if (_solidIdx < _solids.Count)
+            {
+                b = _solids[_solidIdx++];
+                b.Color = c;
+            }
+            else
+            {
+                b = new SolidColorBrush(c);
+                _solids.Add(b);
+                _solidIdx++;
+            }
+            return b;
+        }
+
+        public Pen Pen(Brush brush, double thickness)
+        {
+            Pen p;
+            if (_penIdx < _pens.Count)
+            {
+                p = _pens[_penIdx++];
+                p.Brush = brush;
+                p.Thickness = thickness;
+            }
+            else
+            {
+                p = new Pen(brush, thickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
+                _pens.Add(p);
+                _penIdx++;
+            }
+            return p;
+        }
+
+        public RadialGradientBrush Radial3(Point center, Point origin, double rx, double ry, Color c0, double o0, Color c1, double o1, Color c2, double o2)
+        {
+            RadialGradientBrush b;
+            if (_radialIdx < _radials.Count)
+            {
+                b = _radials[_radialIdx++];
+            }
+            else
+            {
+                b = new RadialGradientBrush
                 {
-                    var reflBrush = new LinearGradientBrush(
-                        ToColor(barTint, barAlpha * 0.24),
-                        ToColor(barTint, 0), 90);
-                    reflBrush.Freeze();
-                    dc.DrawRoundedRectangle(reflBrush, null, new Rect(x, baseline + 2, barW, reflH), radius, radius);
-                }
+                    MappingMode = BrushMappingMode.Absolute,
+                    GradientStops = new GradientStopCollection
+                    {
+                        new GradientStop(c0, o0),
+                        new GradientStop(c1, o1),
+                        new GradientStop(c2, o2)
+                    }
+                };
+                _radials.Add(b);
+                _radialIdx++;
             }
+            b.Center = center;
+            b.GradientOrigin = origin;
+            b.RadiusX = rx;
+            b.RadiusY = ry;
+            var stops = b.GradientStops;
+            stops[0].Color = c0; stops[0].Offset = o0;
+            stops[1].Color = c1; stops[1].Offset = o1;
+            stops[2].Color = c2; stops[2].Offset = o2;
+            return b;
         }
-    }
 
-    // 8. Breathe: minimalist frosted radial aura expanding gently with volume and beat warmth.
-    private void DrawBreathe(DrawingContext dc, double w, double h, double alpha, double amp)
-    {
-        double t = _frame.Phase * 0.55;
-        double energy = DesktopCompat.Clamp((_frame.Volume * 0.65 + _frame.Bass * 0.35 + _frame.Beat * 0.25) * amp, 0, 1.4);
-
-        double driftX = Math.Sin(t * 0.6) * w * 0.06;
-        double driftY = Math.Cos(t * 0.45) * h * 0.05;
-
-        // Outer ambient halo.
-        DrawSoftHalo(dc, w * 0.5 + driftX, h * 0.52 + driftY,
-            w * (0.36 + 0.22 * energy), h * (0.56 + 0.32 * energy),
-            _currentPalette.Primary, alpha * (0.28 + 0.26 * energy));
-
-        // Inner warm frosted core.
-        DrawSoftHalo(dc, w * 0.5 - driftX * 0.7, h * 0.48 - driftY * 0.6,
-            w * (0.22 + 0.16 * energy + 0.06 * _frame.Beat), h * (0.36 + 0.24 * energy),
-            _currentPalette.Secondary, alpha * (0.22 + 0.22 * energy));
-
-        // Subtle upper liquid glass rim shimmer on swells.
-        var sheen = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
-        sheen.GradientStops.Add(new GradientStop(ToColor(_currentPalette.Glow, alpha * (0.14 + 0.18 * energy)), 0));
-        sheen.GradientStops.Add(new GradientStop(ToColor(_currentPalette.Glow, 0), 0.45));
-        sheen.Freeze();
-        dc.DrawRectangle(sheen, null, new Rect(0, 0, w, h * 0.5));
-    }
-
-    private static void DrawSoftHalo(DrawingContext dc, double cx, double cy, double rx, double ry, VisualizerRgb rgb, double alpha)
-    {
-        if (alpha <= 0.004 || rx <= 1 || ry <= 1) return;
-        var brush = new RadialGradientBrush
+        public LinearGradientBrush Linear2(Point start, Point end, Color c0, Color c1)
         {
-            GradientOrigin = new Point(0.5, 0.5),
-            Center = new Point(0.5, 0.5),
-            RadiusX = 0.5,
-            RadiusY = 0.5
-        };
-        brush.GradientStops.Add(new GradientStop(ToColor(rgb, alpha), 0.0));
-        brush.GradientStops.Add(new GradientStop(ToColor(rgb, alpha * 0.46), 0.48));
-        brush.GradientStops.Add(new GradientStop(ToColor(rgb, 0), 1.0));
-        brush.Freeze();
-        dc.DrawEllipse(brush, null, new Point(cx, cy), rx, ry);
-    }
-
-    private static StreamGeometry BuildSmoothCurve(Point[] pts)
-    {
-        var geo = new StreamGeometry();
-        using (var ctx = geo.Open())
-        {
-            ctx.BeginFigure(pts[0], false, false);
-            for (int i = 0; i < pts.Length - 1; i++)
+            LinearGradientBrush b;
+            if (_linear2Idx < _linears2.Count)
             {
-                var p0 = pts[i];
-                var p1 = pts[i + 1];
-                var mid = new Point((p0.X + p1.X) * 0.5, (p0.Y + p1.Y) * 0.5);
-                ctx.QuadraticBezierTo(p0, mid, true, true);
+                b = _linears2[_linear2Idx++];
             }
-            ctx.LineTo(pts[pts.Length - 1], true, true);
-        }
-        geo.Freeze();
-        return geo;
-    }
-
-    private static StreamGeometry BuildSmoothClosedArea(Point[] pts, double width, double height)
-    {
-        var geo = new StreamGeometry();
-        using (var ctx = geo.Open())
-        {
-            ctx.BeginFigure(new Point(0, height), true, true);
-            ctx.LineTo(pts[0], false, false);
-            for (int i = 0; i < pts.Length - 1; i++)
+            else
             {
-                var p0 = pts[i];
-                var p1 = pts[i + 1];
-                var mid = new Point((p0.X + p1.X) * 0.5, (p0.Y + p1.Y) * 0.5);
-                ctx.QuadraticBezierTo(p0, mid, false, false);
+                b = new LinearGradientBrush
+                {
+                    MappingMode = BrushMappingMode.Absolute,
+                    GradientStops = new GradientStopCollection
+                    {
+                        new GradientStop(c0, 0.0),
+                        new GradientStop(c1, 1.0)
+                    }
+                };
+                _linears2.Add(b);
+                _linear2Idx++;
             }
-            ctx.LineTo(pts[pts.Length - 1], false, false);
-            ctx.LineTo(new Point(width, height), false, false);
+            b.StartPoint = start;
+            b.EndPoint = end;
+            var stops = b.GradientStops;
+            stops[0].Color = c0;
+            stops[1].Color = c1;
+            return b;
         }
-        geo.Freeze();
-        return geo;
+
+        public LinearGradientBrush Linear3(Point start, Point end, Color c0, double o0, Color c1, double o1, Color c2, double o2)
+        {
+            LinearGradientBrush b;
+            if (_linear3Idx < _linears3.Count)
+            {
+                b = _linears3[_linear3Idx++];
+            }
+            else
+            {
+                b = new LinearGradientBrush
+                {
+                    MappingMode = BrushMappingMode.Absolute,
+                    GradientStops = new GradientStopCollection
+                    {
+                        new GradientStop(c0, o0),
+                        new GradientStop(c1, o1),
+                        new GradientStop(c2, o2)
+                    }
+                };
+                _linears3.Add(b);
+                _linear3Idx++;
+            }
+            b.StartPoint = start;
+            b.EndPoint = end;
+            var stops = b.GradientStops;
+            stops[0].Color = c0; stops[0].Offset = o0;
+            stops[1].Color = c1; stops[1].Offset = o1;
+            stops[2].Color = c2; stops[2].Offset = o2;
+            return b;
+        }
+
+        public LinearGradientBrush Linear4(Point start, Point end, Color c0, double o0, Color c1, double o1, Color c2, double o2, Color c3, double o3)
+        {
+            LinearGradientBrush b;
+            if (_linear4Idx < _linears4.Count)
+            {
+                b = _linears4[_linear4Idx++];
+            }
+            else
+            {
+                b = new LinearGradientBrush
+                {
+                    MappingMode = BrushMappingMode.Absolute,
+                    GradientStops = new GradientStopCollection
+                    {
+                        new GradientStop(c0, o0),
+                        new GradientStop(c1, o1),
+                        new GradientStop(c2, o2),
+                        new GradientStop(c3, o3)
+                    }
+                };
+                _linears4.Add(b);
+                _linear4Idx++;
+            }
+            b.StartPoint = start;
+            b.EndPoint = end;
+            var stops = b.GradientStops;
+            stops[0].Color = c0; stops[0].Offset = o0;
+            stops[1].Color = c1; stops[1].Offset = o1;
+            stops[2].Color = c2; stops[2].Offset = o2;
+            stops[3].Color = c3; stops[3].Offset = o3;
+            return b;
+        }
+
+        public LinearGradientBrush Linear5(Point start, Point end, Color c0, double o0, Color c1, double o1, Color c2, double o2, Color c3, double o3, Color c4, double o4)
+        {
+            LinearGradientBrush b;
+            if (_linear5Idx < _linears5.Count)
+            {
+                b = _linears5[_linear5Idx++];
+            }
+            else
+            {
+                b = new LinearGradientBrush
+                {
+                    MappingMode = BrushMappingMode.Absolute,
+                    GradientStops = new GradientStopCollection
+                    {
+                        new GradientStop(c0, o0),
+                        new GradientStop(c1, o1),
+                        new GradientStop(c2, o2),
+                        new GradientStop(c3, o3),
+                        new GradientStop(c4, o4)
+                    }
+                };
+                _linears5.Add(b);
+                _linear5Idx++;
+            }
+            b.StartPoint = start;
+            b.EndPoint = end;
+            var stops = b.GradientStops;
+            stops[0].Color = c0; stops[0].Offset = o0;
+            stops[1].Color = c1; stops[1].Offset = o1;
+            stops[2].Color = c2; stops[2].Offset = o2;
+            stops[3].Color = c3; stops[3].Offset = o3;
+            stops[4].Color = c4; stops[4].Offset = o4;
+            return b;
+        }
+
+        public LinearGradientBrush RelativeVertical3(Color c0, double o0, Color c1, double o1, Color c2, double o2)
+        {
+            LinearGradientBrush b;
+            if (_relVert3Idx < _relVert3.Count)
+            {
+                b = _relVert3[_relVert3Idx++];
+            }
+            else
+            {
+                b = new LinearGradientBrush
+                {
+                    MappingMode = BrushMappingMode.RelativeToBoundingBox,
+                    StartPoint = new Point(0.5, 0.0),
+                    EndPoint = new Point(0.5, 1.0),
+                    GradientStops = new GradientStopCollection
+                    {
+                        new GradientStop(c0, o0),
+                        new GradientStop(c1, o1),
+                        new GradientStop(c2, o2)
+                    }
+                };
+                _relVert3.Add(b);
+                _relVert3Idx++;
+            }
+            var stops = b.GradientStops;
+            stops[0].Color = c0; stops[0].Offset = o0;
+            stops[1].Color = c1; stops[1].Offset = o1;
+            stops[2].Color = c2; stops[2].Offset = o2;
+            return b;
+        }
     }
-
-    private static Color ToColor(VisualizerRgb rgb, double alpha) =>
-        Color.FromArgb((byte)DesktopCompat.Clamp((int)Math.Round(alpha * 255.0), 0, 255), rgb.R, rgb.G, rgb.B);
-
-    private static SolidColorBrush FrozenBrush(Color color)
-    {
-        var b = new SolidColorBrush(color);
-        b.Freeze();
-        return b;
-    }
-
-    private static int ColorDistance(VisualizerRgb a, VisualizerRgb b) =>
-        Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B);
 }
