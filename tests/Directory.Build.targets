@@ -1,0 +1,23 @@
+<Project>
+  <!-- Temporary diagnostic on this test branch: CI logs are not readable from
+       the agent side, so run VSTest with a TRX logger and re-emit failures as
+       MSBuild errors, which surface as run annotations. Remove once green. -->
+  <Target Name="VSTest" Condition="'$(IsTestProject)' == 'true'">
+    <CallTarget Targets="BuildProject" />
+    <Microsoft.TestPlatform.Build.Tasks.VSTestTask
+      TestFileFullPath="$(TargetPath)"
+      VSTestFramework="$(TargetFrameworkMoniker)"
+      VSTestPlatform="$(PlatformTarget)"
+      VSTestLogger="trx;LogFileName=ci.trx"
+      VSTestResultsDirectory="$(MSBuildProjectDirectory)\ci-results"
+      VSTestConsolePath="$(VSTestConsolePath)"
+      VSTestNoLogo="true"
+      ContinueOnError="true" />
+    <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildThisFileDirectory)ci-diag.ps1&quot; -Trx &quot;$(MSBuildProjectDirectory)\ci-results\ci.trx&quot; -Out &quot;$(MSBuildProjectDirectory)\ci-diag.txt&quot;" />
+    <ReadLinesFromFile File="$(MSBuildProjectDirectory)\ci-diag.txt">
+      <Output TaskParameter="Lines" ItemName="CiDiagLines" />
+    </ReadLinesFromFile>
+    <Error Code="TEST001" File="ci-diag.txt" Line="1" Column="1" Text="%(CiDiagLines.Identity)"
+           Condition="'%(CiDiagLines.Identity)' != 'trx present, no failed results'" />
+  </Target>
+</Project>
