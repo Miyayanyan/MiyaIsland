@@ -183,6 +183,11 @@ public class IslandTextRenderingTests
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "The WPF template test timed out.");
-        failure?.Throw();
+        // CI logs are not readable from the agent side; an MSBuild-shaped
+        // error line in the failure message surfaces as a run annotation.
+        if (failure is not null)
+            throw new Exception("\n" + "IslandTextRenderingTests.cs" + "(1,1): error TEST001: "
+                + failure.SourceException.ToString().Replace("\r", " ").Replace("\n", " | "),
+                failure.SourceException);
     }
 }
