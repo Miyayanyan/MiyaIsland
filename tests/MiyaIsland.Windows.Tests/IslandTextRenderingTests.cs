@@ -86,7 +86,11 @@ public class IslandTextRenderingTests
         Assert.Equal(Math.Round(root.Y * 1.5), root.Y * 1.5, 6);
     }
 
-    [Fact]
+    // Not a [Fact]: run by GlassInteractionTests on the one Application
+    // STA thread. StaticResource Radius.*/Font.* in the templates resolve
+    // through Application.Resources; a standalone dictionary on another
+    // STA thread cannot see Tokens (sibling merges are not searched), and
+    // xunit order made that pass or fail by luck in CI.
     public void TextBoxShowsIslandTextUnfocusedAndKeepsTheNativeEditorUnderneath()
     {
         RunSta(() =>
@@ -178,14 +182,7 @@ public class IslandTextRenderingTests
     private static void RunSta(Action body)
     {
         ExceptionDispatchInfo? failure = null;
-        var thread = new Thread(() =>
-        {
-            try { body(); }
-            catch (Exception ex) { failure = ExceptionDispatchInfo.Capture(ex); }
-        }) { IsBackground = true };
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "The WPF template test timed out.");
+        try { body(); } catch (Exception ex) { failure = ExceptionDispatchInfo.Capture(ex); }
         // CI logs are not readable from the agent side; an MSBuild-shaped
         // error line in the failure message surfaces as a run annotation.
         if (failure is not null)

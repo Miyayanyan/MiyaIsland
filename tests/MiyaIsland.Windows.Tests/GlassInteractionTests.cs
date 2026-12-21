@@ -34,6 +34,13 @@ public class GlassInteractionTests
                 island=new MainWindow(music,prefs,data,false);SetApp(app,"_island",island);island.Show();island.Left=island.Top=-20000;
                 lyrics=new FloatingLyricsWindow(null,null,false,music,null,prefs);SetApp(app,"_lyrics",lyrics);lyrics.Show();lyrics.Left=lyrics.Top=-20000;
                 Step("windows shown");
+                // IslandText visual-tree tests need this Application thread:
+                // template StaticResources resolve through Application.Resources.
+                new IslandControlTextTests().ButtonStringsAreIslandTextInEveryStyleAndIconsAreUntouched();
+                new IslandControlTextTests().ComboBoxStringsAreIslandTextClosedAndOpenAndPresetRowsStillClone();
+                new IslandControlTextTests().ToggleSegmentMenuToolTipAndListBoxStringsAreIslandText();
+                new IslandTextRenderingTests().TextBoxShowsIslandTextUnfocusedAndKeepsTheNativeEditorUnderneath();
+                Step("island text controls");
                 var pagePrefs = new AppearanceSettings { BackgroundBlur = true };
                 ThemeService.Apply(pagePrefs);
                 var pages = new SettingsWindow(pagePrefs, () => {});
