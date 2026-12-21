@@ -159,7 +159,9 @@ public class IslandControlTextTests
             foreach (var label in new[] { "不提醒", "今天（下一个整点或半点）", "明天 09:00", "自定义" })
                 AssertIsland(presetRows, label, "explicit row");
 
-            Assert.Empty(Descendants<IslandText>(templated));
+            // Not Assert.Empty: the template's editable TextBox legitimately
+            // contains IslandText overlays. The item itself must not be one.
+            Assert.DoesNotContain(Descendants<IslandText>(templated), t => t.Text == "自己排版");
             Assert.Contains(Descendants<TextBlock>(templated), t => t.Text == "自己排版");
             var templatedRows = DropDown(templated);
             Assert.Empty(Descendants<IslandText>(templatedRows));
@@ -193,11 +195,18 @@ public class IslandControlTextTests
             var weekday = new ToggleButton { Content = "一", Style = Key("TaskSegment") };
             var menuItem = new MenuItem { Header = "明天同一时间" };
             var tip = new ToolTip { Content = "知道链接的人就能下载，24 小时内有效，这一行长到必须在提示框里换行而不是被截断" };
+            // A ToolTip cannot have a logical or visual parent, so it carries
+            // the dictionaries and implicit style itself and lays out alone.
+            foreach (var dictionary in root.Resources.MergedDictionaries)
+                tip.Resources.MergedDictionaries.Add(dictionary);
+            tip.Style = (Style)root.FindResource(typeof(ToolTip));
             var list = new ListBox
                 { ItemsSource = new[] { "第一行", "第二行" }, Width = 200, Height = 90, SelectedIndex = 0 };
             VirtualizingPanel.SetIsVirtualizing(list, false);
-            Add(root, [toggle, segment, weekday, menuItem, tip, list]);
+            Add(root, [toggle, segment, weekday, menuItem, list]);
             Layout(root);
+            tip.Measure(new Size(480, 200));
+            tip.Arrange(new Rect(tip.DesiredSize));
 
             AssertIsland(toggle, "显示译文", "ToggleSwitch");
             Assert.Same(toggle.Foreground, Island(toggle, "显示译文").Foreground);
