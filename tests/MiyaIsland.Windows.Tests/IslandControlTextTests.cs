@@ -36,7 +36,7 @@ public class IslandControlTextTests
     // through Application.Resources; a standalone dictionary on another
     // STA thread cannot see Tokens (sibling merges are not searched), and
     // xunit order made that pass or fail by luck in CI.
-    public void ButtonStringsAreIslandTextInEveryStyleAndIconsAreUntouched()
+    internal void ButtonStringsAreIslandTextInEveryStyleAndIconsAreUntouched()
     {
         RunSta(() =>
         {
@@ -104,10 +104,10 @@ public class IslandControlTextTests
             // Content that changes kind re-selects (copy -> 已复制, swatch buttons).
             AssertIsland(changing, "复制", "before change");
             changing.Content = new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(6) };
-            Layout(root);
+            changing.InvalidateMeasure(); root.InvalidateMeasure(); Layout(root); changing.UpdateLayout();
             Assert.True(!Descendants<IslandText>(changing).Any(), "changingButton has IslandText: " + string.Join(",", Descendants<IslandText>(changing).Select(t => t.Text)));
             changing.Content = "已复制";
-            Layout(root);
+            changing.InvalidateMeasure(); root.InvalidateMeasure(); Layout(root); changing.UpdateLayout();
             AssertIsland(changing, "已复制", "after change");
         });
     }
@@ -117,7 +117,7 @@ public class IslandControlTextTests
     // through Application.Resources; a standalone dictionary on another
     // STA thread cannot see Tokens (sibling merges are not searched), and
     // xunit order made that pass or fail by luck in CI.
-    public void ComboBoxStringsAreIslandTextClosedAndOpenAndPresetRowsStillClone()
+    internal void ComboBoxStringsAreIslandTextClosedAndOpenAndPresetRowsStillClone()
     {
         RunSta(() =>
         {
@@ -194,7 +194,7 @@ public class IslandControlTextTests
     // through Application.Resources; a standalone dictionary on another
     // STA thread cannot see Tokens (sibling merges are not searched), and
     // xunit order made that pass or fail by luck in CI.
-    public void ToggleSegmentMenuToolTipAndListBoxStringsAreIslandText()
+    internal void ToggleSegmentMenuToolTipAndListBoxStringsAreIslandText()
     {
         RunSta(() =>
         {

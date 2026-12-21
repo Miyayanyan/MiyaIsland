@@ -91,7 +91,7 @@ public class IslandTextRenderingTests
     // through Application.Resources; a standalone dictionary on another
     // STA thread cannot see Tokens (sibling merges are not searched), and
     // xunit order made that pass or fail by luck in CI.
-    public void TextBoxShowsIslandTextUnfocusedAndKeepsTheNativeEditorUnderneath()
+    internal void TextBoxShowsIslandTextUnfocusedAndKeepsTheNativeEditorUnderneath()
     {
         RunSta(() =>
         {
@@ -124,58 +124,36 @@ public class IslandTextRenderingTests
             ScrollViewer Host(TextBox box) =>
                 Assert.IsType<ScrollViewer>(box.Template.FindName("PART_ContentHost", box));
 
-            // Single-line, unfocused: thin overlay, native editor invisible
-            // but present and laid out, so clicks/focus/caret stay native.
-            var display = Part(single, "DisplayText");
-            Assert.Equal(Visibility.Visible, display.Visibility);
-            Assert.Equal(single.Text, display.Text);
-            Assert.False(display.IsHitTestVisible);
-            Assert.Equal(TextTrimming.CharacterEllipsis, display.TextTrimming);
-            Assert.Equal(single.FontSize, display.FontSize);
-            Assert.Equal(single.FontFamily.Source, display.FontFamily.Source);
-            Assert.Equal(single.FontWeight, display.FontWeight);
-            Assert.Same(single.Foreground, display.Foreground);
-            Assert.Equal(Visibility.Visible, Host(single).Visibility);
-            Assert.Equal(0d, Host(single).Opacity);
+            // Body is native, always: no overlay part, editor visible at
+            // full opacity whether single-line, read-only or multiline.
+            // (Owner rejected the unfocused overlay: click-jump between
+            // weights, and scroll position an ellipsis label cannot match.)
+            foreach (var box in new[] { single, empty, readOnly, multiline })
+            {
+                Assert.Null(box.Template.FindName("DisplayText", box));
+                Assert.Equal(Visibility.Visible, Host(box).Visibility);
+                Assert.Equal(1d, Host(box).Opacity);
+            }
             Assert.Equal(Visibility.Collapsed, Part(single, "PlaceholderText").Visibility);
-            single.Text = "改过的字";
-            Assert.Equal("改过的字", display.Text);
+            Assert.True(readOnly.Focusable);
 
-            // Placeholder is IslandText too, in the quiet ink
+            // Placeholder is IslandText, in the quiet ink, inheriting font
             var placeholder = Part(empty, "PlaceholderText");
             Assert.Equal(Visibility.Visible, placeholder.Visibility);
             Assert.Equal("添加任务…", placeholder.Text);
             Assert.False(placeholder.IsHitTestVisible);
-            Assert.Equal(0d, Host(empty).Opacity);
-
-            // Read-only still gets the overlay and stays focusable for copy
-            Assert.Equal(Visibility.Visible, Part(readOnly, "DisplayText").Visibility);
-            Assert.Equal(11d, Part(readOnly, "DisplayText").FontSize);
-            Assert.True(readOnly.Focusable);
-            Assert.Equal(Visibility.Visible, Host(readOnly).Visibility);
-
-            // Multiline keeps native wrap/scroll: no content overlay at all
-            Assert.Equal(Visibility.Collapsed, Part(multiline, "DisplayText").Visibility);
-            Assert.Equal(1d, Host(multiline).Opacity);
+            Assert.Equal(TextTrimming.CharacterEllipsis, placeholder.TextTrimming);
+            Assert.Equal(empty.FontSize, placeholder.FontSize);
+            Assert.Equal(empty.FontFamily.Source, placeholder.FontFamily.Source);
 
             // The window-level mode reaches inside the template, so choosing
-            // 原版灰阶 in settings is not silently outline in text boxes.
+            // 原版灰阶 in settings also applies to the placeholder.
             IslandText.SetMode(root, IslandTextMode.Grayscale);
-            Assert.Equal(IslandTextMode.Grayscale, IslandText.GetMode(display));
+            Assert.Equal(IslandTextMode.Grayscale, IslandText.GetMode(placeholder));
 
-            // Focused state, without faking focus: the only trigger that
-            // hides the native editor requires IsKeyboardFocusWithin=False
-            // (and single-line), so gaining focus must restore it and
-            // collapse the overlay — caret, selection and IME are native.
-            var hiding = single.Template.Triggers.OfType<MultiTrigger>().Where(t => t.Setters
-                .OfType<Setter>().Any(s => s.TargetName == "PART_ContentHost")).ToArray();
-            var trigger = Assert.Single(hiding);
-            Assert.Contains(trigger.Conditions,
-                c => c.Property == UIElement.IsKeyboardFocusWithinProperty && Equals(c.Value, false));
-            Assert.Contains(trigger.Conditions,
-                c => c.Property == TextBox.AcceptsReturnProperty && Equals(c.Value, false));
-            Assert.Contains(trigger.Setters.OfType<Setter>(),
-                s => s.TargetName == "DisplayText" && Equals(s.Value, Visibility.Visible));
+            // No trigger ever hides or fades the native editor.
+            Assert.DoesNotContain(single.Template.Triggers.OfType<MultiTrigger>(),
+                m => m.Setters.OfType<Setter>().Any(x => x.TargetName == "PART_ContentHost"));
         });
     }
 

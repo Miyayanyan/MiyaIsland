@@ -32,26 +32,13 @@
           </Border>
           <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" Focusable="False"
                         HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" />
-          <!-- Unfocused display in the island's thin outline text; editing stays 100% native.
-               The overlay is hit-test invisible and the native host is only Opacity 0 (never
-               Collapsed), so a click still lands in the real editor at the real coordinates,
-               focus flips the trigger, and caret, selection and IME are untouched. Both
-               IslandTexts stretch over the padding box and centre their line, matching
-               VerticalContentAlignment Center. Mode is the inheriting IslandText.Mode, so
-               原版灰阶 in settings also applies here. Content overlay is single-line only
-               (see trigger): a multiline box keeps its native wrap and scroll position,
-               which an ellipsis label cannot reproduce; its placeholder is still IslandText.
-               Over 180 chars IslandText falls back to DrawText, same ellipsis, system weight.
-               No AccessibilityView Raw here: that attached property does not exist in
-               net48 (markup compile rejects it), so the overlay label is visible to
-               automation alongside the TextBox value. -->
-          <c:IslandText x:Name="DisplayText" Margin="{TemplateBinding Padding}"
-                        Text="{TemplateBinding Text}" TextTrimming="CharacterEllipsis"
-                        TextAlignment="{TemplateBinding TextAlignment}"
-                        FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}"
-                        FontWeight="{TemplateBinding FontWeight}" FontStyle="{TemplateBinding FontStyle}"
-                        FontStretch="{TemplateBinding FontStretch}" Foreground="{TemplateBinding Foreground}"
-                        Visibility="Collapsed" IsHitTestVisible="False" />
+          <!-- Placeholder only is IslandText; the body is 100% native, always.
+               An unfocused outline overlay was tried and rejected by the owner:
+               clicking in would jump between outline and native weight, and an
+               ellipsis label cannot reproduce the editor's scroll position, so
+               caret, selection, IME and scroll stay exactly as WPF made them.
+               Mode is the inheriting IslandText.Mode, so 原版灰阶 applies to
+               the placeholder too. -->
           <c:IslandText x:Name="PlaceholderText" Margin="{TemplateBinding Padding}"
                         Text="{TemplateBinding c:Placeholder.Text}" TextTrimming="CharacterEllipsis"
                         TextAlignment="{TemplateBinding TextAlignment}"
@@ -61,16 +48,6 @@
                         Foreground="{DynamicResource Brush.Ink3}" Visibility="Collapsed" IsHitTestVisible="False" />
         </Grid>
         <ControlTemplate.Triggers>
-          <!-- Single-line and unfocused (read-only included: it can still be clicked,
-               focused, selected and copied, the editor is right underneath). Empty text
-               draws nothing here and the placeholder below shows instead. AcceptsReturn
-               boxes never enter this state, focused boxes are always native. -->
-          <MultiTrigger><MultiTrigger.Conditions>
-            <Condition Property="AcceptsReturn" Value="False" /><Condition Property="IsKeyboardFocusWithin" Value="False" />
-          </MultiTrigger.Conditions>
-            <Setter TargetName="PART_ContentHost" Property="Opacity" Value="0" />
-            <Setter TargetName="DisplayText" Property="Visibility" Value="Visible" />
-          </MultiTrigger>
           <MultiTrigger><MultiTrigger.Conditions>
             <Condition Property="Text" Value="" /><Condition Property="IsKeyboardFocusWithin" Value="False" />
           </MultiTrigger.Conditions><Setter TargetName="PlaceholderText" Property="Visibility" Value="Visible" /></MultiTrigger>

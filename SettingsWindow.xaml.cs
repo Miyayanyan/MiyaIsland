@@ -202,7 +202,7 @@ public partial class SettingsWindow : Window
                     _settings.UseOutlineText = i != 1;
                     IslandText.SetMode(this, _settings.EffectiveTextStrokeMode);
                 });
-                panel.Children.Add(Hint("轮廓绘制是小岛原来的细笔画；原版灰阶由系统绘制，笔画更粗。输入框里打字时暂时用系统绘制，写完点别处后回到这里的选择"));
+                panel.Children.Add(Hint("轮廓绘制是小岛原来的细笔画；原版灰阶由系统绘制，笔画更粗。输入框里的字始终由系统绘制，只有灰色的提示字跟这里的选择"));
                 panel.Children.Add(sample);
                 panel = Section("待机标题");
                 Text(panel,"标题",_settings.Title,80,v=>_settings.Title=string.IsNullOrWhiteSpace(v)?"Miya Island":v);
