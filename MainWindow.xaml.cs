@@ -130,6 +130,7 @@ public partial class MainWindow : Window
             else _compactTimer.Stop();
         };
         _compact = EffectiveRestStyle != "Normal";
+        InitializeVisualizers(startTimers);
         UpdateCompactContent(); UpdateNavigation(MusicPanel);
         SnapIslandShape();
     }
@@ -255,6 +256,7 @@ public partial class MainWindow : Window
         if (_selectedTab == 2) TransferSurface.Visit();
         BeginHeaderGreeting();
         MorphTo(ExpandedShape, expanding: true);
+        UpdateVisualizers();
     }
 
     private void Collapse()
@@ -265,6 +267,7 @@ public partial class MainWindow : Window
         _expanded = false;
         _compact = EffectiveRestStyle != "Normal";
         MorphTo(_compact ? CompactShape : CollapsedShape, expanding: false);
+        UpdateVisualizers();
     }
 
     // 窗口大小不变，只让岛变形。一个进度值同时驱动尺寸、圆角、阴影和内容透明度，
@@ -376,6 +379,7 @@ public partial class MainWindow : Window
         ExpandedContentShift.Y = 0;
         ExpandedContent.IsHitTestVisible = _expanded;
         UpdateBlur();
+        UpdateVisualizers();
     }
 
     private static double Lerp(double from, double to, double t) => from + (to - from) * t;
@@ -393,6 +397,7 @@ public partial class MainWindow : Window
         if (!ReferenceEquals(_musicCover, state.Cover))
         {
             _musicCover = state.Cover;
+            AudioVisualizerService.Shared.UpdateAlbumCover(_musicCover);
             if (_musicCover is null) MusicCover.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "Brush.Primary");
             else MusicCover.Background = new ImageBrush(_musicCover) { Stretch = Stretch.UniformToFill };
         }
@@ -525,6 +530,7 @@ public partial class MainWindow : Window
         if (changed) Motion.Reveal(panel, _appearance.ReduceMotion);
         UpdateNavigation(panel);
         if (panel == TransferPanel) TransferSurface.Visit();
+        UpdateVisualizers();
     }
 
     private void MusicTab_Click(object sender, RoutedEventArgs e) => ShowPanel(MusicPanel);
@@ -584,6 +590,7 @@ public partial class MainWindow : Window
         StartBreathingAnimation();
         IslandAvatar.Configure(new AvatarService().LoadCurrent(), _appearance, StatusIndicator);
         UpdateAvatarGeometry();
+        UpdateVisualizers();
         if (!resizeWindow) return;
         if (IsLoaded && double.IsNaN(_horizontalCenter))
             _horizontalCenter = Left + Width / 2;
@@ -696,6 +703,7 @@ public partial class MainWindow : Window
         var repeat = _activeReminder.Value.Task.Remind?.Repeat;
         ReminderCardTime.Text = $"{day} {at:HH:mm}" + (repeat == RepeatKind.Daily ? " · 每天重复" : repeat == RepeatKind.Weekly ? " · 每周重复" : "");
         MorphTo(RemindShape, expanding: true);
+        UpdateVisualizers();
         if (!IsVisible) ((App)Application.Current).SetIslandVisible(true);
     }
 
@@ -712,6 +720,7 @@ public partial class MainWindow : Window
         _expanded = false;
         _compact = EffectiveRestStyle != "Normal";
         MorphTo(_compact ? CompactShape : CollapsedShape, expanding: false);
+        UpdateVisualizers();
         ShowNextReminder();
         if (_activeReminder is null && _transferAfterReminder)
         {
@@ -762,6 +771,7 @@ public partial class MainWindow : Window
         _music.StateChanged -= RenderMusic;
         _reminderTimer.Stop();
         StopLucent();
+        StopVisualizers();
         _volume.Dispose();
         _autoCollapseDelay.Stop();
         _greetingDelay.Stop(); _greetingExpiry.Stop();

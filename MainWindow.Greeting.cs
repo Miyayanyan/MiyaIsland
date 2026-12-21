@@ -66,6 +66,7 @@ public partial class MainWindow
         _appearanceService.Save(_appearance);
         }
         MorphTo(GreetShape,true);
+        UpdateVisualizers();
         GreetingProgress.BeginAnimation(ScaleTransform.ScaleXProperty,new DoubleAnimation(1,0,TimeSpan.FromSeconds(6)));
         _greetingExpiry.Start();
     }

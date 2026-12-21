@@ -33,6 +33,7 @@ public partial class SettingsWindow : Window
         ("", 4, "任务提醒", "\uE823", "提醒时间和已完成任务"),
         ("", 7, "VPS 中转", "\uE774", "服务器状态、文件中转与剪贴板同步"),
         ("个性化", 1, "玻璃与动效", "\uE790", "调节颜色、模糊与折射"),
+        ("", 8, "音乐可视化", "\uE7F6", "实时频谱动效、配色与参数调节"),
         ("", 6, "文字与问候", "\uE8BD", "界面文字、待机标题和问候"),
         ("", 2, "头像与状态灯", "\uE77B", "设置头像和指示灯"),
         ("管理", 5, "数据与关于", "\uE8B7", "本地文件、版本与恢复选项")
@@ -52,7 +53,7 @@ public partial class SettingsWindow : Window
             {
                 var title = Label(item.Group, "Brush.Ink2");
                 title.FontSize = 11;
-                title.Margin = new Thickness(10, 10, 0, 3);
+                title.Margin = new Thickness(10, 7, 0, 2);
                 Navigation.Children.Add(title);
             }
             var button = ActionButton(item.Name, () => { if (_page != item.Index) ShowPage(item.Index); }, "Button.Ghost");
@@ -64,7 +65,7 @@ public partial class SettingsWindow : Window
             button.Margin = new Thickness(0, 1, 0, 1);
             button.Padding = new Thickness(10, 0, 0, 0);
             button.HorizontalContentAlignment = HorizontalAlignment.Left;
-            button.Height = 37;
+            button.Height = 34;
             System.Windows.Automation.AutomationProperties.SetName(button, item.Name);
             // Plate and label occupy the same cell, even during DPI and layout changes.
             var plate = ThemeService.Dynamic(new Border { CornerRadius = new CornerRadius(10),
@@ -76,13 +77,14 @@ public partial class SettingsWindow : Window
         }
         Closing += (_, _) =>
         {
+            TeardownVisualizerPreview();
             _changes.Stop();
             _settings.SettingsLeft = Left + PositionInset;
             _settings.SettingsTop = Top + PositionInset;
             _apply();
         };
         UpdateService.Shared.Changed += RenderUpdate;
-        Closed += (_, _) => UpdateService.Shared.Changed -= RenderUpdate;
+        Closed += (_, _) => { TeardownVisualizerPreview(); UpdateService.Shared.Changed -= RenderUpdate; };
         ShowPage(0);
     }
 
@@ -107,6 +109,7 @@ public partial class SettingsWindow : Window
     public void ShowPage(int index)
     {
         if (!_navigation.ContainsKey(index)) return;
+        TeardownVisualizerPreview();
         bool switching = _page != index;
         if (switching) PageScroll.ScrollToTop();
         _loading = true;
@@ -222,6 +225,9 @@ public partial class SettingsWindow : Window
                 break;
             case 7:
                 BuildVpsSettings(Section("运行状态"));
+                break;
+            case 8:
+                BuildVisualizerPage();
                 break;
         }
         _loading = false;
@@ -399,4 +405,6 @@ public partial class SettingsWindow : Window
     partial void BuildAutostart(StackPanel panel);
     partial void BuildLyricSettings(StackPanel panel);
     partial void BuildBlur(StackPanel panel);
+    partial void BuildVisualizerPage();
+    partial void TeardownVisualizerPreview();
 }

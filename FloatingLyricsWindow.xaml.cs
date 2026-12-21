@@ -37,6 +37,7 @@ public partial class FloatingLyricsWindow : Window
         InitializeComponent();
         SourceInitialized += (_, _) => ApplyBlur();
         _preferences = preferences ?? new MiyaIsland.Models.AppearanceSettings();
+        InitializeVisualizer();
         ApplyPreferences();
         _music = music;
         _music.StateChanged += RenderMusic;
@@ -234,6 +235,7 @@ public partial class FloatingLyricsWindow : Window
         var translation = state.HasSession && _preferences.LyricShowTranslation ? state.CurrentTranslation : "";
         UpdateLyrics(current, translation.Length > 0 ? translation : _preferences.LyricShowNext ? next : "");
         SetCover(state.Cover);
+        MiyaIsland.Services.AudioVisualizerService.Shared.UpdateAlbumCover(state.Cover);
     }
     private void Close_Click(object sender, RoutedEventArgs e) => HideRequested?.Invoke();
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
@@ -246,6 +248,7 @@ public partial class FloatingLyricsWindow : Window
     {
         _clockTimer.Stop(); _snapTimer?.Stop(); _centerGuide?.Close(); _topGuide?.Close();
         _music.StateChanged -= RenderMusic;
+        StopVisualizer();
         if(_morePopup is not null)_morePopup.IsOpen=false;
         base.OnClosed(e);
     }

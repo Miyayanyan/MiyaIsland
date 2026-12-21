@@ -42,6 +42,15 @@ public static class AppearanceSettingsMigration
         settings.GlassSaturation = Material(settings.GlassSaturation);
         if (settings.GlassQuality is not ("High" or "Balanced" or "Eco")) settings.GlassQuality = "Balanced";
         if (settings.GlassOpacity is double opacity) settings.GlassOpacity = DesktopCompat.IsFinite(opacity) ? DesktopCompat.Clamp(opacity,10,95) : null;
+        settings.VisualizerIslandTheme = VisualizerCatalog.NormalizeTheme(settings.VisualizerIslandTheme, "Ocean");
+        settings.VisualizerMusicPanelTheme = VisualizerCatalog.NormalizeTheme(settings.VisualizerMusicPanelTheme, "Aurora");
+        settings.VisualizerLyricsTheme = VisualizerCatalog.NormalizeTheme(settings.VisualizerLyricsTheme, "Serenity");
+        settings.VisualizerColorMode = VisualizerCatalog.NormalizeColorMode(settings.VisualizerColorMode);
+        settings.VisualizerCustomColor = VisualizerCatalog.NormalizeHexColor(settings.VisualizerCustomColor);
+        settings.VisualizerAmplitude = DesktopCompat.IsFinite(settings.VisualizerAmplitude) ? DesktopCompat.Clamp(settings.VisualizerAmplitude, 20, 200) : 100;
+        settings.VisualizerSpeed = DesktopCompat.IsFinite(settings.VisualizerSpeed) ? DesktopCompat.Clamp(settings.VisualizerSpeed, 30, 200) : 100;
+        settings.VisualizerOpacity = DesktopCompat.IsFinite(settings.VisualizerOpacity) ? DesktopCompat.Clamp(settings.VisualizerOpacity, 10, 100) : 65;
+        settings.VisualizerSmoothing = DesktopCompat.IsFinite(settings.VisualizerSmoothing) ? DesktopCompat.Clamp(settings.VisualizerSmoothing, 10, 95) : 72;
         return settings;
     }
 }

@@ -75,6 +75,7 @@
                   BorderThickness="1.2" BorderBrush="{DynamicResource Brush.GlassRimTopLeft}" />
           <Border CornerRadius="{Binding CornerRadius, ElementName=LyricBorder}" IsHitTestVisible="False"
                   BorderThickness="1.2" BorderBrush="{DynamicResource Brush.GlassRimBottomRight}" />
+          <c:MusicVisualizerView x:Name="LyricsVisualizer" Surface="FloatingLyrics" IsHitTestVisible="False"/>
 
           <!-- 内容：左 20 内边距；歌词在 “左边距 ~ 右侧位” 之间居中；右侧位宽 96，平时是时钟，悬停时是按钮 -->
           <Grid>

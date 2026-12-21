@@ -36,6 +36,11 @@
     <Compile Include="..\..\Services\GreetingService.cs" Link="Services\GreetingService.cs" />
     <EmbeddedResource Include="..\..\Assets\greetings.zh-CN.json" LogicalName="MiyaIsland.Assets.greetings.zh-CN.json" WithCulture="false" />
     <Compile Include="..\..\Services\AutostartService.cs" Link="Services\AutostartService.cs" />
+    <Compile Include="..\..\Models\VisualizerTypes.cs" Link="Models\VisualizerTypes.cs" />
+    <Compile Include="..\..\Services\VisualizerFrame.cs" Link="Services\VisualizerFrame.cs" />
+    <Compile Include="..\..\Services\AudioSpectrumAnalyzer.cs" Link="Services\AudioSpectrumAnalyzer.cs" />
+    <Compile Include="..\..\Services\VisualizerColorResolver.cs" Link="Services\VisualizerColorResolver.cs" />
+    <Compile Include="..\..\Services\VisualizerDemoSignal.cs" Link="Services\VisualizerDemoSignal.cs" />
   </ItemGroup>
 </Project>
 
