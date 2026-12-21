@@ -65,6 +65,57 @@ public sealed partial class TransferView : Grid
         button.Click += (_,_) => action();
         return button;
     }
+    private static IconView Symbol(string name, double size = 16)
+    {
+        var icon = new IconView { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center };
+        icon.SetResourceReference(IconView.DataProperty, "Icon." + name);
+        return icon;
+    }
+
+    // Inherit the template's ink, including the dark foreground of the pastel primary button.
+    private static StackPanel Caption(string symbol, string text, double size = 13)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        row.Children.Add(Symbol(symbol));
+        row.Children.Add(new IslandText { Text = text, FontSize = size,
+            Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+        return row;
+    }
+
+    private Button CommandButton(string icon, string text, Action action, string style = "Button.Glass")
+    {
+        var button = ActionButton(text, action, style);
+        button.Content = Caption(icon, text, style == "Button.Primary" ? 14 : 13);
+        button.Padding = new Thickness(9, 0, 9, 0);
+        System.Windows.Automation.AutomationProperties.SetName(button, text);
+        if (style == "Button.Primary")
+            button.SetResourceReference(Control.BackgroundProperty, "Brush.TransferSend");
+        return button;
+    }
+
+    private Button InboxButton() => CommandButton("Folder", "接收文件夹", () => OpenDirectory(Inbox));
+
+    private static DockPanel WithTrailing(UIElement main, FrameworkElement end, double gap = 8)
+    {
+        var row = new DockPanel();
+        end.Margin = new Thickness(gap, 0, 0, 0);
+        DockPanel.SetDock(end, Dock.Right);
+        row.Children.Add(end);
+        row.Children.Add(main);
+        return row;
+    }
+
+    private static Border Badge(string icon)
+    {
+        var symbol = Symbol(icon, 26);
+        symbol.SetResourceReference(IconView.ForegroundProperty, "Brush.MediaPlayInk");
+        var badge = new Border { Width = 42, Height = 42, CornerRadius = new CornerRadius(14),
+            Child = symbol, Margin = new Thickness(0, 0, 11, 0), VerticalAlignment = VerticalAlignment.Center,
+            BorderThickness = new Thickness(1), BorderBrush = new SolidColorBrush(Color.FromArgb(105, 255, 255, 255)) };
+        badge.SetResourceReference(Border.BackgroundProperty, "Brush.TransferBadge");
+        return badge;
+    }
+
     private StackPanel? _items;
     private bool _connected;
     private int _shownRevision = -1;
@@ -152,35 +203,33 @@ public sealed partial class TransferView : Grid
         try { networks = LocalNetwork.Scan(); }
         catch (NetworkInformationException) { _message = "暂时无法读取网络，请刷新。"; }
         var automatic = LocalNetwork.Automatic(networks);
-        var title = Label("手机互传", "Brush.Ink", 16);
-        var head = new DockPanel();
-        var open = ActionButton("接收文件夹", () => OpenDirectory(Inbox), "Button.Ghost");
-        DockPanel.SetDock(open, Dock.Right);
-        head.Children.Add(open);
-        head.Children.Add(title);
-        _body.Children.Add(head);
-        var caption = Label("手机和电脑连同一个家庭 Wi-Fi，扫码收发照片、文件和文字。", "Brush.Ink2", 13);
-        caption.Margin = new Thickness(0, 4, 0, 8);
-        _body.Children.Add(caption);
+        var info = new DockPanel { Margin = new Thickness(0, 4, 0, 10) };
+        info.Children.Add(Badge("Wifi"));
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        words.Children.Add(Label("连接同一个 Wi-Fi", size: 15));
+        words.Children.Add(Label("用手机相机扫码，直传照片、文件和文字", "Brush.Ink2", 12));
+        info.Children.Add(words);
+        _body.Children.Add(info);
         var net = new DockPanel();
-        var refresh = ActionButton("刷新", () => { _message = ""; BuildTransfer(); }, "Button.Ghost");
+        var refresh = CommandButton("Refresh", "刷新", () => { _message = ""; BuildTransfer(); });
+        refresh.Margin = new Thickness(8, 0, 0, 0);
         refresh.IsEnabled = !_starting;
         DockPanel.SetDock(refresh, Dock.Right);
         net.Children.Add(refresh);
         var list = new ComboBox
         {
-            ItemsSource = networks.Select(n => n.Label).ToArray(), SelectedIndex = automatic == null ? -1 : 0,
+            Height = 30, ItemsSource = networks.Select(n => n.Label).ToArray(), SelectedIndex = automatic == null ? -1 : 0,
             IsEnabled = !_starting && networks.Length > 0, VerticalAlignment = VerticalAlignment.Center
         };
         System.Windows.Automation.AutomationProperties.SetName(list, "互传网络");
         list.DropDownOpened += (_,_) => _networkOpen = true;
         list.DropDownClosed += (_,_) => _networkOpen = false;
-        var start = ActionButton(_starting ? "正在启动…" : "开启互传  ·  15 分钟", () =>
+        var start = CommandButton("Qr", _starting ? "正在启动…" : "生成二维码  ·  15 分钟", () =>
         {
             if (list.SelectedIndex >= 0) _ = StartTransfer(networks[list.SelectedIndex]);
         }, "Button.Primary");
         start.IsEnabled = !_starting && automatic != null;
-        start.Height = 35;
+        start.Height = 38;
         start.Margin = new Thickness(0, 10, 0, 6);
         list.SelectionChanged += (_,_) => start.IsEnabled = !_starting && list.SelectedIndex >= 0;
         if (networks.Length == 0)
@@ -193,7 +242,10 @@ public sealed partial class TransferView : Grid
         _body.Children.Add(net);
         if (_message.Length > 0) _body.Children.Add(Label(_message, "Brush.Lyric", 13));
         if (networks.Length != 0) _body.Children.Add(start);
-        _body.Children.Add(Label("仅限一台手机 · 局域网明文传输，请勿在公共网络使用。", "Brush.Ink3", 12));
+        var privacy = Label("仅限一台手机 · 局域网明文传输，请勿在公共网络使用", "Brush.Ink2", 12);
+        privacy.TextAlignment = TextAlignment.Center;
+        privacy.Margin = new Thickness(0, 2, 0, 0);
+        _body.Children.Add(privacy);
         if (_message.Length > 0 && list.SelectedIndex >= 0) AddHelp(networks[list.SelectedIndex]);
     }
 
@@ -210,10 +262,23 @@ public sealed partial class TransferView : Grid
         _connected = _session?.Paired == true;
         if (!_showLocal) { BuildUnified(); return; }
         _vpsTimer.Stop();
-        _body.Children.Add(LocalBackRow());
-        if (_session is not { } session) { BuildNetworkChoice(); return; }
+        var back = CommandButton("Back", "扫码直传", () => { _showLocal = false; BuildTransfer(); }, "Button.Ghost");
+        back.HorizontalAlignment = HorizontalAlignment.Left;
+        back.Padding = new Thickness(0, 0, 6, 0);
+        back.ToolTip = "返回互传";
+        System.Windows.Automation.AutomationProperties.SetName(back, "返回互传");
+        if (_session is not { } session)
+        {
+            _body.Children.Add(WithTrailing(back, InboxButton()));
+            BuildNetworkChoice();
+            return;
+        }
 
-        var top = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
+        var top = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+        back.Content = Symbol("Back", 19);
+        back.Width = 28;
+        back.Padding = new Thickness(0);
+        top.Children.Add(back);
         var stop = ActionButton("结束互传", () => _ = StopTransfer("已结束互传。"));
         DockPanel.SetDock(stop, Dock.Right);
         top.Children.Add(stop);
@@ -223,7 +288,7 @@ public sealed partial class TransferView : Grid
         if (!_connected)
         {
             var row = new DockPanel();
-            row.Children.Add(Qr(session.Link));
+            row.Children.Add(Qr(session.Link, 138));
             var right = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             right.Children.Add(Label("用手机相机扫码", "Brush.Ink", 15));
             var address = Label(session.Address, "Brush.Ink2", 12);
@@ -242,12 +307,11 @@ public sealed partial class TransferView : Grid
         }
         else
         {
-            var line = new DockPanel();
-            var folder = ActionButton("接收文件夹", () => OpenDirectory(Inbox), "Button.Ghost");
-            DockPanel.SetDock(folder, Dock.Right);
-            line.Children.Add(folder);
-            line.Children.Add(ActionButton("发送照片或文件", () => OfferFiles(session), "Button.Primary"));
-            _body.Children.Add(line);
+            var sendFile = CommandButton("Send", "发送照片或文件", () => OfferFiles(session), "Button.Primary");
+            var folder = InboxButton();
+            folder.Height = sendFile.Height = 38;
+            folder.Width = 124;
+            _body.Children.Add(WithTrailing(sendFile, folder));
             var sendRow = new DockPanel { Margin = new Thickness(0,7,0,6) };
             var input = new TextBox { MaxLength = NearbySession.MaxText, Text = _draft, Height = 42, AcceptsReturn = true,
                 TextWrapping = TextWrapping.Wrap, Padding = new Thickness(8,4,8,4), VerticalScrollBarVisibility = ScrollBarVisibility.Auto,

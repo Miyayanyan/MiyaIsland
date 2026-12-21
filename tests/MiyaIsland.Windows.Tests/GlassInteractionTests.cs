@@ -164,6 +164,7 @@ public class GlassInteractionTests
                 Assert.False(transfer.HoldOpen);
                 Assert.Null(Field(transfer, "_session"));
                 Assert.Equal(Visibility.Visible, ((Grid)island.FindName("TransferPanel")).Visibility);
+                CheckTransferLayout(transfer);
                 Step("tabs");Call(island,"Collapse");Pump(400);
                 var task=new TaskItem {Title="Reminder first"};((List<TaskItem>)Field(island,"_tasks")!).Add(task);((Queue<(TaskItem Task,DateTime Occurrence)>)Field(island,"_reminderQueue")!).Enqueue((task,DateTime.Now));Call(island,"ShowNextReminder");island.BeginStartupGreeting();Pump(1800);Assert.False((bool)Field(island,"_greetingVisible")!);Call(island,"ResolveReminder","已完成",null!);Pump(1800);Assert.True((bool)Field(island,"_greetingVisible")!);Assert.NotNull(prefs.LastGreetingAt);
                 Step("reminder then greeting");BackdropCaptureTests.VerifyLifecycle();Step("backdrop");
@@ -190,6 +191,37 @@ public class GlassInteractionTests
         Assert.Equal(FontWeights.Normal, glyphs.Weight);
         Assert.True(glyphs.CharacterToGlyphMap.ContainsKey('A'));
         Assert.True(glyphs.CharacterToGlyphMap.ContainsKey('字'));
+    }
+
+    private static void CheckTransferLayout(TransferView view)
+    {
+        // Render the configured page without a network, real credentials or a running service.
+        var body = (StackPanel)Field(view, "_body")!;
+        var scroll = (ScrollViewer)Field(view, "_scroll")!;
+        var client = typeof(TransferView).GetField("_vps", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        body.Children.Clear();
+        client.SetValue(view, new MiyaIsland.Transfer.VpsClient("https://example.invalid", ""));
+        Call(view, "BuildRelayPanel");
+        view.UpdateLayout();
+        Assert.True(scroll.ViewportHeight > 0);
+        Assert.True(scroll.ScrollableHeight < 1, $"Transfer height {scroll.ExtentHeight}/{scroll.ViewportHeight}");
+        var send = Assert.IsType<Button>(Field(view, "_vpsUploadButton"));
+        Assert.True(send.ActualWidth >= 200);
+        var toggle = Assert.IsType<CheckBox>(Field(view, "_clipSwitch"));
+        Assert.Equal(RelayService.Shared.ClipboardEnabled, toggle.IsChecked == true);
+        var files = (List<MiyaIsland.Transfer.VpsFile>)Field(view, "_vpsList")!;
+        files.Add(new MiyaIsland.Transfer.VpsFile { Name = new string('字', 180), Direction = "phone" });
+        typeof(TransferView).GetField("_vpsListed", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(view, true);
+        Call(view, "RenderVpsFiles");
+        view.UpdateLayout();
+        Assert.Equal(0d, scroll.ScrollableWidth);
+        files.Clear();
+        Call(view, "OpenLocal");
+        view.UpdateLayout();
+        Assert.False(view.HoldOpen);
+        Assert.Null(Field(view, "_session"));
+        Assert.Same(scroll, view.Children[0]);
+        client.SetValue(view, null);
     }
 
     private static void SaveAppearanceReview(MainWindow island, AppearanceSettings prefs)

@@ -33,6 +33,15 @@
   <SolidColorBrush x:Key="Brush.Success" Color="#FF4FBF8E" />
   <SolidColorBrush x:Key="Brush.Warning" Color="#FFF0B878" />
   <SolidColorBrush x:Key="Brush.Overdue" Color="#FFFF8FAE" />
+  <LinearGradientBrush x:Key="Brush.TransferSend" StartPoint="0,0" EndPoint="1,0.5">
+    <GradientStop Offset="0" Color="#CEC2FF" />
+    <GradientStop Offset="1" Color="#F4C6EB" />
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="Brush.TransferBadge" StartPoint="0,0" EndPoint="0.9,1">
+    <GradientStop Offset="0" Color="#FCE0F5" />
+    <GradientStop Offset="0.55" Color="#DCC3FF" />
+    <GradientStop Offset="1" Color="#AFA4F3" />
+  </LinearGradientBrush>
   <LinearGradientBrush x:Key="Brush.Primary" StartPoint="0,0" EndPoint="1,1">
     <GradientStop Offset="0" Color="{StaticResource Color.PrimaryStart}" />
     <GradientStop Offset="1" Color="{StaticResource Color.PrimaryEnd}" />
@@ -52,6 +61,7 @@
   <SolidColorBrush x:Key="Brush.Control" Color="#14FFFFFF" />
   <SolidColorBrush x:Key="Brush.ControlHover" Color="#21FFFFFF" />
   <SolidColorBrush x:Key="Brush.ControlPressed" Color="#0DFFFFFF" />
+  <SolidColorBrush x:Key="Brush.TransferWell" Color="#33161223" />
   <SolidColorBrush x:Key="Brush.Well" Color="#0FFFFFFF" />
   <SolidColorBrush x:Key="Brush.Separator" Color="#1AFFFFFF" />
   <SolidColorBrush x:Key="Brush.Lens" Color="#24FFFFFF" />

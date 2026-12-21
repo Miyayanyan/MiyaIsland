@@ -31,7 +31,7 @@ public partial class SettingsWindow : Window
         ("日常", 0, "小岛与启动", "\uE713", "收起样式、大小与启动方式"),
         ("", 3, "悬浮歌词", "\uE8D6", "显示与排版"),
         ("", 4, "任务提醒", "\uE823", "提醒时间和已完成任务"),
-        ("", 7, "VPS 中转", "\uE774", "自己的服务器：看状态、隔空传文件"),
+        ("", 7, "VPS 中转", "\uE774", "服务器状态、文件中转与剪贴板同步"),
         ("个性化", 1, "玻璃与动效", "\uE790", "调节颜色、模糊与折射"),
         ("", 6, "文字与问候", "\uE8BD", "界面文字、待机标题和问候"),
         ("", 2, "头像与状态灯", "\uE77B", "设置头像和指示灯"),
@@ -212,7 +212,7 @@ public partial class SettingsWindow : Window
                 BuildGreeting(Section("问候"));
                 break;
             case 7:
-                BuildVpsSettings(Section("服务器"));
+                BuildVpsSettings(Section("运行状态"));
                 break;
         }
         _loading = false;

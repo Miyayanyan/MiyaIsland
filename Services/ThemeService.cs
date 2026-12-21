@@ -32,6 +32,9 @@ public static class ThemeService
         Brush("Brush.Lyric",p.Light?(byte)91:(byte)199,p.Light?(byte)71:(byte)190,p.Light?(byte)201:(byte)255);
         White("Brush.Control",p.Light?.50:p.Clear?.14:.08);White("Brush.ControlHover",p.Light?.68:p.Clear?.22:.13);
         White("Brush.ControlPressed",p.Light?.40:.05);White("Brush.Well",p.Light?.22:p.Clear?.10:.06);
+        // Keep the wallpaper visible, with a little more contrast behind small transfer labels.
+        if (p.Light) White("Brush.TransferWell", .43);
+        else Brush("Brush.TransferWell", 22, 18, 35, p.Clear ? .36 : .20);
         White("Brush.Lens",p.Light?.55:p.Clear?.22:.14);
         Brush("Brush.Separator",p.Light?(byte)40:(byte)255,p.Light?(byte)20:(byte)255,p.Light?(byte)60:(byte)255,p.Clear?.18:.10);
         resources["Brush.IslandBorder"]=resources["Brush.Separator"];

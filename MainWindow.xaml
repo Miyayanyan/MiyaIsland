@@ -233,7 +233,7 @@
 
           <Border Background="{DynamicResource Brush.Well}" BorderBrush="{DynamicResource Brush.Separator}" BorderThickness="1" CornerRadius="18"
                   IsHitTestVisible="False" Visibility="{Binding Visibility, ElementName=ReminderPanel}"/>
-          <Border Background="{DynamicResource Brush.Well}" BorderBrush="{DynamicResource Brush.Separator}" BorderThickness="1" CornerRadius="18"
+          <Border Background="{DynamicResource Brush.TransferWell}" BorderBrush="{DynamicResource Brush.Separator}" BorderThickness="1" CornerRadius="18"
                   IsHitTestVisible="False" Visibility="{Binding Visibility, ElementName=TransferPanel}"/>
           <Grid x:Name="ReminderPanel" Margin="13" Visibility="Collapsed"><c:TasksView x:Name="TasksPanel" Loaded="TasksPanel_Loaded"/></Grid>
           <Grid x:Name="TransferPanel" Margin="14,10" Visibility="Collapsed"><c:TransferView x:Name="TransferSurface"/></Grid>
