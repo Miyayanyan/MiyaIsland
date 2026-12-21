@@ -214,7 +214,17 @@ public class GlassInteractionTests
         typeof(TransferView).GetField("_vpsListed", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(view, true);
         Call(view, "RenderVpsFiles");
         view.UpdateLayout();
-        Assert.Equal(0d, scroll.ScrollableWidth);
+        var list = (StackPanel)Field(view, "_vpsFilesPanel")!;
+        var row = Assert.IsType<DockPanel>(Assert.Single(list.Children.Cast<UIElement>()));
+        var words = Assert.IsType<StackPanel>(row.Children[row.Children.Count - 1]);
+        var name = Assert.IsType<IslandText>(words.Children[0]);
+        Assert.Equal(TextTrimming.CharacterEllipsis, name.TextTrimming);
+        Assert.True(name.ActualWidth > 50 && name.ActualWidth < scroll.ViewportWidth);
+        foreach (var action in row.Children.OfType<Button>())
+        {
+            var left = action.TranslatePoint(new Point(), row).X;
+            Assert.True(left >= 0 && left + action.ActualWidth <= row.ActualWidth + 1);
+        }
         files.Clear();
         Call(view, "OpenLocal");
         view.UpdateLayout();
