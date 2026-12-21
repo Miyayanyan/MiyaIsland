@@ -4,7 +4,7 @@
        later compile, which surfaces as run annotations. Remove once green. -->
   <Target Name="VSTest" Condition="'$(IsTestProject)' == 'true'">
     <CallTarget Targets="BuildProject" />
-    <Exec Command="dotnet vstest &quot;$(TargetPath)&quot; --Framework:&quot;$(TargetFrameworkMoniker)&quot; --logger:&quot;trx;LogFileName=ci.trx&quot; --ResultsDirectory:&quot;$(MSBuildProjectDirectory)\ci-results&quot; > &quot;$(MSBuildProjectDirectory)\ci-vstest.log&quot; 2&gt;&amp;1"
+    <Exec Command="dotnet vstest &quot;$(TargetPath)&quot; --logger:&quot;trx;LogFileName=ci.trx&quot; --ResultsDirectory:&quot;$(MSBuildProjectDirectory)\ci-results&quot; > &quot;$(MSBuildProjectDirectory)\ci-vstest.log&quot; 2&gt;&amp;1"
           IgnoreExitCode="true" />
     <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildThisFileDirectory)ci-diag.ps1&quot; -Trx &quot;$(MSBuildProjectDirectory)\ci-results\ci.trx&quot; -Out &quot;$(MSBuildProjectDirectory)\ci-vstest.log&quot; -DiagCs &quot;$(MSBuildThisFileDirectory)MiyaIsland.Core.Tests\CiDiag.g.cs&quot;" />
   </Target>
