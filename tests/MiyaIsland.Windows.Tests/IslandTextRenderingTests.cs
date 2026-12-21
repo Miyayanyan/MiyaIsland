@@ -94,9 +94,16 @@ public class IslandTextRenderingTests
             Assert.Equal(IslandTextMode.Outline, IslandText.GetMode(new IslandText()));
 
             var root = new Grid();
+            // Tokens fully loaded first: TextBox.xaml StaticResources Radius.*
+            // across dictionaries and merged dictionaries load lazily.
             foreach (var source in new[] { "Themes/Tokens.xaml", "Themes/Controls/TextBox.xaml" })
-                root.Resources.MergedDictionaries.Add(new ResourceDictionary
-                    { Source = new Uri("pack://application:,,,/MiyaIsland;component/" + source) });
+            {
+                var dictionary = new ResourceDictionary
+                    { Source = new Uri("pack://application:,,,/MiyaIsland;component/" + source) };
+                root.Resources.MergedDictionaries.Add(dictionary);
+                _ = dictionary.Count;
+                if (source.Contains("Tokens")) _ = root.Resources["Radius.S"];
+            }
             var single = new TextBox { Text = "音乐 任务 互传 09:00", Width = 180 };
             Placeholder.SetText(single, "添加任务…");
             var empty = new TextBox { Width = 180 };

@@ -199,9 +199,7 @@ public class IslandControlTextTests
             // the dictionaries and implicit style itself and lays out alone.
             // Fresh instances, never the root's: a ResourceDictionary has one
             // owner, and sharing it breaks StaticResource lookup elsewhere.
-            foreach (var name in new[] { "Tokens", "Icons", "Controls" })
-                tip.Resources.MergedDictionaries.Add(new ResourceDictionary
-                    { Source = new Uri("pack://application:,,,/MiyaIsland;component/Themes/" + name + ".xaml") });
+            LoadThemes(tip.Resources);
             tip.Style = (Style)root.FindResource(typeof(ToolTip));
             var list = new ListBox
                 { ItemsSource = new[] { "第一行", "第二行" }, Width = 200, Height = 90, SelectedIndex = 0 };
@@ -267,12 +265,27 @@ public class IslandControlTextTests
         return child;
     }
 
+    // Tokens must be fully loaded before Controls: the templates use
+    // StaticResource for Radius.*/Font.* across dictionaries, and merged
+    // dictionaries load lazily, so without forcing this the tests only pass
+    // when another test's Application happens to have loaded Tokens first
+    // (xunit order is not fixed, and CI proved it).
+    private static void LoadThemes(ResourceDictionary target)
+    {
+        foreach (var name in new[] { "Tokens", "Icons", "Controls" })
+        {
+            var dictionary = new ResourceDictionary
+                { Source = new Uri("pack://application:,,,/MiyaIsland;component/Themes/" + name + ".xaml") };
+            target.MergedDictionaries.Add(dictionary);
+            _ = dictionary.Count;
+            if (name == "Tokens") _ = target["Radius.S"];
+        }
+    }
+
     private static Grid Root()
     {
         var root = new Grid();
-        foreach (var name in new[] { "Tokens", "Icons", "Controls" })
-            root.Resources.MergedDictionaries.Add(new ResourceDictionary
-                { Source = new Uri("pack://application:,,,/MiyaIsland;component/Themes/" + name + ".xaml") });
+        LoadThemes(root.Resources);
         root.Children.Add(new StackPanel { Width = 420 });
         return root;
     }
