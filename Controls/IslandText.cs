@@ -6,51 +6,47 @@ using System.Windows.Media;
 
 namespace MiyaIsland.Controls;
 
+// Auto survives only so text.1 settings and callers still compile and parse;
+// it is an alias for Outline, never a third rendering path.
 public enum IslandTextMode { Auto, Outline, Grayscale }
 
 // Keep layout and glyph shaping identical when switching antialiasing paths.
 // Only short, read-only labels use vector outlines. No bitmap cache per frame.
 //
-// Vector outlines (BuildGeometry + DrawGeometry) keep glyphs truthful on
-// high-DPI glass, but they bypass WPF's text stack entirely: no hinting and
-// no text gamma, so at small physical sizes a ~1px stroke that falls between
-// pixels spreads into two grey columns and looks thin and unfocused. Auto
-// mode therefore decides per label from the size the glyphs will actually
-// occupy on screen — FontSize x PixelsPerDip x effective visual scale (the
-// island LayoutTransform and any ancestor transform included) — never from
-// the system scaling percentage alone. Below the threshold the same
-// FormattedText is drawn with DrawText, i.e. WPF native grayscale text with
-// the window's Ideal + Grayscale + Fixed hinting. Measurement is identical
-// on both paths, so switching never moves layout.
+// Vector outlines (BuildGeometry + DrawGeometry) draw Miya Round's strokes
+// at their designed weight, which is the thin look the island is built
+// around — at every DPI, not just high DPI. text.1 tried handing small
+// physical sizes to WPF native grayscale (DrawText) on the theory that
+// hinting would read clearer at 100%/125%, and the owner rejected it on a
+// real screen: Miya Round ships without hinting instructions and the
+// windows use Ideal formatting anyway, so native text gains no hinting at
+// all — only WPF's grayscale gamma/contrast boost, which fattens light
+// strokes on the dark glass and makes the whole island look heavier. The
+// honest trade-off of outlines at 100% is that a ~1px stroke between pixels
+// renders softer and greyer than boosted native text; the pixel-snapped
+// baseline below limits that, and thin-but-soft is the owner's explicit
+// preference over thick. Grayscale therefore happens only when the user
+// picks 原版灰阶 in settings, plus the long-text/surrogate DrawText
+// fallback in OnRender. Measurement is identical on both paths, so
+// switching never moves layout.
 public sealed class IslandText : Control
 {
-    // At 18 physical pixels a 14 DIP CJK stroke is roughly 1.3px wide and
-    // outlines stop washing out; below that hinted grayscale reads clearer.
-    // Examples: 14 DIP at 100%/125% (14/17.5px) -> grayscale, at 150%/200%
-    // (21/28px) -> outline; 14 DIP on a 160% island at 100% (22.4px) ->
-    // outline; 18 DIP lyrics at 100% (18px) -> outline.
-    public const double OutlineThresholdPhysicalPixels = 18.0;
-
     public static double EffectivePhysicalSize(double fontSize, double pixelsPerDip, double effectiveScale) =>
         fontSize * Math.Max(0, pixelsPerDip) * Math.Max(0, effectiveScale);
 
+    // Size arguments are kept so call sites and tests state the full
+    // font x PixelsPerDip x island-scale matrix and prove no combination
+    // flips the path any more: physical size must never decide this again.
     public static bool UseOutline(IslandTextMode mode, double fontSize, double pixelsPerDip, double effectiveScale) =>
-        mode switch
-        {
-            IslandTextMode.Outline => true,
-            IslandTextMode.Grayscale => false,
-            _ => EffectivePhysicalSize(fontSize, pixelsPerDip, effectiveScale) >= OutlineThresholdPhysicalPixels
-        };
+        mode != IslandTextMode.Grayscale;
 
-    public static IslandTextMode ParseMode(string? value) => value switch
-    {
-        "Outline" => IslandTextMode.Outline,
-        "Grayscale" => IslandTextMode.Grayscale,
-        _ => IslandTextMode.Auto
-    };
+    // "Auto" (text.1), empty and anything unknown all land on Outline, so a
+    // settings file written by text.1 can never keep anyone in thick text.
+    public static IslandTextMode ParseMode(string? value) =>
+        value == "Grayscale" ? IslandTextMode.Grayscale : IslandTextMode.Outline;
 
     public static readonly DependencyProperty ModeProperty = DependencyProperty.RegisterAttached(
-        "Mode", typeof(IslandTextMode), typeof(IslandText), new FrameworkPropertyMetadata(IslandTextMode.Auto,
+        "Mode", typeof(IslandTextMode), typeof(IslandText), new FrameworkPropertyMetadata(IslandTextMode.Outline,
             FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsRender));
 
     public static void SetMode(DependencyObject root, IslandTextMode mode) => root.SetValue(ModeProperty, mode);
@@ -74,7 +70,8 @@ public sealed class IslandText : Control
 
     // Physical size the last render used; a monitor move or island resize can
     // change DPI/scale without changing this label's own RenderSize, in which
-    // case WPF may not re-render it on its own.
+    // case WPF may not re-render it on its own and the baseline would stay
+    // snapped to the old display's pixels.
     private double _renderedPhysicalSize = double.NaN;
 
     public IslandText()
@@ -114,9 +111,8 @@ public sealed class IslandText : Control
         catch (InvalidOperationException) { return Matrix.Identity; }
     }
 
-    // Smaller of the two axis scales: text is only as legible as its most
-    // compressed direction. The island scales uniformly, so this is exact
-    // there and conservative anywhere else.
+    // Smaller of the two axis scales. The island scales uniformly, so this
+    // is exact there; it now only feeds the redraw-on-DPI/scale-change check.
     internal static double EffectiveScale(Matrix matrix) => Math.Min(
         Math.Sqrt(matrix.M11 * matrix.M11 + matrix.M12 * matrix.M12),
         Math.Sqrt(matrix.M21 * matrix.M21 + matrix.M22 * matrix.M22));
@@ -168,6 +164,9 @@ public sealed class IslandText : Control
         // fractional, so a snapped top can still leave glyphs half a pixel off.
         var baseline = SnapOriginToDevicePixels(new Point(0, top + line.Baseline), toRoot, pixelsPerDip);
         var origin = new Point(baseline.X, baseline.Y - line.Baseline);
+        // Over 180 chars (or surrogate pairs) the geometry stops being worth
+        // it and DrawText takes over — e.g. a very long unfocused TextBox
+        // value shows system-weight text with the same ellipsis.
         if (UseOutline(GetMode(this), FontSize, pixelsPerDip, scale) && Text.Length <= 180 && !Text.Any(char.IsSurrogate))
         {
             try

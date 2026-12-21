@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using MiyaIsland.Controls;
 using MiyaIsland.Models;
 
 namespace MiyaIsland.Services;
@@ -50,11 +51,14 @@ public static class ThemeService
     }
     public static T Dynamic<T>(T element,DependencyProperty property,string key) where T:FrameworkElement
     {element.SetResourceReference(property,key);return element;}
+    // Row is UIElement content, so ComboBox.xaml's string selector never sees the name;
+    // it must be IslandText here or the dropdown (and its VisualBrush clone in the
+    // closed box) goes back to fat native strokes.
     public static ComboBox PresetPicker(AppearanceSettings settings,Action changed)
     {
         var combo=new ComboBox {Width=160,VerticalAlignment=VerticalAlignment.Center};
         foreach(var name in GlassPalette.Names)
-        {var p=GlassPalette.Resolve(new(){GlassPreset=name});var row=new StackPanel {Orientation=Orientation.Horizontal};row.Children.Add(new Border {Width=12,Height=12,CornerRadius=new(3),Background=new SolidColorBrush(Color.FromRgb(p.R,p.G,p.B)),BorderBrush=Brushes.Gray,BorderThickness=new(1),Margin=new(0,0,7,0)});row.Children.Add(new TextBlock {Text=name=="Smoke"?"烟紫":name});combo.Items.Add(new ComboBoxItem {Content=row,Tag=name});}
+        {var p=GlassPalette.Resolve(new(){GlassPreset=name});var row=new StackPanel {Orientation=Orientation.Horizontal};row.Children.Add(new Border {Width=12,Height=12,CornerRadius=new(3),Background=new SolidColorBrush(Color.FromRgb(p.R,p.G,p.B)),BorderBrush=Brushes.Gray,BorderThickness=new(1),Margin=new(0,0,7,0)});row.Children.Add(new IslandText {Text=name=="Smoke"?"烟紫":name,VerticalAlignment=VerticalAlignment.Center});combo.Items.Add(new ComboBoxItem {Content=row,Tag=name});}
         combo.SelectedIndex=Math.Max(0,Array.IndexOf(GlassPalette.Names,settings.GlassPreset));
         combo.SelectionChanged+=(_,_)=>{if(combo.SelectedItem is ComboBoxItem {Tag:string name}){settings.GlassPreset=name;settings.CustomTint=null;settings.GlassOpacity=null;changed();}};return combo;
     }

@@ -184,7 +184,7 @@ public partial class SettingsWindow : Window
                 panel.Children.Add(warning);
                 Choice(panel,"已完成保留天数",["7 天","30 天","90 天","永久"],_settings.CompletedRetentionDays switch{7=>0,90=>2,0=>3,_=>1},i=>_settings.CompletedRetentionDays=new[]{7,30,90,0}[i]);break;
             case 5:
-                panel = Section("Miya Island · 1.1.1-text.1 文字测试版");
+                panel = Section("Miya Island · 1.1.1-text.2 文字测试版");
                 Row(panel,"本地数据",ActionButton("打开文件夹",()=>OpenDirectory(System.IO.Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MiyaIsland"))));
                 Row(panel,"手机接收文件",ActionButton("打开文件夹",()=>OpenDirectory(TransferView.Inbox)));
@@ -195,14 +195,14 @@ public partial class SettingsWindow : Window
                 panel = Section("界面文字");
                 var sample = Label("音乐　任务　互传　Miya Island　09:00");
                 sample.Margin = new Thickness(0,7,0,7);
-                Choice(panel, "笔画显示", ["自动", "轮廓绘制", "原版灰阶"],
-                    _settings.EffectiveTextStrokeMode switch { "Outline" => 1, "Grayscale" => 2, _ => 0 }, i =>
+                Choice(panel, "笔画显示", ["轮廓绘制", "原版灰阶"],
+                    _settings.EffectiveTextStrokeMode == "Grayscale" ? 1 : 0, i =>
                 {
-                    _settings.TextStrokeMode = new[] { "Auto", "Outline", "Grayscale" }[i];
-                    _settings.UseOutlineText = i != 2;
+                    _settings.TextStrokeMode = i == 1 ? "Grayscale" : "Outline";
+                    _settings.UseOutlineText = i != 1;
                     IslandText.SetMode(this, _settings.EffectiveTextStrokeMode);
                 });
-                panel.Children.Add(Hint("自动：字在屏幕上够大时用轮廓，小字和低缩放时用系统灰阶，更清楚"));
+                panel.Children.Add(Hint("轮廓绘制是小岛原来的细笔画；原版灰阶由系统绘制，笔画更粗。输入框里打字时暂时用系统绘制，写完点别处后回到这里的选择"));
                 panel.Children.Add(sample);
                 panel = Section("待机标题");
                 Text(panel,"标题",_settings.Title,80,v=>_settings.Title=string.IsNullOrWhiteSpace(v)?"Miya Island":v);

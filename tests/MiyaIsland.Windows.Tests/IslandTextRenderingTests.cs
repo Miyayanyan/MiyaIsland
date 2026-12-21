@@ -1,71 +1,65 @@
+using System.Runtime.ExceptionServices;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using MiyaIsland.Controls;
 using MiyaIsland.Models;
 namespace MiyaIsland.Windows.Tests;
 
-// Plan B: outlines only where glyphs are physically large enough. The
-// decision is a pure function of FontSize x PixelsPerDip x effective visual
-// scale, so the whole system-scaling x island-size matrix is testable
-// without a real monitor. What these cannot prove is how Miya Round's
-// hinting looks — that is the 1080p / 3.1K real-device comparison.
+// text.2: outlines at every DPI. text.1's Auto threshold handed small
+// physical sizes to WPF grayscale, and the owner rejected it on a real
+// screen — Miya Round has no hinting and the windows format Ideal, so
+// native text only added gamma/contrast weight, not clarity. These tests
+// pin the reversal across the whole font x system-scaling x island-size
+// matrix, the settings migration (nobody stays in text.1 thick text), the
+// pixel-snapped baseline that survived, and the TextBox template shape.
+// Real keyboard focus is deliberately not simulated: headless focus is
+// flaky, so the focused state is covered by inspecting the template
+// trigger (native editor hidden only while unfocused) instead.
 public class IslandTextRenderingTests
 {
-    private static bool Auto(double font, double system, double island = 1) =>
-        IslandText.UseOutline(IslandTextMode.Auto, font, system, island);
-
     [Fact]
-    public void BodyTextSwitchesByPhysicalSizeNotSystemPercentageAlone()
+    public void OutlineIsTheDefaultAtEveryPhysicalSize()
     {
-        // 14 DIP body/button text, island at 100%
-        Assert.False(Auto(14, 1.00));   // 14.0px grayscale
-        Assert.False(Auto(14, 1.25));   // 17.5px grayscale
-        Assert.True(Auto(14, 1.50));    // 21.0px outline
-        Assert.True(Auto(14, 2.00));    // 28.0px outline
-        // Same 100% system scaling, bigger island: glyphs really are bigger
-        Assert.False(Auto(14, 1.00, 0.70));
-        Assert.False(Auto(14, 1.00, 1.00));
-        Assert.True(Auto(14, 1.00, 1.30));  // 18.2px
-        Assert.True(Auto(14, 1.00, 1.60));  // 22.4px
-        // High-DPI screen but island shrunk: physical size wins over the badge
-        Assert.False(Auto(14, 1.50, 0.70)); // 14.7px
-        Assert.True(Auto(14, 2.00, 0.70));  // 19.6px
-        Assert.False(Auto(14, 1.25, 0.70));
-        Assert.True(Auto(14, 1.25, 1.60));  // 28.0px
-    }
-
-    [Fact]
-    public void SmallAndLargeTextFollowTheSameThreshold()
-    {
-        Assert.False(Auto(11, 1.00));
-        Assert.False(Auto(11, 1.50));   // 16.5px
-        Assert.True(Auto(11, 2.00));    // 22.0px
-        Assert.False(Auto(12, 1.25));   // 15.0px hints
-        Assert.True(Auto(12, 1.50));    // exactly 18.0px
-        Assert.True(Auto(18, 1.00));    // lyrics keep outlines at 100%
-        Assert.False(Auto(18, 1.00, 0.70)); // 12.6px on a shrunk island
-        Assert.False(Auto(24, 1.00, 0.70)); // 16.8px: even a title hints when shrunk that far
-        Assert.True(Auto(24, 1.00));
-    }
-
-    [Fact]
-    public void ManualModesAlwaysWin()
-    {
-        foreach (var system in new[] { 1d, 1.25, 1.5, 2d })
+        foreach (var font in new[] { 11d, 12d, 14d, 18d, 24d })
+        foreach (var system in new[] { 1d, 1.25, 1.5, 1.75, 2d })
         foreach (var island in new[] { 0.70, 1d, 1.30, 1.60 })
         {
-            Assert.True(IslandText.UseOutline(IslandTextMode.Outline, 11, system, island));
-            Assert.False(IslandText.UseOutline(IslandTextMode.Grayscale, 24, system, island));
+            // Including the exact text.1 grayscale cases: 14 DIP at
+            // 100%/125%, 11 DIP hints, a shrunk island on a high-DPI screen.
+            Assert.True(IslandText.UseOutline(IslandTextMode.Outline, font, system, island));
+            Assert.True(IslandText.UseOutline(IslandTextMode.Auto, font, system, island));
+            Assert.False(IslandText.UseOutline(IslandTextMode.Grayscale, font, system, island));
         }
     }
 
     [Fact]
-    public void OldSettingsMigrateWithoutLosingAnExplicitChoice()
+    public void OnlyExplicitGrayscaleParsesAsGrayscale()
     {
-        Assert.Equal("Auto", new AppearanceSettings().EffectiveTextStrokeMode);
+        Assert.Equal(IslandTextMode.Grayscale, IslandText.ParseMode("Grayscale"));
+        Assert.Equal(IslandTextMode.Outline, IslandText.ParseMode("Outline"));
+        Assert.Equal(IslandTextMode.Outline, IslandText.ParseMode("Auto"));
+        Assert.Equal(IslandTextMode.Outline, IslandText.ParseMode(""));
+        Assert.Equal(IslandTextMode.Outline, IslandText.ParseMode(null));
+        Assert.Equal(IslandTextMode.Outline, IslandText.ParseMode("nonsense"));
+    }
+
+    [Fact]
+    public void SettingsMigrateWithoutLeavingAnyoneInText1ThickText()
+    {
+        // Fresh and pre-text.1 defaults
+        Assert.Equal("Outline", new AppearanceSettings().EffectiveTextStrokeMode);
+        Assert.Equal("Outline", new AppearanceSettings { TextStrokeMode = "" }.EffectiveTextStrokeMode);
+        // text.1 Auto, whatever the legacy flag says
+        Assert.Equal("Outline", new AppearanceSettings { TextStrokeMode = "Auto" }.EffectiveTextStrokeMode);
+        Assert.Equal("Outline", new AppearanceSettings { TextStrokeMode = "Auto", UseOutlineText = false }.EffectiveTextStrokeMode);
+        // Explicit choices always win, old and new
         Assert.Equal("Grayscale", new AppearanceSettings { UseOutlineText = false }.EffectiveTextStrokeMode);
+        Assert.Equal("Grayscale", new AppearanceSettings { TextStrokeMode = "Grayscale", UseOutlineText = true }.EffectiveTextStrokeMode);
         Assert.Equal("Outline", new AppearanceSettings { TextStrokeMode = "Outline", UseOutlineText = false }.EffectiveTextStrokeMode);
-        Assert.Equal("Auto", new AppearanceSettings { TextStrokeMode = "nonsense" }.EffectiveTextStrokeMode);
+        // Unknown values fall back to the legacy flag rather than inventing a mode
+        Assert.Equal("Outline", new AppearanceSettings { TextStrokeMode = "nonsense" }.EffectiveTextStrokeMode);
+        Assert.Equal("Grayscale", new AppearanceSettings { TextStrokeMode = "nonsense", UseOutlineText = false }.EffectiveTextStrokeMode);
     }
 
     [Fact]
@@ -90,5 +84,105 @@ public class IslandTextRenderingTests
         var root = toRoot.Transform(local);
         Assert.Equal(Math.Round(root.X * 1.5), root.X * 1.5, 6);
         Assert.Equal(Math.Round(root.Y * 1.5), root.Y * 1.5, 6);
+    }
+
+    [Fact]
+    public void TextBoxShowsIslandTextUnfocusedAndKeepsTheNativeEditorUnderneath()
+    {
+        RunSta(() =>
+        {
+            Assert.Equal(IslandTextMode.Outline, IslandText.GetMode(new IslandText()));
+
+            var root = new Grid();
+            foreach (var source in new[] { "Themes/Tokens.xaml", "Themes/Controls/TextBox.xaml" })
+                root.Resources.MergedDictionaries.Add(new ResourceDictionary
+                    { Source = new Uri("pack://application:,,,/MiyaIsland;component/" + source) });
+            var single = new TextBox { Text = "音乐 任务 互传 09:00", Width = 180 };
+            Placeholder.SetText(single, "添加任务…");
+            var empty = new TextBox { Width = 180 };
+            Placeholder.SetText(empty, "添加任务…");
+            // SettingsWindow's VPS install command shape
+            var readOnly = new TextBox { Text = "curl -fsSL https://example.invalid/install.sh | sudo bash",
+                IsReadOnly = true, Width = 172, FontSize = 11 };
+            // TransferView's multiline draft shape
+            var multiline = new TextBox { Text = "第一行\n第二行", AcceptsReturn = true,
+                TextWrapping = TextWrapping.Wrap, Height = 42, Width = 180 };
+            Placeholder.SetText(multiline, "输入或粘贴文字");
+            root.Children.Add(new StackPanel { Children = { single, empty, readOnly, multiline } });
+            root.Measure(new Size(320, 240));
+            root.Arrange(new Rect(0, 0, 320, 240));
+
+            IslandText Part(TextBox box, string name) =>
+                Assert.IsType<IslandText>(box.Template.FindName(name, box));
+            ScrollViewer Host(TextBox box) =>
+                Assert.IsType<ScrollViewer>(box.Template.FindName("PART_ContentHost", box));
+
+            // Single-line, unfocused: thin overlay, native editor invisible
+            // but present and laid out, so clicks/focus/caret stay native.
+            var display = Part(single, "DisplayText");
+            Assert.Equal(Visibility.Visible, display.Visibility);
+            Assert.Equal(single.Text, display.Text);
+            Assert.False(display.IsHitTestVisible);
+            Assert.Equal(TextTrimming.CharacterEllipsis, display.TextTrimming);
+            Assert.Equal(single.FontSize, display.FontSize);
+            Assert.Equal(single.FontFamily.Source, display.FontFamily.Source);
+            Assert.Equal(single.FontWeight, display.FontWeight);
+            Assert.Same(single.Foreground, display.Foreground);
+            Assert.Equal(Visibility.Visible, Host(single).Visibility);
+            Assert.Equal(0d, Host(single).Opacity);
+            Assert.Equal(Visibility.Collapsed, Part(single, "PlaceholderText").Visibility);
+            single.Text = "改过的字";
+            Assert.Equal("改过的字", display.Text);
+
+            // Placeholder is IslandText too, in the quiet ink
+            var placeholder = Part(empty, "PlaceholderText");
+            Assert.Equal(Visibility.Visible, placeholder.Visibility);
+            Assert.Equal("添加任务…", placeholder.Text);
+            Assert.False(placeholder.IsHitTestVisible);
+            Assert.Equal(0d, Host(empty).Opacity);
+
+            // Read-only still gets the overlay and stays focusable for copy
+            Assert.Equal(Visibility.Visible, Part(readOnly, "DisplayText").Visibility);
+            Assert.Equal(11d, Part(readOnly, "DisplayText").FontSize);
+            Assert.True(readOnly.Focusable);
+            Assert.Equal(Visibility.Visible, Host(readOnly).Visibility);
+
+            // Multiline keeps native wrap/scroll: no content overlay at all
+            Assert.Equal(Visibility.Collapsed, Part(multiline, "DisplayText").Visibility);
+            Assert.Equal(1d, Host(multiline).Opacity);
+
+            // The window-level mode reaches inside the template, so choosing
+            // 原版灰阶 in settings is not silently outline in text boxes.
+            IslandText.SetMode(root, IslandTextMode.Grayscale);
+            Assert.Equal(IslandTextMode.Grayscale, IslandText.GetMode(display));
+
+            // Focused state, without faking focus: the only trigger that
+            // hides the native editor requires IsKeyboardFocusWithin=False
+            // (and single-line), so gaining focus must restore it and
+            // collapse the overlay — caret, selection and IME are native.
+            var hiding = single.Template.Triggers.OfType<MultiTrigger>().Where(t => t.Setters
+                .OfType<Setter>().Any(s => s.TargetName == "PART_ContentHost")).ToArray();
+            var trigger = Assert.Single(hiding);
+            Assert.Contains(trigger.Conditions,
+                c => c.Property == UIElement.IsKeyboardFocusWithinProperty && Equals(c.Value, false));
+            Assert.Contains(trigger.Conditions,
+                c => c.Property == TextBox.AcceptsReturnProperty && Equals(c.Value, false));
+            Assert.Contains(trigger.Setters.OfType<Setter>(),
+                s => s.TargetName == "DisplayText" && Equals(s.Value, Visibility.Visible));
+        });
+    }
+
+    private static void RunSta(Action body)
+    {
+        ExceptionDispatchInfo? failure = null;
+        var thread = new Thread(() =>
+        {
+            try { body(); }
+            catch (Exception ex) { failure = ExceptionDispatchInfo.Capture(ex); }
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "The WPF template test timed out.");
+        failure?.Throw();
     }
 }
