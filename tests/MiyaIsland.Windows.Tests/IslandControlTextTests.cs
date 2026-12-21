@@ -197,8 +197,11 @@ public class IslandControlTextTests
             var tip = new ToolTip { Content = "知道链接的人就能下载，24 小时内有效，这一行长到必须在提示框里换行而不是被截断" };
             // A ToolTip cannot have a logical or visual parent, so it carries
             // the dictionaries and implicit style itself and lays out alone.
-            foreach (var dictionary in root.Resources.MergedDictionaries)
-                tip.Resources.MergedDictionaries.Add(dictionary);
+            // Fresh instances, never the root's: a ResourceDictionary has one
+            // owner, and sharing it breaks StaticResource lookup elsewhere.
+            foreach (var name in new[] { "Tokens", "Icons", "Controls" })
+                tip.Resources.MergedDictionaries.Add(new ResourceDictionary
+                    { Source = new Uri("pack://application:,,,/MiyaIsland;component/Themes/" + name + ".xaml") });
             tip.Style = (Style)root.FindResource(typeof(ToolTip));
             var list = new ListBox
                 { ItemsSource = new[] { "第一行", "第二行" }, Width = 200, Height = 90, SelectedIndex = 0 };
