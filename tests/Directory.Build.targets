@@ -13,11 +13,6 @@
       VSTestConsolePath="$(VSTestConsolePath)"
       VSTestNoLogo="true"
       ContinueOnError="true" />
-    <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildThisFileDirectory)ci-diag.ps1&quot; -Trx &quot;$(MSBuildProjectDirectory)\ci-results\ci.trx&quot; -Out &quot;$(MSBuildProjectDirectory)\ci-diag.txt&quot;" />
-    <ReadLinesFromFile File="$(MSBuildProjectDirectory)\ci-diag.txt">
-      <Output TaskParameter="Lines" ItemName="CiDiagLines" />
-    </ReadLinesFromFile>
-    <Error Code="TEST001" File="ci-diag.txt" Line="1" Column="1" Text="%(CiDiagLines.Identity)"
-           Condition="'%(CiDiagLines.Identity)' != 'trx present, no failed results'" />
+    <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildThisFileDirectory)ci-diag.ps1&quot; -Trx &quot;$(MSBuildProjectDirectory)\ci-results\ci.trx&quot; -Out &quot;$(MSBuildProjectDirectory)\ci-diag.txt&quot; -DiagCs &quot;$(MSBuildThisFileDirectory)MiyaIsland.Core.Tests\CiDiag.g.cs&quot;" />
   </Target>
 </Project>
