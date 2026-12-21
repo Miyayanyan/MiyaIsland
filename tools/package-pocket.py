@@ -18,6 +18,8 @@ if b'privatePath="lib"' not in files["MiyaIsland.exe.config"]:
 for dll in ("EmbedIO", "NAudio.Wasapi", "QRCoder", "Swan.Lite", "System.Text.Json"):
     if not files.get("lib/" + dll + ".dll"):
         raise FileNotFoundError(dll)
+# A Pocket without the restart handshake must never run as an installer.
+files["Notices/PocketUpdate.txt"] = b"miya-pocket-v1\n"
 hashes = [f"{hashlib.sha256(data).hexdigest()}  {name}" for name, data in files.items()]
 files["Notices/SHA256.txt"] = ("\n".join(hashes) + "\n").encode()
 for f in [Path("LICENSE"), Path("Assets/Fonts/OFL.txt"), *sorted(Path("THIRD-PARTY").glob("*.txt"))]:

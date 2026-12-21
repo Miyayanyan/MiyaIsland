@@ -321,6 +321,7 @@ public partial class SettingsWindow : Window
             var defaults=new AppearanceSettings();
             foreach(var property in typeof(AppearanceSettings).GetProperties())property.SetValue(_settings,property.GetValue(defaults));
             var app = (App)Application.Current;
+            UpdateService.Shared.Schedule(_settings.AutoUpdate);
             app.SetLyricsVisible(false);
             Changed();app.CenterIsland();Refresh();
         }

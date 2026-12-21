@@ -93,6 +93,19 @@ internal static class PocketFiles
         Regex.IsMatch(name, @"\A(?:lib/[a-zA-Z0-9_+-][a-zA-Z0-9_.+-]*\.dll|Notices/[a-zA-Z0-9_+-][a-zA-Z0-9_.+-]*\.txt)\z",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    internal static void CheckProtocol(byte[] zip)
+    {
+        using var archive = new ZipArchive(new MemoryStream(zip, false), ZipArchiveMode.Read);
+        var marker = archive.GetEntry("MiyaIsland/Notices/PocketUpdate.txt");
+        const string expected = "miya-pocket-v1\n";
+        if (marker != null && marker.Length == expected.Length)
+        {
+            using var stream = marker.Open();
+            if (expected.All(c => stream.ReadByte() == c) && stream.ReadByte() == -1) return;
+        }
+        throw new InvalidDataException("此版本不支持原地更新，已保留当前版本");
+    }
+
     internal static void Extract(byte[] zip, string stage)
     {
         const string root = "MiyaIsland/";

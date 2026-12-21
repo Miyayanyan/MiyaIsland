@@ -53,6 +53,19 @@ public sealed class PocketUpdateTests : IDisposable
         return memory.ToArray();
     }
 
+    [Fact]
+    public void RequireCompatibleRestartHandshakeBeforeLaunchingAnything()
+    {
+        Assert.Throws<InvalidDataException>(() => PocketFiles.CheckProtocol(Archive()));
+        using var memory = new MemoryStream();
+        using (var archive = new ZipArchive(memory, ZipArchiveMode.Create, true))
+        {
+            using var writer = new StreamWriter(archive.CreateEntry("MiyaIsland/Notices/PocketUpdate.txt").Open());
+            writer.Write("miya-pocket-v1\n");
+        }
+        PocketFiles.CheckProtocol(memory.ToArray());
+    }
+
     [Theory]
     [InlineData("../MiyaIsland.exe")]
     [InlineData("lib/../../foo.dll")]

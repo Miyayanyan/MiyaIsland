@@ -72,6 +72,7 @@ internal sealed class UpdateService
         catch (Exception ex)
         {
             Busy = Installing = false;
+            if (ex is InvalidDataException) { _release = null; _zip = null; }
             Report(ex is InvalidDataException ? ex.Message : ex is UnauthorizedAccessException ?
                 "没有写入权限，请把小岛放到可写文件夹" : "暂时无法更新，请检查互传、文件夹权限和磁盘空间");
             return;
@@ -95,7 +96,11 @@ internal sealed class UpdateService
             if (next == null) { Status = $"已是最新版本 · {DateTime.Now:HH:mm} 检查"; return; }
             Report($"正在下载 v{next.Version} · {next.Size / 1048576.0:0.0} MB");
             var zip = await PocketRelease.ReadAsync(next.Url, next.Size, cancel.Token);
-            await Task.Run(() => next.Verify(zip), cancel.Token);
+            await Task.Run(() =>
+            {
+                next.Verify(zip);
+                PocketFiles.CheckProtocol(zip);
+            }, cancel.Token);
             cancel.Token.ThrowIfCancellationRequested();
             _release = next;
             _zip = zip;
