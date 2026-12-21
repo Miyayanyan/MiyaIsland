@@ -86,12 +86,12 @@ public class IslandControlTextTests
 
             // Non-strings fall through to WPF's use-content template, same instances.
             Assert.Same(icon, Assert.Single(Descendants<IconView>(iconButton)));
-            Assert.Empty(Descendants<IslandText>(iconButton));
+            Assert.True(!Descendants<IslandText>(iconButton).Any(), "iconButton has IslandText: " + string.Join(",", Descendants<IslandText>(iconButton).Select(t => t.Text)));
             Assert.Same(navLabel, Assert.Single(Descendants<IslandText>(rowButton)));
             Assert.Single(Descendants<IconView>(rowButton));
 
             // An explicit ContentTemplate still wins over the selector.
-            Assert.Empty(Descendants<IslandText>(templated));
+            Assert.True(!Descendants<IslandText>(templated).Any(), "templatedButton has IslandText: " + string.Join(",", Descendants<IslandText>(templated).Select(t => t.Text)));
             Assert.Contains(Descendants<TextBlock>(templated), t => t.Text == "自己排版");
 
             // Screen readers still get the label from the content itself.
@@ -101,7 +101,7 @@ public class IslandControlTextTests
             AssertIsland(changing, "复制", "before change");
             changing.Content = new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(6) };
             Layout(root);
-            Assert.Empty(Descendants<IslandText>(changing));
+            Assert.True(!Descendants<IslandText>(changing).Any(), "changingButton has IslandText: " + string.Join(",", Descendants<IslandText>(changing).Select(t => t.Text)));
             changing.Content = "已复制";
             Layout(root);
             AssertIsland(changing, "已复制", "after change");
@@ -164,7 +164,7 @@ public class IslandControlTextTests
             Assert.DoesNotContain(Descendants<IslandText>(templated), t => t.Text == "自己排版");
             Assert.Contains(Descendants<TextBlock>(templated), t => t.Text == "自己排版");
             var templatedRows = DropDown(templated);
-            Assert.Empty(Descendants<IslandText>(templatedRows));
+            Assert.True(!Descendants<IslandText>(templatedRows).Any(), "templatedRows has IslandText: " + string.Join(",", Descendants<IslandText>(templatedRows).Select(t => t.Text)));
             Assert.Contains(Descendants<TextBlock>(templatedRows), t => t.Text == "第二行");
 
             // Preset rows are UIElement content: the name is IslandText in the
