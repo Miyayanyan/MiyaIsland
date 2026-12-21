@@ -31,7 +31,7 @@ public partial class SettingsWindow : Window
         ("日常", 0, "小岛与启动", "\uE713", "收起样式、大小与启动方式"),
         ("", 3, "悬浮歌词", "\uE8D6", "显示与排版"),
         ("", 4, "任务提醒", "\uE823", "提醒时间和已完成任务"),
-        ("", 7, "VPS 中转", "\uE774", "自己的服务器：看状态、隔空传文件"),
+        ("", 7, "VPS 中转", "\uE774", "服务器状态、文件中转与剪贴板同步"),
         ("个性化", 1, "玻璃与动效", "\uE790", "调节颜色、模糊与折射"),
         ("", 6, "文字与问候", "\uE8BD", "界面文字、待机标题和问候"),
         ("", 2, "头像与状态灯", "\uE77B", "设置头像和指示灯"),
@@ -81,6 +81,8 @@ public partial class SettingsWindow : Window
             _settings.SettingsTop = Top + PositionInset;
             _apply();
         };
+        UpdateService.Shared.Changed += RenderUpdate;
+        Closed += (_, _) => UpdateService.Shared.Changed -= RenderUpdate;
         ShowPage(0);
     }
 
@@ -184,12 +186,16 @@ public partial class SettingsWindow : Window
                 panel.Children.Add(warning);
                 Choice(panel,"已完成保留天数",["7 天","30 天","90 天","永久"],_settings.CompletedRetentionDays switch{7=>0,90=>2,0=>3,_=>1},i=>_settings.CompletedRetentionDays=new[]{7,30,90,0}[i]);break;
             case 5:
-                panel = Section("Miya Island · 1.1.1-text.2 文字测试版");
+                BuildUpdater(Section($"Miya Island · {UpdateService.Current} Pocket"));
+                panel = Section("本机");
                 Row(panel,"本地数据",ActionButton("打开文件夹",()=>OpenDirectory(System.IO.Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MiyaIsland"))));
                 Row(panel,"手机接收文件",ActionButton("打开文件夹",()=>OpenDirectory(TransferView.Inbox)));
                 Row(panel,"应用",ActionButton("退出程序",()=>((App)Application.Current).ExitApplication()));
-                Row(Section("恢复设置"),"恢复所有默认",ActionButton("重置…", ResetAll, "Button.Danger"),"包括头像、问候与开机自启动");
+                panel = Section("重置与卸载");
+                Row(panel, "恢复所有默认", ActionButton("重置…", ResetAll), "包括头像、问候与开机自启动");
+                Row(panel, "卸载此副本", ActionButton("卸载小岛…", UninstallPocket, "Button.Danger"),
+                    "保留个人设置、任务、VPS 配置和接收文件");
                 break;
             case 6:
                 panel = Section("界面文字");
@@ -215,11 +221,41 @@ public partial class SettingsWindow : Window
                 BuildGreeting(Section("问候"));
                 break;
             case 7:
-                BuildVpsSettings(Section("服务器"));
+                BuildVpsSettings(Section("运行状态"));
                 break;
         }
         _loading = false;
     }
+    private IslandText? _updateStatus;
+    private Button? _updateAction;
+
+    private void BuildUpdater(StackPanel panel)
+    {
+        var updater = UpdateService.Shared;
+        _updateAction = ActionButton(updater.ButtonText, () => _ = updater.ActAsync((App)Application.Current), "Button.Primary");
+        _updateAction.MinWidth = 96;
+        Row(panel, "软件更新", _updateAction);
+        _updateStatus = Hint("");
+        panel.Children.Add(_updateStatus);
+        Toggle(panel, "自动检查并下载", _settings.AutoUpdate, enabled =>
+        {
+            _settings.AutoUpdate = enabled;
+            if (enabled) updater.Schedule(true);
+            else updater.Disable();
+        }, "启动后和每 12 小时检查一次。点「重启更新」才会安装。");
+        RenderUpdate();
+    }
+
+    private void RenderUpdate()
+    {
+        if (_page != 5 || _updateAction == null || _updateStatus == null) return;
+        var updater = UpdateService.Shared;
+        _updateStatus.Text = updater.Status;
+        _updateAction.Content = updater.ButtonText;
+        _updateAction.IsEnabled = !updater.Installing;
+        System.Windows.Automation.AutomationProperties.SetName(_updateAction, updater.ButtonText);
+    }
+
     private Brush Ink(string key)=>(Brush)FindResource(key);
     private IslandText Label(string text, string ink="Brush.Ink") => ThemeService.Dynamic(
         new IslandText { Text=text, FontSize=14, VerticalAlignment=VerticalAlignment.Center, TextWrapping=TextWrapping.Wrap },
@@ -281,6 +317,36 @@ public partial class SettingsWindow : Window
         if (_loading || _syncLyrics) return;
         if (!_changes.IsEnabled) _changes.Start();
     }
+    private async void UninstallPocket()
+    {
+        var app = (App)Application.Current;
+        if (app.PreparingRemoval || app.IsExiting) return;
+        if (app.TransferInUse || UpdateService.Shared.Busy)
+        {
+            MessageBox.Show(this, "请先结束互传或等待更新任务完成。", "暂时无法卸载");
+            return;
+        }
+        var folder = AppDomain.CurrentDomain.BaseDirectory;
+        if (MessageBox.Show(this,
+            "将退出小岛，移除以下目录中与清单一致的程序文件，并取消指向此副本的开机启动项。\n\n" + folder +
+            "\n\n个人设置、头像、任务、VPS 配置和收到的文件都会保留。程序文件优先移入回收站，系统不支持时可能永久删除。\n\n确认卸载？",
+            "卸载 Miya Island", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+
+        app.PreparingRemoval = true;
+        try
+        {
+            await PocketUninstall.PrepareAsync(() => app.IsExiting || app.TransferInUse || UpdateService.Shared.Busy);
+        }
+        catch (Exception)
+        {
+            app.PreparingRemoval = false;
+            if (IsLoaded) MessageBox.Show(this, "未移除任何文件。请检查便携包是否完整、Windows PowerShell 是否可用，以及互传或更新是否仍在进行。", "卸载未启动");
+            return;
+        }
+        app.SaveSettings();
+        app.ExitApplication();
+    }
+
     private void ResetAll()
     {
         if (MessageBox.Show(this, "恢复默认头像、问候和所有偏好，并关闭开机自启动？任务和收到的文件会保留。",
@@ -291,6 +357,7 @@ public partial class SettingsWindow : Window
             var defaults=new AppearanceSettings();
             foreach(var property in typeof(AppearanceSettings).GetProperties())property.SetValue(_settings,property.GetValue(defaults));
             var app = (App)Application.Current;
+            UpdateService.Shared.Schedule(_settings.AutoUpdate);
             app.SetLyricsVisible(false);
             Changed();app.CenterIsland();Refresh();
         }

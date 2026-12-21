@@ -30,82 +30,99 @@ public sealed partial class TransferView
 
     private IslandText? _vpsNoteText;
     private IslandText? _relayHead, _relayDevices, _relayClipboard;
+    private Border? _presence;
+    private CheckBox? _clipSwitch;
     private ProgressBar? _vpsProgress;
     private StackPanel? _vpsFilesPanel, _vpsResultPanel;
     private Button? _vpsUploadButton, _vpsCancelButton;
 
-    private UIElement LocalBackRow()
-    {
-        var row = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
-        var back = ActionButton("‹ 互传", () => { _showLocal = false; BuildTransfer(); }, "Button.Ghost");
-        back.HorizontalAlignment = HorizontalAlignment.Left;
-        row.Children.Add(back);
-        return row;
-    }
-
     private bool LocalPaired => _session is { Paired: true, Expired: false, Listening: true };
 
-    // 顶部：连接状态 / 两台设备 / 剪贴板。文字由 RenderRelay 刷，不重建。
-    private void BuildRelayHeader()
+    private void OpenLocal()
     {
-        var head = new DockPanel();
-        var local = ActionButton(LocalPaired ? "局域网会话" : "扫码直传",
-            () => { _showLocal = true; BuildTransfer(); }, "Button.Ghost");
-        local.ToolTip = "同一 Wi-Fi 时手机扫一次码，文件就不绕 VPS 了";
-        DockPanel.SetDock(local, Dock.Right);
-        head.Children.Add(local);
-        _relayHead = Label("互传", "Brush.Ink", 16);
-        head.Children.Add(_relayHead);
-        _body.Children.Add(head);
-        _relayDevices = Label("", "Brush.Ink2", 12);
-        _relayDevices.Margin = new Thickness(0, 5, 0, 0);
-        _body.Children.Add(_relayDevices);
+        _showLocal = true;
+        BuildTransfer();
+    }
 
-        var clip = new DockPanel { Margin = new Thickness(0, 7, 0, 9) };
-        var toggle = ActionButton(RelayService.Shared.ClipboardEnabled ? "已启用" : "已关闭", () =>
+    private void BuildRelayHeader(bool configured)
+    {
+        var scan = CommandButton("Qr", _session != null ? "直传会话" : "扫码直传", OpenLocal,
+            configured ? "Button.Glass" : "Button.Primary");
+        scan.ToolTip = "同一 Wi-Fi 下直接收发文件和文字";
+        scan.VerticalAlignment = VerticalAlignment.Center;
+        scan.Height = 32;
+        var device = new DockPanel();
+        device.Children.Add(Badge("Phone"));
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        _relayHead = Label("", size: 17);
+        _relayHead.TextWrapping = TextWrapping.NoWrap;
+        _relayHead.TextTrimming = TextTrimming.CharacterEllipsis;
+        words.Children.Add(_relayHead);
+        var status = new DockPanel { Margin = new Thickness(0, 1, 0, 0) };
+        _presence = new Border { Width = 6, Height = 6, CornerRadius = new CornerRadius(3),
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(1, 0, 6, 0) };
+        status.Children.Add(_presence);
+        _relayDevices = Label("", "Brush.Ink2", 12);
+        status.Children.Add(_relayDevices);
+        words.Children.Add(status);
+        device.Children.Add(words);
+        _body.Children.Add(WithTrailing(device, scan));
+    }
+
+    private void BuildClipboard()
+    {
+        _clipSwitch = new CheckBox
         {
-            RelayService.Shared.SetClipboardEnabled(!RelayService.Shared.ClipboardEnabled);
-            BuildTransfer();
-        }, "Button.Ghost");
-        System.Windows.Automation.AutomationProperties.SetName(toggle, "剪贴板同步开关");
-        DockPanel.SetDock(toggle, Dock.Right);
-        clip.Children.Add(toggle);
+            Style = (Style)FindResource("ToggleSwitch"), Content = Caption("Clipboard", "剪贴板同步"),
+            IsChecked = RelayService.Shared.ClipboardEnabled, MinHeight = 34,
+            Margin = new Thickness(0, 5, 0, 0), HorizontalContentAlignment = HorizontalAlignment.Left,
+            ToolTip = "同步文字。iPhone 需要打开互传网页操作。"
+        };
+        System.Windows.Automation.AutomationProperties.SetName(_clipSwitch, "剪贴板同步开关");
+        _clipSwitch.Click += (sender, _) =>
+        {
+            RelayService.Shared.SetClipboardEnabled(((CheckBox)sender).IsChecked == true);
+            RenderRelay();
+        };
+        _body.Children.Add(_clipSwitch);
         _relayClipboard = Label("", "Brush.Ink2", 12);
-        clip.Children.Add(_relayClipboard);
-        _body.Children.Add(clip);
-        RenderRelay();
+        _relayClipboard.Margin = new Thickness(22, 0, 0, 4);
+        _body.Children.Add(_relayClipboard);
+        _body.Children.Add(ThemeService.Dynamic(new Border { Height = 1, Margin = new Thickness(0, 4, 0, 5) },
+            Border.BackgroundProperty, "Brush.Separator"));
     }
 
     private void RenderRelay()
     {
-        if (_relayHead == null) return;
+        if (_relayHead == null || _relayDevices == null || _presence == null) return;
         var relay = RelayService.Shared;
-        // 正常时什么都不解释：连接、选路、检查时间都是后台的事。
-        // 只有连不上或剪贴板真出问题时，才把原因说出来。
-        _relayHead.Text = relay.State switch
-        {
-            RelayState.Connecting => "互传  ·  连接中…",
-            RelayState.Offline => "互传  ·  已断开，重连中…",
-            _ => "互传"
-        };
+        var online = relay.State == RelayState.Connected;
         var others = relay.Devices
-            .Where(d => d.Online && !string.Equals(d.Name, relay.Origin, StringComparison.Ordinal))
+            .Where(d => online && d.Online && !string.Equals(d.Name, relay.Origin, StringComparison.Ordinal))
             .Select(d => d.Name == "phone-web" ? "iPhone" : d.Name).Distinct().ToArray();
-        if (_relayDevices != null)
-            _relayDevices.Text = LocalPaired ? "iPhone · 在线"
-                : others.Length > 0 ? string.Join("、", others) + " · 在线"
-                : "iPhone · 休眠";
-        if (_relayClipboard == null) return;
-        // 开关本身已经写着已启用/已关闭；绝不把剪贴板正文画到面板上。
-        _relayClipboard.Text = "剪贴板同步" + (
+        _relayHead.Text = LocalPaired ? "已配对的手机" : others.Length > 0 ? string.Join("、", others)
+            : _vps == null ? "手机互传" : "iPhone";
+        _relayDevices.Text = LocalPaired ? "局域网直传" :
+            _vps == null ? "同一 Wi-Fi 下扫码连接" :
+            relay.State == RelayState.Offline ? "中转断开，正在重连…" :
+            !online ? "正在连接中转服务…" :
+            others.Length > 0 ? "在线 · 可发送文件" :
+            !relay.ServerSupportsSync ? "中转可用" : "网页未连接 · 可稍后领取";
+        _presence.SetResourceReference(Border.BackgroundProperty,
+            LocalPaired || others.Length > 0 ? "Brush.Success" :
+            relay.State == RelayState.Offline ? "Brush.Warning" : "Brush.Ink3");
+
+        if (_relayClipboard == null || _clipSwitch == null) return;
+        _clipSwitch.IsChecked = relay.ClipboardEnabled;
+        _relayClipboard.Text =
+            relay.FingerprintChanged ? "服务器证书已变更，请在设置中核实。剪贴板同步已暂停。" :
             !relay.ClipboardEnabled ? "" :
-            relay.FingerprintChanged ? "  ·  ⚠ 服务器证书变了，已暂停——去设置里重新信任" :
-            !relay.ServerSupportsSync && relay.State == RelayState.Connected ? "  ·  服务器还是旧版，更新中转服务后可用" :
-            relay.TlsUnavailable ? "  ·  加密通道没通（检查 8766 端口）" :
-            relay.State == RelayState.Connected && !relay.Secure ? "  ·  当前是 http，明文不传" :
-            relay.State == RelayState.Connected && relay.ClipboardError != null
-                ? "  ·  同步出错：" + relay.ClipboardError + "（会自动重试）" :
-            "");
+            !relay.ServerSupportsSync && online ? "更新中转服务后可同步剪贴板" :
+            relay.TlsUnavailable ? "加密连接失败，已暂停同步。请检查 8766 端口。" :
+            online && !relay.Secure ? "当前连接未加密，已暂停同步" :
+            online && relay.ClipboardError != null ? "同步失败，将自动重试 · " + relay.ClipboardError :
+            !online && LocalPaired ? "等待中转服务连接" : "";
+        _relayClipboard.Visibility = _relayClipboard.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void BuildUnified()
@@ -121,44 +138,50 @@ public sealed partial class TransferView
         _vpsProgress = null;
         _vpsFilesPanel = _vpsResultPanel = null;
         _vpsUploadButton = _vpsCancelButton = null;
-        BuildRelayHeader();
+        _clipSwitch = null;
 
         var settings = new VpsSettingsService().Load();
         var address = VpsText.NormalizeBase(settings.Address);
         if (!settings.Configured || address == null)
         {
             _vps = null;
-            _body.Children.Add(Label("还没连接 VPS", "Brush.Ink", 16));
-            var hint = Label(settings.Configured
-                ? "设置里的服务器地址看着不太对，改成像 http://1.2.3.4:8765 这样再回来。"
-                : "在服务器上装好中转服务，把地址和令牌填进设置，之后开机自动连：剪贴板自己同步，文件不用选路。现在也可以先用右上角的扫码直传（同一 Wi-Fi）。",
-                "Brush.Ink2", 13);
-            hint.Margin = new Thickness(0, 5, 0, 10);
+            BuildRelayHeader(false);
+            RenderRelay();
+            var folder = InboxButton();
+            folder.Margin = new Thickness(0, 12, 0, 8);
+            _body.Children.Add(folder);
+            var hint = Label(settings.Configured ? "中转地址无效，请在设置中检查。" :
+                "想在不同网络间传文件、同步剪贴板？可选配 VPS 中转。", "Brush.Ink2", 12);
+            hint.Margin = new Thickness(0, 6, 0, 8);
             _body.Children.Add(hint);
-            var open = ActionButton("打开 VPS 设置",
-                () => ((App)Application.Current).ShowSettingsPage(7), "Button.Primary");
+            var open = CommandButton("Settings", "设置 VPS 中转",
+                () => ((App)Application.Current).ShowSettingsPage(7), "Button.Glass");
             open.HorizontalAlignment = HorizontalAlignment.Left;
             _body.Children.Add(open);
             return;
         }
         _vps = RelayService.Shared.Client ?? new VpsClient(address, settings.Token.Trim());
 
-        // 服务器状态卡（CPU/内存/硬盘）在设置 · VPS 中转里，不占互传页。
+        BuildRelayPanel();
+        _vpsTimer.Start();
+        _ = PollVpsAsync();
+    }
 
-        // —— 发送 / 刷新 ——
-        var actions = new DockPanel { Margin = new Thickness(0, 2, 0, 0) };
-        var folder = ActionButton("文件夹", () => OpenDirectory(Inbox), "Button.Ghost");
-        DockPanel.SetDock(folder, Dock.Right);
-        actions.Children.Add(folder);
-        _vpsUploadButton = ActionButton("发送照片或文件", () =>
+    private void BuildRelayPanel()
+    {
+        BuildRelayHeader(true);
+        var folder = InboxButton();
+        folder.Width = 124;
+        _vpsUploadButton = CommandButton("Send", "发送照片或文件", () =>
         {
             // 自动选路，真事真说：手机扫码配对着才有局域网直传，否则 VPS。
             if (_session is { } session && LocalPaired) OfferFiles(session);
             else _ = UploadVpsAsync();
         }, "Button.Primary");
         _vpsUploadButton.ToolTip = LocalPaired ? "局域网直传给已配对的手机" : "经 VPS 中转发给手机，手机打开页面就能拿";
-        _vpsUploadButton.HorizontalAlignment = HorizontalAlignment.Left;
-        actions.Children.Add(_vpsUploadButton);
+        folder.Height = _vpsUploadButton.Height = 38;
+        var actions = WithTrailing(_vpsUploadButton, folder);
+        actions.Margin = new Thickness(0, 10, 0, 0);
         _body.Children.Add(actions);
 
         var progressRow = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
@@ -170,6 +193,7 @@ public sealed partial class TransferView
             VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
         System.Windows.Automation.AutomationProperties.SetName(_vpsProgress, "传输进度");
         progressRow.Children.Add(_vpsProgress);
+        progressRow.SetBinding(VisibilityProperty, new System.Windows.Data.Binding("Visibility") { Source = _vpsProgress });
         _body.Children.Add(progressRow);
         _vpsNoteText = Label("", "Brush.Ink2", 12);
         _vpsNoteText.Margin = new Thickness(0, 4, 0, 0);
@@ -177,6 +201,7 @@ public sealed partial class TransferView
 
         _vpsResultPanel = new StackPanel();
         _body.Children.Add(_vpsResultPanel);
+        BuildClipboard();
 
         // —— 分享链接/提取码下载：别人分享来的才用，默认折叠在最下面 ——
         var codeRow = new DockPanel { Margin = new Thickness(0, 4, 0, 0),
@@ -202,24 +227,27 @@ public sealed partial class TransferView
         codeRow.Children.Add(fetch);
         codeRow.Children.Add(input);
 
-        var caption = Label("文件", "Brush.Ink2", 12);
-        caption.Margin = new Thickness(0, 10, 0, 2);
-        _body.Children.Add(caption);
-        _vpsFilesPanel = new StackPanel { Margin = new Thickness(0, 0, 4, 4) };
-        _body.Children.Add(_vpsFilesPanel);
-        var codeToggle = ActionButton("用提取码下载", () =>
-            codeRow.Visibility = codeRow.Visibility == Visibility.Visible
-                ? Visibility.Collapsed : Visibility.Visible, "Button.Ghost");
-        codeToggle.HorizontalAlignment = HorizontalAlignment.Left;
-        _body.Children.Add(codeToggle);
+        var codeToggle = CommandButton("Key", "用提取码下载", () =>
+        {
+            if (codeRow.Visibility == Visibility.Visible) { codeRow.Visibility = Visibility.Collapsed; return; }
+            codeRow.Visibility = Visibility.Visible;
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (!input.IsVisible) return;
+                input.Focus();
+                input.BringIntoView();
+            }, DispatcherPriority.Loaded);
+        }, "Button.Ghost");
+        codeToggle.Padding = new Thickness(6, 0, 2, 0);
+        _body.Children.Add(WithTrailing(Label("中转文件", size: 13), codeToggle));
         _body.Children.Add(codeRow);
+        _vpsFilesPanel = new StackPanel();
+        _body.Children.Add(_vpsFilesPanel);
 
         RenderRelay();
         RenderVpsNote();
         RenderVpsResult();
         RenderVpsFiles();
-        _vpsTimer.Start();
-        _ = PollVpsAsync();
     }
 
     // 展开内容收起时 IsHitTestVisible 会被关掉；顺着祖先查一遍，
@@ -267,7 +295,11 @@ public sealed partial class TransferView
 
     private void RenderVpsNote()
     {
-        if (_vpsNoteText != null) _vpsNoteText.Text = _vpsNote;
+        if (_vpsNoteText != null)
+        {
+            _vpsNoteText.Text = _vpsNote;
+            _vpsNoteText.Visibility = string.IsNullOrEmpty(_vpsNote) ? Visibility.Collapsed : Visibility.Visible;
+        }
         if (_vpsProgress != null)
             _vpsProgress.Visibility = _vpsBusy ? Visibility.Visible : Visibility.Collapsed;
         if (_vpsCancelButton != null)
@@ -275,7 +307,7 @@ public sealed partial class TransferView
         if (_vpsUploadButton != null) _vpsUploadButton.IsEnabled = !_vpsBusy;
     }
 
-    // 刚发出去的那份：主角是「已发给手机」，二维码和提取码只是顺手留的
+    // 刚发出去的那份：主角是「手机可领取」，二维码和提取码只是顺手留的
     // 分享后门（手机没开页面、或想发给别人时用），不再摆成必经之路。
     private void RenderVpsResult()
     {
@@ -285,12 +317,12 @@ public sealed partial class TransferView
         var row = new DockPanel();
         row.Children.Add(Qr(client.DownloadUrl(file.Code), 104));
         var right = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        right.Children.Add(Label("已发给手机", "Brush.Ink", 15));
+        right.Children.Add(Label("已上传 · 手机可领取", "Brush.Ink", 15));
         var name = Label($"{file.Name} · {VpsText.FormatBytes(file.Size)}", "Brush.Ink2", 12);
         name.TextWrapping = TextWrapping.NoWrap;
         name.TextTrimming = TextTrimming.CharacterEllipsis;
         right.Children.Add(name);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal,
+        var buttons = new WrapPanel { Orientation = Orientation.Horizontal,
             Margin = new Thickness(0, 6, 0, 0) };
         var link = ActionButton("复制分享链接", () => { });
         link.ToolTip = "知道链接的人就能下载，24 小时内有效";
@@ -298,6 +330,7 @@ public sealed partial class TransferView
         buttons.Children.Add(link);
         var code = ActionButton("复制提取码", () => { }, "Button.Ghost");
         code.Click += (_, _) => Copy(file.Code, code);
+        code.Margin = new Thickness(4, 0, 0, 0);
         buttons.Children.Add(code);
         right.Children.Add(buttons);
         row.Children.Add(right);
@@ -311,15 +344,18 @@ public sealed partial class TransferView
     {
         if (_vpsFilesPanel == null || _vps is not { } client) return;
         _vpsFilesPanel.Children.Clear();
-        if (!_vpsListed)
+        if (_vpsError != null)
         {
-            _vpsFilesPanel.Children.Add(Label(
-                _vpsError ?? "正在看看服务器上有什么…", "Brush.Ink2", 12));
-            return;
+            _vpsFilesPanel.Children.Add(Label("文件列表未更新 · " + _vpsError, "Brush.Ink2", 12));
+            if (!_vpsListed || _vpsList.Count == 0) return;
         }
-        if (_vpsList.Count == 0)
+        if (!_vpsListed || _vpsList.Count == 0)
         {
-            _vpsFilesPanel.Children.Add(Label("还没有文件", "Brush.Ink2", 12));
+            var empty = Caption("Inbox", _vpsListed ? "暂无待领取的文件" : "正在查看文件…", 12);
+            empty.HorizontalAlignment = HorizontalAlignment.Center;
+            empty.Height = 40;
+            empty.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Brush.Ink3");
+            _vpsFilesPanel.Children.Add(empty);
             return;
         }
         foreach (var file in _vpsList)
@@ -331,10 +367,12 @@ public sealed partial class TransferView
             var state = incoming
                 ? RelayService.Shared.ReceivingCode == item.Code
                     ? "手机发来的 · 正在接收…" : "手机发来的 · 等待接收（自动）"
-                : item.Direction == "phone" ? "已发给手机" : "中转文件";
+                : item.Direction == "phone" ? "手机可领取" : "中转文件";
             var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
-            var remove = ActionButton("删", () => _ = DeleteVpsAsync(item), "Button.Ghost");
-            remove.Padding = new Thickness(7, 0, 7, 0);
+            var remove = ActionButton("删除", () => _ = DeleteVpsAsync(item), "Button.Icon");
+            remove.Content = Symbol("Trash");
+            System.Windows.Automation.AutomationProperties.SetName(remove, "删除中转文件 " + item.Name);
+            remove.Padding = new Thickness(0);
             remove.ToolTip = "从服务器上删掉";
             DockPanel.SetDock(remove, Dock.Right);
             row.Children.Add(remove);
@@ -351,6 +389,10 @@ public sealed partial class TransferView
                 DockPanel.SetDock(download, Dock.Right);
                 row.Children.Add(download);
             }
+            var icon = Symbol("File", 18);
+            icon.Margin = new Thickness(0, 0, 8, 0);
+            icon.SetResourceReference(IconView.ForegroundProperty, "Brush.Lyric");
+            row.Children.Add(icon);
             var words = new StackPanel { Margin = new Thickness(0, 0, 8, 0),
                 VerticalAlignment = VerticalAlignment.Center };
             var name = Label(item.Name, "Brush.Ink", 13);
@@ -424,7 +466,7 @@ public sealed partial class TransferView
                     " 文件没发出去，也没有排队，连接恢复后请重新发。";
                 return;
             }
-            _vpsNote = "已发给手机，24 小时内有效。";
+            _vpsNote = ""; // The result card shows availability, not a delivery receipt.
             try { await RefreshVpsFilesAsync(client); }
             catch (Exception) { /* 文件已经上去了，列表刷不动不算上传失败 */ }
         });

@@ -2,6 +2,7 @@ namespace MiyaIsland.Models;
 
 public sealed class AppearanceSettings
 {
+    public bool AutoUpdate { get; set; } = true;
     public string GlassPreset { get; set; } = "Smoke";
     public string? CustomTint { get; set; }
     public double? GlassOpacity { get; set; }

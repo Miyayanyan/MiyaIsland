@@ -531,6 +531,7 @@ public partial class MainWindow : Window
     private void ReminderTab_Click(object sender, RoutedEventArgs e) { TasksPanel.Refresh(); ShowPanel(ReminderPanel); }
     private void TransferTab_Click(object sender, RoutedEventArgs e) => ShowPanel(TransferPanel);
     private bool _transferAfterReminder;
+    internal bool TransferBusy => TransferSurface.HoldOpen;
     public void OpenTransfer()
     {
         if (_activeReminder is not null) { _transferAfterReminder = true; return; }
