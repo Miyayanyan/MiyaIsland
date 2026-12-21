@@ -42,23 +42,23 @@
                (see trigger): a multiline box keeps its native wrap and scroll position,
                which an ellipsis label cannot reproduce; its placeholder is still IslandText.
                Over 180 chars IslandText falls back to DrawText, same ellipsis, system weight.
-               AccessibilityView Raw: the TextBox itself already exposes the value. -->
+               No AccessibilityView Raw here: that attached property does not exist in
+               net48 (markup compile rejects it), so the overlay label is visible to
+               automation alongside the TextBox value. -->
           <c:IslandText x:Name="DisplayText" Margin="{TemplateBinding Padding}"
                         Text="{TemplateBinding Text}" TextTrimming="CharacterEllipsis"
                         TextAlignment="{TemplateBinding TextAlignment}"
                         FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}"
                         FontWeight="{TemplateBinding FontWeight}" FontStyle="{TemplateBinding FontStyle}"
                         FontStretch="{TemplateBinding FontStretch}" Foreground="{TemplateBinding Foreground}"
-                        Visibility="Collapsed" IsHitTestVisible="False"
-                        AutomationProperties.AccessibilityView="Raw" />
+                        Visibility="Collapsed" IsHitTestVisible="False" />
           <c:IslandText x:Name="PlaceholderText" Margin="{TemplateBinding Padding}"
                         Text="{TemplateBinding c:Placeholder.Text}" TextTrimming="CharacterEllipsis"
                         TextAlignment="{TemplateBinding TextAlignment}"
                         FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}"
                         FontWeight="{TemplateBinding FontWeight}" FontStyle="{TemplateBinding FontStyle}"
                         FontStretch="{TemplateBinding FontStretch}"
-                        Foreground="{DynamicResource Brush.Ink3}" Visibility="Collapsed" IsHitTestVisible="False"
-                        AutomationProperties.AccessibilityView="Raw" />
+                        Foreground="{DynamicResource Brush.Ink3}" Visibility="Collapsed" IsHitTestVisible="False" />
         </Grid>
         <ControlTemplate.Triggers>
           <!-- Single-line and unfocused (read-only included: it can still be clicked,
