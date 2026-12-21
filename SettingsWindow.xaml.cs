@@ -192,7 +192,10 @@ public partial class SettingsWindow : Window
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MiyaIsland"))));
                 Row(panel,"手机接收文件",ActionButton("打开文件夹",()=>OpenDirectory(TransferView.Inbox)));
                 Row(panel,"应用",ActionButton("退出程序",()=>((App)Application.Current).ExitApplication()));
-                Row(Section("恢复设置"),"恢复所有默认",ActionButton("重置…", ResetAll, "Button.Danger"),"包括头像、问候与开机自启动");
+                panel = Section("重置与卸载");
+                Row(panel, "恢复所有默认", ActionButton("重置…", ResetAll), "包括头像、问候与开机自启动");
+                Row(panel, "卸载此副本", ActionButton("卸载小岛…", UninstallPocket, "Button.Danger"),
+                    "保留个人设置、任务、VPS 配置和接收文件");
                 break;
             case 6:
                 panel = Section("界面文字");
@@ -311,6 +314,36 @@ public partial class SettingsWindow : Window
         if (_loading || _syncLyrics) return;
         if (!_changes.IsEnabled) _changes.Start();
     }
+    private async void UninstallPocket()
+    {
+        var app = (App)Application.Current;
+        if (app.PreparingRemoval || app.IsExiting) return;
+        if (app.TransferInUse || UpdateService.Shared.Busy)
+        {
+            MessageBox.Show(this, "请先结束互传或等待更新任务完成。", "暂时无法卸载");
+            return;
+        }
+        var folder = AppDomain.CurrentDomain.BaseDirectory;
+        if (MessageBox.Show(this,
+            "将退出小岛，移除以下目录中与清单一致的程序文件，并取消指向此副本的开机启动项。\n\n" + folder +
+            "\n\n个人设置、头像、任务、VPS 配置和收到的文件都会保留。程序文件优先移入回收站，系统不支持时可能永久删除。\n\n确认卸载？",
+            "卸载 Miya Island", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+
+        app.PreparingRemoval = true;
+        try
+        {
+            await PocketUninstall.PrepareAsync(() => app.IsExiting || app.TransferInUse || UpdateService.Shared.Busy);
+        }
+        catch (Exception)
+        {
+            app.PreparingRemoval = false;
+            if (IsLoaded) MessageBox.Show(this, "未移除任何文件。请检查便携包是否完整、Windows PowerShell 是否可用，以及互传或更新是否仍在进行。", "卸载未启动");
+            return;
+        }
+        app.SaveSettings();
+        app.ExitApplication();
+    }
+
     private void ResetAll()
     {
         if (MessageBox.Show(this, "恢复默认头像、问候和所有偏好，并关闭开机自启动？任务和收到的文件会保留。",

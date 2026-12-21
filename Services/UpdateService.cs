@@ -58,7 +58,7 @@ internal sealed class UpdateService
 
     internal async Task ActAsync(App app)
     {
-        if (Installing) return;
+        if (Installing || app.PreparingRemoval) return;
         if (Busy) { _cancel?.Cancel(); return; }
         if (_release == null || _zip == null) { await CheckAsync(false); return; }
         if (app.TransferInUse) { Report("新版已就绪，请结束互传后再更新"); return; }

@@ -88,7 +88,7 @@ internal sealed class PocketRelease
 internal static class PocketFiles
 {
     internal const string Exe = "MiyaIsland.exe";
-    private static bool Allowed(string name) =>
+    internal static bool Allowed(string name) =>
         name is Exe or "MiyaIsland.exe.config" or "先看这里.txt" or "Notices/LICENSE" ||
         Regex.IsMatch(name, @"\A(?:lib/[a-zA-Z0-9_+-][a-zA-Z0-9_.+-]*\.dll|Notices/[a-zA-Z0-9_+-][a-zA-Z0-9_.+-]*\.txt)\z",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);

@@ -18,6 +18,7 @@ public partial class App : Application
     private FloatingLyricsWindow? _lyrics;
     private System.Windows.Forms.NotifyIcon? _tray;
     private System.Drawing.Icon? _trayIcon;
+    internal bool PreparingRemoval { get; set; }
     internal bool TransferInUse => _island?.TransferBusy == true || RelayService.Shared.ReceivingCode != null;
     public bool IsExiting { get; private set; }
     public void ExitApplication() { IsExiting = true; Shutdown(); }
