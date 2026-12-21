@@ -564,7 +564,7 @@ public partial class MainWindow : Window
 
     private void ApplyAppearance(bool resizeWindow)
     {
-        IslandText.SetOutlines(this, _appearance.UseOutlineText);
+        IslandText.SetMode(this, _appearance.EffectiveTextStrokeMode);
         CompactText.FontFamily = UiFonts.Resolve(_appearance.FontFamily);
         ((App)Application.Current).UpdateLyricsFont(CompactText.FontFamily);
         ThemeService.Apply(_appearance);

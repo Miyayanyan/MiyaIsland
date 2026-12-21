@@ -117,7 +117,7 @@ public class GlassInteractionTests
                     Size? measured = null;
                     foreach (var outline in new[] {true,false})
                     {
-                        IslandText.SetOutlines(sample, outline);
+                        IslandText.SetMode(sample, outline ? IslandTextMode.Outline : IslandTextMode.Grayscale);
                         sample.Measure(new Size(310, 32));
                         if (measured.HasValue) Assert.Equal(measured.Value, sample.DesiredSize);
                         measured = sample.DesiredSize;

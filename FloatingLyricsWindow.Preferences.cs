@@ -14,7 +14,7 @@ public partial class FloatingLyricsWindow
     public event Action? PreferencesChanged;
     public void ApplyPreferences()
     {
-        Controls.IslandText.SetOutlines(this, _preferences.UseOutlineText);
+        Controls.IslandText.SetMode(this, _preferences.EffectiveTextStrokeMode);
         ApplyLyricWidth(_preferences.FloatingLyricsWidth);
         _expanded=_preferences.LyricShowNext || (_preferences.LyricShowTranslation && _hasTranslation);
         var size=_preferences.LyricFontSize is 16 or 18 or 22?_preferences.LyricFontSize:18;

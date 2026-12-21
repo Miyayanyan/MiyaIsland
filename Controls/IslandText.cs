@@ -6,16 +6,56 @@ using System.Windows.Media;
 
 namespace MiyaIsland.Controls;
 
+public enum IslandTextMode { Auto, Outline, Grayscale }
+
 // Keep layout and glyph shaping identical when switching antialiasing paths.
 // Only short, read-only labels use vector outlines. No bitmap cache per frame.
+//
+// Vector outlines (BuildGeometry + DrawGeometry) keep glyphs truthful on
+// high-DPI glass, but they bypass WPF's text stack entirely: no hinting and
+// no text gamma, so at small physical sizes a ~1px stroke that falls between
+// pixels spreads into two grey columns and looks thin and unfocused. Auto
+// mode therefore decides per label from the size the glyphs will actually
+// occupy on screen — FontSize x PixelsPerDip x effective visual scale (the
+// island LayoutTransform and any ancestor transform included) — never from
+// the system scaling percentage alone. Below the threshold the same
+// FormattedText is drawn with DrawText, i.e. WPF native grayscale text with
+// the window's Ideal + Grayscale + Fixed hinting. Measurement is identical
+// on both paths, so switching never moves layout.
 public sealed class IslandText : Control
 {
-    public static readonly DependencyProperty OutlinesProperty = DependencyProperty.RegisterAttached(
-        "Outlines", typeof(bool), typeof(IslandText), new FrameworkPropertyMetadata(true,
+    // At 18 physical pixels a 14 DIP CJK stroke is roughly 1.3px wide and
+    // outlines stop washing out; below that hinted grayscale reads clearer.
+    // Examples: 14 DIP at 100%/125% (14/17.5px) -> grayscale, at 150%/200%
+    // (21/28px) -> outline; 14 DIP on a 160% island at 100% (22.4px) ->
+    // outline; 18 DIP lyrics at 100% (18px) -> outline.
+    public const double OutlineThresholdPhysicalPixels = 18.0;
+
+    public static double EffectivePhysicalSize(double fontSize, double pixelsPerDip, double effectiveScale) =>
+        fontSize * Math.Max(0, pixelsPerDip) * Math.Max(0, effectiveScale);
+
+    public static bool UseOutline(IslandTextMode mode, double fontSize, double pixelsPerDip, double effectiveScale) =>
+        mode switch
+        {
+            IslandTextMode.Outline => true,
+            IslandTextMode.Grayscale => false,
+            _ => EffectivePhysicalSize(fontSize, pixelsPerDip, effectiveScale) >= OutlineThresholdPhysicalPixels
+        };
+
+    public static IslandTextMode ParseMode(string? value) => value switch
+    {
+        "Outline" => IslandTextMode.Outline,
+        "Grayscale" => IslandTextMode.Grayscale,
+        _ => IslandTextMode.Auto
+    };
+
+    public static readonly DependencyProperty ModeProperty = DependencyProperty.RegisterAttached(
+        "Mode", typeof(IslandTextMode), typeof(IslandText), new FrameworkPropertyMetadata(IslandTextMode.Auto,
             FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsRender));
 
-    public static void SetOutlines(DependencyObject root, bool enabled) => root.SetValue(OutlinesProperty, enabled);
-    public static bool GetOutlines(DependencyObject element) => (bool)element.GetValue(OutlinesProperty);
+    public static void SetMode(DependencyObject root, IslandTextMode mode) => root.SetValue(ModeProperty, mode);
+    public static void SetMode(DependencyObject root, string? mode) => root.SetValue(ModeProperty, ParseMode(mode));
+    public static IslandTextMode GetMode(DependencyObject element) => (IslandTextMode)element.GetValue(ModeProperty);
 
     private const FrameworkPropertyMetadataOptions Layout = FrameworkPropertyMetadataOptions.AffectsMeasure
         | FrameworkPropertyMetadataOptions.AffectsRender;
@@ -32,10 +72,64 @@ public sealed class IslandText : Control
     public TextAlignment TextAlignment { get => (TextAlignment)GetValue(TextAlignmentProperty); set => SetValue(TextAlignmentProperty, value); }
     public TextWrapping TextWrapping { get => (TextWrapping)GetValue(TextWrappingProperty); set => SetValue(TextWrappingProperty, value); }
 
+    // Physical size the last render used; a monitor move or island resize can
+    // change DPI/scale without changing this label's own RenderSize, in which
+    // case WPF may not re-render it on its own.
+    private double _renderedPhysicalSize = double.NaN;
+
     public IslandText()
     {
         IsTabStop = false;
         Focusable = false;
+        DpiChanged += (_, _) => InvalidateVisual();
+        LayoutUpdated += (_, _) =>
+        {
+            if (double.IsNaN(_renderedPhysicalSize) || !IsVisible) return;
+            var physical = EffectivePhysicalSize(FontSize, VisualTreeHelper.GetDpi(this).PixelsPerDip, EffectiveScale(TransformToRoot()));
+            if (Math.Abs(physical - _renderedPhysicalSize) > 0.01) InvalidateVisual();
+        };
+    }
+
+    private Matrix TransformToRoot()
+    {
+        Visual root = this;
+        while (VisualTreeHelper.GetParent(root) is Visual parent) root = parent;
+        if (ReferenceEquals(root, this)) return Matrix.Identity;
+        try
+        {
+            var general = TransformToAncestor(root);
+            if (general is Transform transform) return transform.Value;
+            // Affine fallback from three mapped points, so a non-Matrix
+            // GeneralTransform never silently reads as "no scaling".
+            var o = general.Transform(new Point(0, 0));
+            var x = general.Transform(new Point(1, 0));
+            var y = general.Transform(new Point(0, 1));
+            return new Matrix(x.X - o.X, x.Y - o.Y, y.X - o.X, y.Y - o.Y, o.X, o.Y);
+        }
+        catch (InvalidOperationException) { return Matrix.Identity; }
+    }
+
+    // Smaller of the two axis scales: text is only as legible as its most
+    // compressed direction. The island scales uniformly, so this is exact
+    // there and conservative anywhere else.
+    internal static double EffectiveScale(Matrix matrix) => Math.Min(
+        Math.Sqrt(matrix.M11 * matrix.M11 + matrix.M12 * matrix.M12),
+        Math.Sqrt(matrix.M21 * matrix.M21 + matrix.M22 * matrix.M22));
+
+    // Snap the drawing origin (and with it the baseline, which sits at a
+    // fixed offset inside the FormattedText) to whole device pixels in root
+    // space, then map back. Without this a half-pixel baseline greys the
+    // whole line at 100%, on either path.
+    internal static Point SnapOriginToDevicePixels(Point origin, Matrix toRoot, double pixelsPerDip)
+    {
+        if (pixelsPerDip <= 0 || !toRoot.HasInverse) return origin;
+        var root = toRoot.Transform(origin);
+        var snapped = new Point(
+            Math.Round(root.X * pixelsPerDip) / pixelsPerDip,
+            Math.Round(root.Y * pixelsPerDip) / pixelsPerDip);
+        var inverse = toRoot;
+        inverse.Invert();
+        return inverse.Transform(snapped);
     }
 
     private FormattedText Format(double width)
@@ -60,8 +154,16 @@ public sealed class IslandText : Control
     {
         if (Text.Length == 0 || RenderSize.Width <= 0 || RenderSize.Height <= 0) return;
         var line = Format(RenderSize.Width);
-        var origin = new Point(0, Math.Max(0, (RenderSize.Height - line.Height) / 2));
-        if (GetOutlines(this) && Text.Length <= 180 && !Text.Any(char.IsSurrogate))
+        var toRoot = TransformToRoot();
+        var pixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        var scale = EffectiveScale(toRoot);
+        _renderedPhysicalSize = EffectivePhysicalSize(FontSize, pixelsPerDip, scale);
+        var top = Math.Max(0, (RenderSize.Height - line.Height) / 2);
+        // Snap the baseline itself, not just the box top: line.Baseline is
+        // fractional, so a snapped top can still leave glyphs half a pixel off.
+        var baseline = SnapOriginToDevicePixels(new Point(0, top + line.Baseline), toRoot, pixelsPerDip);
+        var origin = new Point(baseline.X, baseline.Y - line.Baseline);
+        if (UseOutline(GetMode(this), FontSize, pixelsPerDip, scale) && Text.Length <= 180 && !Text.Any(char.IsSurrogate))
         {
             try
             {

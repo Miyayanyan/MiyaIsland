@@ -32,6 +32,12 @@ public sealed class AppearanceSettings
     public bool QuietMode { get; set; }
     public bool ReduceMotion { get; set; }
     public bool UseOutlineText { get; set; } = true;
+    // "Auto" | "Outline" | "Grayscale". Empty in older settings: the old
+    // outline default becomes Auto (outlines only where glyphs are large
+    // enough on screen), an explicit old grayscale choice stays grayscale.
+    public string TextStrokeMode { get; set; } = "";
+    public string EffectiveTextStrokeMode => TextStrokeMode is "Auto" or "Outline" or "Grayscale"
+        ? TextStrokeMode : UseOutlineText ? "Auto" : "Grayscale";
     public bool AnimateIndicator() => BreathingEnabled && !ReduceMotion && !QuietMode;
     public bool CanAnimateGlass() => BackgroundBlur && LiquidRefraction && LucentGlass && !ReduceMotion && !QuietMode;
     public bool ExperimentalBlur { get; set; }
