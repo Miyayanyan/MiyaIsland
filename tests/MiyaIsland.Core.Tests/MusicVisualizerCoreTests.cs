@@ -315,6 +315,63 @@ public sealed class MusicVisualizerCoreTests(ITestOutputHelper output)
         Assert.True(avgMs < 1.5, $"Average FFT+Step took {avgMs:F3} ms, exceeding 1.5 ms budget");
     }
 
+    [Fact]
+    public void ExtendedPipelineBenchmarksCoverExtractionSilenceAndSettleTime()
+    {
+        // 1. 256x256 album cover color extraction (matches MediaService DecodePixelWidth = 256).
+        var cover = new byte[256 * 256 * 4];
+        for (int i = 0; i < 256 * 256; i++)
+        {
+            cover[i * 4] = (byte)(80 + (i % 150));
+            cover[i * 4 + 1] = (byte)(60 + ((i / 256) % 140));
+            cover[i * 4 + 2] = (byte)(140 + ((i * 3) % 100));
+            cover[i * 4 + 3] = 255;
+        }
+        VisualizerColorResolver.ExtractFromBgra32(cover, 256, 256); // warmup
+        var coverSw = Stopwatch.StartNew();
+        for (int i = 0; i < 500; i++)
+            VisualizerColorResolver.ExtractFromBgra32(cover, 256, 256);
+        coverSw.Stop();
+        double coverAvgMs = coverSw.Elapsed.TotalMilliseconds / 500.0;
+
+        // 2. Silence / Spotify Connect fast-path overhead (zero FFT executed).
+        var silentAnalyzer = new AudioSpectrumAnalyzer(48000);
+        var frame = new VisualizerFrame();
+        var zeroBytes = new byte[800 * 2 * 4];
+        for (int i = 0; i < 20; i++) silentAnalyzer.PushPcmBytes(zeroBytes, zeroBytes.Length, 32, 2, 48000, true);
+        var silentSw = Stopwatch.StartNew();
+        for (int i = 0; i < 1000; i++)
+        {
+            silentAnalyzer.PushPcmBytes(zeroBytes, zeroBytes.Length, 32, 2, 48000, true);
+            silentAnalyzer.Step(1.0 / 60.0, 0.72, 1.0, frame);
+        }
+        silentSw.Stop();
+        double silentAvgMs = silentSw.Elapsed.TotalMilliseconds / 1000.0;
+
+        // 3. Measure exact time from pause to settled idle (0% UI render cost).
+        var pauseAnalyzer = new AudioSpectrumAnalyzer(48000);
+        for (int i = 0; i < 30; i++)
+        {
+            PushSine(pauseAnalyzer, 120.0, 0.75f, 1.0 / 60.0);
+            pauseAnalyzer.Step(1.0 / 60.0, 0.72, 1.0, frame);
+        }
+        int framesToSettle = 0;
+        while (!frame.IsSettled && framesToSettle < 300)
+        {
+            pauseAnalyzer.Step(1.0 / 60.0, 0.72, 1.0, frame);
+            framesToSettle++;
+        }
+        double settleSeconds = framesToSettle / 60.0;
+
+        output.WriteLine($"[Cover Extraction 256x256] avg={coverAvgMs:F4} ms/cover");
+        output.WriteLine($"[Silent/Remote Fast-Path]  avg={silentAvgMs:F4} ms/frame (0 FFT)");
+        output.WriteLine($"[Pause -> Idle Sleep]      {framesToSettle} frames ({settleSeconds:F2} s)");
+
+        Assert.True(coverAvgMs < 1.0);
+        Assert.True(silentAvgMs < 0.05);
+        Assert.InRange(settleSeconds, 0.5, 2.5);
+    }
+
     private static void PushSine(AudioSpectrumAnalyzer analyzer, double frequencyHz, float amplitude, double durationSeconds)
     {
         const int sr = 48000;
