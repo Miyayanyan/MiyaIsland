@@ -12,6 +12,7 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" PrivateAssets="all" />
     <Using Include="Xunit" />
     <PackageReference Include="EmbedIO" Version="3.5.2" />
+    <Compile Include="../../Services/PocketRelease.cs" Link="Services/PocketRelease.cs" />
     <Compile Include="../../Services/DesktopCompat.cs" Link="DesktopCompat.cs" />
     <Compile Include="../../Transfer/*.cs" Link="Transfer/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Transfer/Phone.html" LogicalName="MiyaIsland.Phone.html" />

@@ -18,12 +18,19 @@ public partial class App : Application
     private FloatingLyricsWindow? _lyrics;
     private System.Windows.Forms.NotifyIcon? _tray;
     private System.Drawing.Icon? _trayIcon;
+    internal bool TransferInUse => _island?.TransferBusy == true || RelayService.Shared.ReceivingCode != null;
     public bool IsExiting { get; private set; }
     public void ExitApplication() { IsExiting = true; Shutdown(); }
 
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args.FirstOrDefault() == PocketInstaller.Apply)
+        {
+            PocketInstaller.RunWorker(e.Args);
+            Shutdown();
+            return;
+        }
         MiyaIsland.Controls.InputModality.Initialize();
         _appearance = _settings.Load();
         ThemeService.Apply(_appearance);
@@ -36,6 +43,10 @@ public partial class App : Application
         if (_appearance.ShowLyrics) SetLyricsVisible(true);
         _island.BeginStartupGreeting();
         RelayService.Shared.Start(Dispatcher); // 配了 VPS 就自动连，不用打开互传页
+        UpdateService.Shared.Available += AnnounceUpdate;
+        UpdateService.Shared.Schedule(_appearance.AutoUpdate);
+        if (PocketInstaller.Confirm(e.Args) && !_appearance.QuietMode)
+            NotifyUpdate($"已更新到 v{UpdateService.Current}");
         await _music.StartAsync();
     }
 
@@ -90,6 +101,17 @@ public partial class App : Application
     public void CenterIsland() => _island?.CenterAtTop();
     partial void ApplyLyricsSettings();
 
+    private void AnnounceUpdate(Version version)
+    {
+        if (!_appearance.QuietMode) NotifyUpdate($"v{version} 已就绪。点击打开设置，重启更新。");
+    }
+
+    private void NotifyUpdate(string message)
+    {
+        try { _tray?.ShowBalloonTip(6000, "Miya Island", message, System.Windows.Forms.ToolTipIcon.Info); }
+        catch (Exception) { /* Windows may suppress notifications. */ }
+    }
+
     private void CreateTray()
     {
         // Render WPF artwork, then clone the icon before releasing the native bitmap handle.
@@ -108,6 +130,7 @@ public partial class App : Application
         finally { DestroyIcon(handle); }
         _tray = new System.Windows.Forms.NotifyIcon { Icon = _trayIcon, Text = "Miya Island", Visible = true };
         _tray.ContextMenuStrip = CreateTrayMenu();
+        _tray.BalloonTipClicked += (_, _) => Dispatcher.Invoke(() => ShowSettingsPage(5));
         _tray.DoubleClick += (_, _) => Dispatcher.Invoke(() => SetIslandVisible(true));
     }
     private System.Windows.Forms.ContextMenuStrip CreateTrayMenu()
@@ -122,6 +145,9 @@ public partial class App : Application
         var hide=new System.Windows.Forms.ToolStripMenuItem("截图/录屏时隐藏小岛") {CheckOnClick=false};menu.Items.Add(hide);
         hide.Click+=(_,_)=>Dispatcher.Invoke(()=>{_appearance.SetHiddenFromCapture(!_appearance.IsHiddenFromCapture());ApplySharedSettings();_settingsWindow?.Refresh();});
         menu.Items.Add("手机互传").Click += (_, _) => Dispatcher.Invoke(ShowTransfer);
+        var update = menu.Items.Add("软件更新");
+        update.Click += (_, _) => Dispatcher.Invoke(() => ShowSettingsPage(5));
+        menu.Opening += (_, _) => update.Text = UpdateService.Shared.Ready ? "新版已就绪 · 重启更新…" : "软件更新";
         menu.Items.Add("设置").Click += (_, _) => Dispatcher.Invoke(ShowSettings);
         menu.Items.Add("重新居中").Click += (_, _) => Dispatcher.Invoke(() => _island?.CenterAtTop());
         menu.Items.Add("退出").Click += (_, _) => Dispatcher.Invoke(ExitApplication);
@@ -132,6 +158,8 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         IsExiting = true;
+        UpdateService.Shared.Available -= AnnounceUpdate;
+        UpdateService.Shared.Stop();
         RelayService.Shared.Stop();
         _music?.Dispose();
         _settingsWindow?.Close(); _island?.Close(); _lyrics?.Close();

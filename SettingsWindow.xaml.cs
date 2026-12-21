@@ -81,6 +81,8 @@ public partial class SettingsWindow : Window
             _settings.SettingsTop = Top + PositionInset;
             _apply();
         };
+        UpdateService.Shared.Changed += RenderUpdate;
+        Closed += (_, _) => UpdateService.Shared.Changed -= RenderUpdate;
         ShowPage(0);
     }
 
@@ -184,7 +186,8 @@ public partial class SettingsWindow : Window
                 panel.Children.Add(warning);
                 Choice(panel,"已完成保留天数",["7 天","30 天","90 天","永久"],_settings.CompletedRetentionDays switch{7=>0,90=>2,0=>3,_=>1},i=>_settings.CompletedRetentionDays=new[]{7,30,90,0}[i]);break;
             case 5:
-                panel = Section("Miya Island · 1.1.0 Pocket");
+                BuildUpdater(Section($"Miya Island · {UpdateService.Current} Pocket"));
+                panel = Section("本机");
                 Row(panel,"本地数据",ActionButton("打开文件夹",()=>OpenDirectory(System.IO.Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MiyaIsland"))));
                 Row(panel,"手机接收文件",ActionButton("打开文件夹",()=>OpenDirectory(TransferView.Inbox)));
@@ -217,6 +220,36 @@ public partial class SettingsWindow : Window
         }
         _loading = false;
     }
+    private IslandText? _updateStatus;
+    private Button? _updateAction;
+
+    private void BuildUpdater(StackPanel panel)
+    {
+        var updater = UpdateService.Shared;
+        _updateAction = ActionButton(updater.ButtonText, () => _ = updater.ActAsync((App)Application.Current), "Button.Primary");
+        _updateAction.MinWidth = 96;
+        Row(panel, "软件更新", _updateAction);
+        _updateStatus = Hint("");
+        panel.Children.Add(_updateStatus);
+        Toggle(panel, "自动检查并下载", _settings.AutoUpdate, enabled =>
+        {
+            _settings.AutoUpdate = enabled;
+            if (enabled) updater.Schedule(true);
+            else updater.Disable();
+        }, "启动后和每 12 小时检查一次。点「重启更新」才会安装。");
+        RenderUpdate();
+    }
+
+    private void RenderUpdate()
+    {
+        if (_page != 5 || _updateAction == null || _updateStatus == null) return;
+        var updater = UpdateService.Shared;
+        _updateStatus.Text = updater.Status;
+        _updateAction.Content = updater.ButtonText;
+        _updateAction.IsEnabled = !updater.Installing;
+        System.Windows.Automation.AutomationProperties.SetName(_updateAction, updater.ButtonText);
+    }
+
     private Brush Ink(string key)=>(Brush)FindResource(key);
     private IslandText Label(string text, string ink="Brush.Ink") => ThemeService.Dynamic(
         new IslandText { Text=text, FontSize=14, VerticalAlignment=VerticalAlignment.Center, TextWrapping=TextWrapping.Wrap },
