@@ -265,21 +265,30 @@ public class IslandControlTextTests
         return child;
     }
 
-    // Tokens must be fully loaded before Controls: the templates use
-    // StaticResource for Radius.*/Font.* across dictionaries, and merged
-    // dictionaries load lazily, so without forcing this the tests only pass
-    // when another test's Application happens to have loaded Tokens first
-    // (xunit order is not fixed, and CI proved it).
+    // StaticResource only searches its own dictionary, that dictionary's
+    // merges, and Application.Resources -- never a sibling merged dictionary.
+    // In the app Application.Resources carries Tokens, so Radius.*/Font.*
+    // resolve; in a test with no Application (xunit order is not fixed, and
+    // another test owns the one Application on its own STA thread) they do
+    // not. So Tokens is merged into every control dictionary, recursively,
+    // fresh instance each time.
+    private static ResourceDictionary Fresh(string path) => new()
+        { Source = new Uri("pack://application:,,,/MiyaIsland;component/" + path) };
+
+    internal static void InjectTokens(ResourceDictionary dictionary)
+    {
+        var merged = dictionary.MergedDictionaries.ToArray();
+        dictionary.MergedDictionaries.Insert(0, Fresh("Themes/Tokens.xaml"));
+        foreach (var child in merged) InjectTokens(child);
+    }
+
     private static void LoadThemes(ResourceDictionary target)
     {
-        foreach (var name in new[] { "Tokens", "Icons", "Controls" })
-        {
-            var dictionary = new ResourceDictionary
-                { Source = new Uri("pack://application:,,,/MiyaIsland;component/Themes/" + name + ".xaml") };
-            target.MergedDictionaries.Add(dictionary);
-            _ = dictionary.Count;
-            if (name == "Tokens") _ = target["Radius.S"];
-        }
+        target.MergedDictionaries.Add(Fresh("Themes/Tokens.xaml"));
+        target.MergedDictionaries.Add(Fresh("Themes/Icons.xaml"));
+        var controls = Fresh("Themes/Controls.xaml");
+        InjectTokens(controls);
+        target.MergedDictionaries.Add(controls);
     }
 
     private static Grid Root()
