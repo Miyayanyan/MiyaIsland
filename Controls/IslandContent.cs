@@ -39,14 +39,20 @@ public static class IslandContent
 {
     // One line, ellipsis when the control is too narrow: buttons, combo box
     // rows and the closed selection box, toggles, segments, menu headers.
-    public static DataTemplateSelector Ellipsis { get; } =
-        new StringSelector(TextTrimming.CharacterEllipsis, TextWrapping.NoWrap);
+    // Per thread, not one static template: a DataTemplate is a
+    // DispatcherObject, so a template sealed on one UI thread throws
+    // "different thread owns it" on another (CI's STA tests proved it, and
+    // a second UI thread in the app would hit the same thing).
+    [ThreadStatic] private static DataTemplateSelector? _ellipsis;
+    public static DataTemplateSelector Ellipsis =>
+        _ellipsis ??= new StringSelector(TextTrimming.CharacterEllipsis, TextWrapping.NoWrap);
 
     // ToolTips are the one place a long string (a task title, a share-link
     // warning) must stay readable instead of being cut off, so they wrap
     // inside the ToolTip style's MaxWidth.
-    public static DataTemplateSelector Wrapping { get; } =
-        new StringSelector(TextTrimming.None, TextWrapping.Wrap);
+    [ThreadStatic] private static DataTemplateSelector? _wrapping;
+    public static DataTemplateSelector Wrapping =>
+        _wrapping ??= new StringSelector(TextTrimming.None, TextWrapping.Wrap);
 
     private sealed class StringSelector : DataTemplateSelector
     {

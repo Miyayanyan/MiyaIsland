@@ -7,7 +7,7 @@ if (Test-Path $Trx) {
   foreach ($r in $x.SelectNodes('//t:UnitTestResult[@outcome="Failed"]',$ns)) {
     $msg = $r.SelectSingleNode('t:Output/t:ErrorInfo/t:Message',$ns).InnerText
     $stk = $r.SelectSingleNode('t:Output/t:ErrorInfo/t:StackTrace',$ns).InnerText
-    $one = (($r.testName + ' :: ' + $msg + ' :: ' + $stk) -replace '\s+',' ')
+    $one = (($r.testName + ' MSG ' + $msg + ' STACK ' + $stk) -replace '[|]',';' -replace '\s+',' ')
     if ($one.Length -gt 800) { $one = $one.Substring(0,800) }
     $lines += $one
   }
