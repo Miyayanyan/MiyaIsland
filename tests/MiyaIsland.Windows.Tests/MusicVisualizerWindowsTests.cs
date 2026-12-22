@@ -208,6 +208,9 @@ public sealed class MusicVisualizerWindowsTests(ITestOutputHelper output)
                 Content = view
             };
 
+            var loadedFrame = new System.Windows.Threading.DispatcherFrame();
+            view.Loaded += (_, _) => loadedFrame.Continue = false;
+
             try
             {
                 window.Show();
@@ -216,11 +219,13 @@ public sealed class MusicVisualizerWindowsTests(ITestOutputHelper output)
                 view.Configure(options, glass, isActive: true, useDemoSignal: false);
 
                 // Ensure WPF Loaded has fired so AudioWoke is subscribed and _canWakeFromAudio is armed.
-                var loadedFrame = new System.Windows.Threading.DispatcherFrame();
-                window.Dispatcher.BeginInvoke(
-                    System.Windows.Threading.DispatcherPriority.Loaded,
-                    new Action(() => loadedFrame.Continue = false));
-                System.Windows.Threading.Dispatcher.PushFrame(loadedFrame);
+                if (!view.IsLoaded)
+                {
+                    window.Dispatcher.BeginInvoke(
+                        System.Windows.Threading.DispatcherPriority.ApplicationIdle,
+                        new Action(() => loadedFrame.Continue = false));
+                    System.Windows.Threading.Dispatcher.PushFrame(loadedFrame);
+                }
                 Assert.True(view.IsLoaded);
                 Assert.True(view.IsAudioAcquired);
 
