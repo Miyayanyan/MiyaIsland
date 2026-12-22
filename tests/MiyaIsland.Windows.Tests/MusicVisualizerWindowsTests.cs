@@ -200,11 +200,7 @@ public sealed class MusicVisualizerWindowsTests(ITestOutputHelper output)
                 Height = 120,
                 WindowStyle = WindowStyle.None,
                 ShowInTaskbar = false,
-                AllowsTransparency = true,
-                Background = Brushes.Transparent,
-                Opacity = 0.01,
-                Left = -32000,
-                Top = -32000,
+                ShowActivated = false,
                 Content = view
             };
 
@@ -214,20 +210,23 @@ public sealed class MusicVisualizerWindowsTests(ITestOutputHelper output)
             try
             {
                 window.Show();
+                window.Left = window.Top = -20000;
+                window.UpdateLayout();
+
+                if (!view.IsLoaded)
+                {
+                    window.Dispatcher.BeginInvoke(
+                        System.Windows.Threading.DispatcherPriority.ContextIdle,
+                        new Action(() => loadedFrame.Continue = false));
+                    System.Windows.Threading.Dispatcher.PushFrame(loadedFrame);
+                }
+
                 var glass = GlassPalette.Resolve(new AppearanceSettings { GlassPreset = "Smoke" });
                 var options = new VisualizerRenderOptions(true, VisualizerTheme.Aurora, VisualizerColorMode.Theme, "#FF8B7CFF", 1.0, 1.0, 0.72, 0.72, 45);
                 view.Configure(options, glass, isActive: true, useDemoSignal: false);
 
-                // Ensure WPF Loaded has fired so AudioWoke is subscribed and _canWakeFromAudio is armed.
-                if (!view.IsLoaded)
-                {
-                    window.Dispatcher.BeginInvoke(
-                        System.Windows.Threading.DispatcherPriority.ApplicationIdle,
-                        new Action(() => loadedFrame.Continue = false));
-                    System.Windows.Threading.Dispatcher.PushFrame(loadedFrame);
-                }
-                Assert.True(view.IsLoaded);
-                Assert.True(view.IsAudioAcquired);
+                Assert.True(view.IsLoaded, "Expected MusicVisualizerView to be loaded after Window.Show + UpdateLayout");
+                Assert.True(view.IsAudioAcquired, "Expected MusicVisualizerView to acquire audio service once loaded and active");
 
                 // Invoke AudioWoke from a non-UI thread (exact NAudio CaptureThread scenario).
                 Exception? bgException = null;
