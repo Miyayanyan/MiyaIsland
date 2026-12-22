@@ -1,6 +1,8 @@
-# Miya Island · Pocket 1.2.0
+# Miya Island · Pocket 1.3.0
 
-[下载 Windows 11 x64 便携版（1.2.0）](https://github.com/Miyayanyan/MiyaIsland/releases/download/v1.2.0/MiyaIsland-1.2.0-Pocket.zip) · [更新说明](docs/release-notes/v1.2.0.md)
+[下载 Windows 11 x64 便携版（1.3.0）](https://github.com/Miyayanyan/MiyaIsland/releases/download/v1.3.0/MiyaIsland-1.3.0-Pocket.zip) · [更新说明](docs/release-notes/v1.3.0.md)
+
+1.3.0 新增 Lucent 液态玻璃音乐可视化：通过 WASAPI Loopback 实时捕获本机播放音频（不使用麦克风、不上传音频），内置潮汐、静谧、暮光、水纹、脉动、极光、频谱、呼吸八种物理流体动效，在玻璃内部随音乐自然流动；主岛（含小胶囊和小圆）、展开音乐面板和悬浮歌词可独立配置，支持专辑封面取色、参数微调、实时音频诊断与静音自动休眠。
 
 1.2.0 把下拉框、按钮、开关、菜单和提示的文字全部统一成小岛自己的轮廓画法，低 DPI 下不再被系统渲染喂胖；互传布局更紧凑；新增一键更新（校验下载、原地重启、失败回滚）和保留数据的一键卸载。
 
