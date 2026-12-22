@@ -855,6 +855,8 @@ public sealed class MusicVisualizerView : FrameworkElement
         }
     }
 
+    private static readonly double[] AuroraRayLevels = [0.14, 0.28, 0.42, 0.58, 0.74, 0.90];
+
     private void RenderAuroraCrisp(DrawingContext dc, in RenderCtx ctx)
     {
         var e = ctx.Engine;
@@ -869,7 +871,15 @@ public sealed class MusicVisualizerView : FrameworkElement
             var r = e.AuroraRibbons[i];
             var c0 = i == 0 ? p.Glow : p.Primary;
             var col = Mix(c0, WhiteRgb, 0.35 * ctx.WhiteScale);
-            var rayBrush = _pool.RelativeVertical3(Rgba(col, 0), 0.0, Rgba(col, 0.90), 0.30, Rgba(col, 0), 1.0);
+
+            // Use 6 pooled relative-vertical brushes at quantized opacities instead of per-ray PushOpacity
+            // (which forces WPF to allocate an offscreen opacity layer per ray).
+            var b0 = _pool.RelativeVertical3(Rgba(col, 0), 0.0, Rgba(col, AuroraRayLevels[0]), 0.30, Rgba(col, 0), 1.0);
+            var b1 = _pool.RelativeVertical3(Rgba(col, 0), 0.0, Rgba(col, AuroraRayLevels[1]), 0.30, Rgba(col, 0), 1.0);
+            var b2 = _pool.RelativeVertical3(Rgba(col, 0), 0.0, Rgba(col, AuroraRayLevels[2]), 0.30, Rgba(col, 0), 1.0);
+            var b3 = _pool.RelativeVertical3(Rgba(col, 0), 0.0, Rgba(col, AuroraRayLevels[3]), 0.30, Rgba(col, 0), 1.0);
+            var b4 = _pool.RelativeVertical3(Rgba(col, 0), 0.0, Rgba(col, AuroraRayLevels[4]), 0.30, Rgba(col, 0), 1.0);
+            var b5 = _pool.RelativeVertical3(Rgba(col, 0), 0.0, Rgba(col, AuroraRayLevels[5]), 0.30, Rgba(col, 0), 1.0);
 
             for (double x = step * 0.5 + i * step * 0.5; x < w; x += step)
             {
@@ -882,11 +892,15 @@ public sealed class MusicVisualizerView : FrameworkElement
                 int bi = Math.Min(VisualizerFrame.BandCount - 1, (int)(x / w * 28.0));
                 double bv = ctx.Frame.Bands[bi];
                 double a = (0.10 + 0.42 * bv * ctx.Amp) * (0.5 + 0.5 * Math.Sin(x * 0.7 + e.AuroraPhase * 3.0 + i)) * rayScale;
-                if (a <= 0.02) continue;
+                if (a <= 0.03) continue;
 
-                dc.PushOpacity(Math.Min(0.95, a));
+                Brush rayBrush = a < 0.21 ? b0
+                    : a < 0.35 ? b1
+                    : a < 0.50 ? b2
+                    : a < 0.66 ? b3
+                    : a < 0.82 ? b4
+                    : b5;
                 dc.DrawRectangle(rayBrush, null, new Rect(x - 0.5, top, 1.0, len));
-                dc.Pop();
             }
         }
     }
@@ -1201,7 +1215,7 @@ public sealed class MusicVisualizerView : FrameworkElement
         private readonly List<LinearGradientBrush> _linears3 = new(16);
         private readonly List<LinearGradientBrush> _linears4 = new(8);
         private readonly List<LinearGradientBrush> _linears5 = new(4);
-        private readonly List<LinearGradientBrush> _relVert3 = new(4);
+        private readonly List<LinearGradientBrush> _relVert3 = new(16);
         private readonly List<SolidColorBrush> _solids = new(32);
         private readonly List<Pen> _pens = new(16);
 
