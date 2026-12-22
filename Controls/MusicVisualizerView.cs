@@ -81,10 +81,6 @@ public sealed class MusicVisualizerView : FrameworkElement
     public MusicVisualizerView(AudioVisualizerService service)
     {
         _service = service;
-        IsHitTestVisible = false;
-        UseLayoutRounding = false;
-        SnapsToDevicePixels = false;
-        ClipToBounds = true;
 
         _softVisual.Effect = _softBlur;
         _bevelVisual.Effect = _bevelBlur;
@@ -94,15 +90,19 @@ public sealed class MusicVisualizerView : FrameworkElement
         _rootVisual.Children.Add(_softVisual);
         _rootVisual.Children.Add(_bevelVisual);
         _rootVisual.Children.Add(_crispVisual);
-
         _visuals = new VisualCollection(this) { _rootVisual };
+
+        IsHitTestVisible = false;
+        UseLayoutRounding = false;
+        SnapsToDevicePixels = false;
+        ClipToBounds = true;
 
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
         IsVisibleChanged += (_, _) => ReconcileLifecycle();
     }
 
-    protected override int VisualChildrenCount => _visuals.Count;
+    protected override int VisualChildrenCount => _visuals?.Count ?? 0;
     protected override Visual GetVisualChild(int index) => _visuals[index];
 
     protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
@@ -464,51 +464,50 @@ public sealed class MusicVisualizerView : FrameworkElement
         _bevelVisual.Opacity = isLyrics ? 0.44 : 0.55;
 
         // Open and detach previous frame's drawings first so pooled brushes can be safely mutated in-place.
-        using (var clearBevel = _bevelVisual.RenderOpen()) { }
-        using var softDc = _softVisual.RenderOpen();
-        using var crispDc = _crispVisual.RenderOpen();
-        _pool.Reset();
-
-        var ctx = new RenderCtx(w, h, _cachedRadius, amp, softLayerScale, whiteScale, isLyrics, _currentPalette, _frame, _engine);
-
-        switch (_options.Theme)
+        using (_bevelVisual.RenderOpen()) { }
+        using (var softDc = _softVisual.RenderOpen())
+        using (var crispDc = _crispVisual.RenderOpen())
         {
-            case VisualizerTheme.Ocean:
-                RenderOceanSoft(softDc, ctx);
-                RenderOceanCrisp(crispDc, ctx);
-                break;
-            case VisualizerTheme.Serenity:
-                RenderSerenitySoft(softDc, ctx);
-                RenderSerenityCrisp(crispDc, ctx);
-                break;
-            case VisualizerTheme.Sunset:
-                RenderSunsetSoft(softDc, ctx);
-                RenderSunsetCrisp(crispDc, ctx);
-                break;
-            case VisualizerTheme.Ripple:
-                RenderRippleSoft(softDc, ctx);
-                RenderRippleCrisp(crispDc, ctx);
-                break;
-            case VisualizerTheme.Heartbeat:
-                RenderHeartbeatSoft(softDc, ctx);
-                RenderHeartbeatCrisp(crispDc, ctx);
-                break;
-            case VisualizerTheme.Aurora:
-                RenderAuroraSoft(softDc, ctx);
-                RenderAuroraCrisp(crispDc, ctx);
-                break;
-            case VisualizerTheme.Spectrum:
-                RenderSpectrumSoft(softDc, ctx);
-                RenderSpectrumCrisp(crispDc, ctx);
-                break;
-            case VisualizerTheme.Breathe:
-                RenderBreatheSoft(softDc, ctx);
-                RenderBreatheCrisp(crispDc, ctx);
-                break;
-        }
+            _pool.Reset();
 
-        softDc.Close();
-        crispDc.Close();
+            var ctx = new RenderCtx(w, h, _cachedRadius, amp, softLayerScale, whiteScale, isLyrics, _currentPalette, _frame, _engine);
+
+            switch (_options.Theme)
+            {
+                case VisualizerTheme.Ocean:
+                    RenderOceanSoft(softDc, ctx);
+                    RenderOceanCrisp(crispDc, ctx);
+                    break;
+                case VisualizerTheme.Serenity:
+                    RenderSerenitySoft(softDc, ctx);
+                    RenderSerenityCrisp(crispDc, ctx);
+                    break;
+                case VisualizerTheme.Sunset:
+                    RenderSunsetSoft(softDc, ctx);
+                    RenderSunsetCrisp(crispDc, ctx);
+                    break;
+                case VisualizerTheme.Ripple:
+                    RenderRippleSoft(softDc, ctx);
+                    RenderRippleCrisp(crispDc, ctx);
+                    break;
+                case VisualizerTheme.Heartbeat:
+                    RenderHeartbeatSoft(softDc, ctx);
+                    RenderHeartbeatCrisp(crispDc, ctx);
+                    break;
+                case VisualizerTheme.Aurora:
+                    RenderAuroraSoft(softDc, ctx);
+                    RenderAuroraCrisp(crispDc, ctx);
+                    break;
+                case VisualizerTheme.Spectrum:
+                    RenderSpectrumSoft(softDc, ctx);
+                    RenderSpectrumCrisp(crispDc, ctx);
+                    break;
+                case VisualizerTheme.Breathe:
+                    RenderBreatheSoft(softDc, ctx);
+                    RenderBreatheCrisp(crispDc, ctx);
+                    break;
+            }
+        }
 
         // Edge bevel refraction: draw the soft volume slightly magnified inside the EvenOdd annular bevel clip.
         var softDrawing = _softVisual.Drawing;
