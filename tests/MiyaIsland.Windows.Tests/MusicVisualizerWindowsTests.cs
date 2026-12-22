@@ -215,10 +215,14 @@ public sealed class MusicVisualizerWindowsTests(ITestOutputHelper output)
 
                 if (!view.IsLoaded)
                 {
-                    window.Dispatcher.BeginInvoke(
-                        System.Windows.Threading.DispatcherPriority.ContextIdle,
-                        new Action(() => loadedFrame.Continue = false));
-                    System.Windows.Threading.Dispatcher.PushFrame(loadedFrame);
+                    var guard = new System.Windows.Threading.DispatcherTimer(
+                        TimeSpan.FromSeconds(2),
+                        System.Windows.Threading.DispatcherPriority.Background,
+                        (_, _) => loadedFrame.Continue = false,
+                        window.Dispatcher);
+                    guard.Start();
+                    try { System.Windows.Threading.Dispatcher.PushFrame(loadedFrame); }
+                    finally { guard.Stop(); }
                 }
 
                 var glass = GlassPalette.Resolve(new AppearanceSettings { GlassPreset = "Smoke" });
