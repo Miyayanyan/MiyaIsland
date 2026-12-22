@@ -5,7 +5,7 @@ namespace MiyaIsland.Services;
 /// <summary>
 /// Pure-C# physical simulation engine for the 8 MiyaIsland liquid-glass visualizer themes.
 /// Matches the validated HTML demo physics (coupled 1D/2D wave equations, spring-mass inertia,
-/// flow-field curtains, jelly core squash-and-stretch, flinging liquid droplets, and long-envelope breathing)
+/// flow-field curtains, scanning liquid-glass ECG, flinging liquid droplets, and long-envelope breathing)
 /// with pre-allocated pools so steady-state updates perform zero heap allocations.
 /// </summary>
 public sealed class VisualizerLiquidEngine
@@ -19,8 +19,9 @@ public sealed class VisualizerLiquidEngine
     public const int MaxSunsetPlumes = 64;
     public const int MaxRippleWidth = 144;
     public const int MaxRippleHeight = 84;
-    public const int HeartbeatNodes = 44;
-    public const int MaxHeartbeatPulses = 16;
+    public const int MaxHeartbeatSamples = 280;
+    public const int MaxHeartbeatPulses = 6;
+    public const int MaxHeartbeatPeaks = 12;
     public const int AuroraRibbonCount = 3;
     public const int AuroraCols = 36;
     public const int MaxSpectrumCols = 48;
@@ -86,9 +87,20 @@ public sealed class VisualizerLiquidEngine
         public bool Burst;
     }
 
-    public struct HeartbeatPulse
+    public struct HeartbeatEcgPulse
     {
+        public double Time;
+        public double Duration;
+        public double Amplitude;
+        public bool Peaked;
+    }
+
+    public struct HeartbeatEcgPeak
+    {
+        public double X;
+        public double Y;
         public double Life;
+        public double Duration;
         public double Strength;
     }
 
@@ -159,18 +171,27 @@ public sealed class VisualizerLiquidEngine
     public float[] RippleCurrent => _rippleSwap ? RippleB : RippleA;
     private float[] RipplePrevious => _rippleSwap ? RippleA : RippleB;
 
-    // 5. Heartbeat state
-    public readonly double[] HeartR = new double[HeartbeatNodes];
-    public readonly double[] HeartV = new double[HeartbeatNodes];
-    public readonly Vec2[] HeartPoints = new Vec2[HeartbeatNodes];
-    public Spring1D HeartScaleX;
-    public Spring1D HeartScaleY;
-    public readonly HeartbeatPulse[] HeartPulses = new HeartbeatPulse[MaxHeartbeatPulses];
+    // 5. Heartbeat state (scanning liquid-glass ECG)
+    public int HeartSampleCount { get; private set; }
+    public readonly double[] HeartY = new double[MaxHeartbeatSamples];
+    public readonly double[] HeartAge = new double[MaxHeartbeatSamples];
+    public readonly double[] HeartStrength = new double[MaxHeartbeatSamples];
+    public readonly HeartbeatEcgPulse[] HeartPulses = new HeartbeatEcgPulse[MaxHeartbeatPulses];
     public int HeartPulseCount { get; private set; }
+    public readonly HeartbeatEcgPeak[] HeartPeaks = new HeartbeatEcgPeak[MaxHeartbeatPeaks];
+    public int HeartPeakCount { get; private set; }
+    public double HeartHead { get; private set; }
+    public int HeartLastIndex { get; private set; }
+    public double HeartHeadX { get; private set; }
+    public double HeartHeadY { get; private set; }
+    public double HeartCurrentY { get; private set; }
+    public double HeartBaseY { get; private set; }
+    public double HeartMaxH { get; private set; }
+    public double HeartSweepSeconds { get; private set; } = 2.25;
+    public double HeartTrailDuration => HeartSweepSeconds * 0.82;
     public double HeartGlow { get; private set; }
-    public double HeartCenterX { get; private set; }
-    public double HeartCenterY { get; private set; }
-    public double HeartRadius { get; private set; }
+    public double HeartActivity { get; private set; }
+    private Spring1D _heartShimmer;
 
     // 6. Aurora state
     public double AuroraPhase { get; private set; }
@@ -248,7 +269,7 @@ public sealed class VisualizerLiquidEngine
                 InitRipple(width, height);
                 break;
             case VisualizerTheme.Heartbeat:
-                InitHeartbeat(width, height, panel);
+                InitHeartbeat(width, height, surface, panel);
                 break;
             case VisualizerTheme.Aurora:
                 InitAurora(width, height, panel);
@@ -276,12 +297,19 @@ public sealed class VisualizerLiquidEngine
         Array.Clear(RippleA, 0, RippleA.Length);
         Array.Clear(RippleB, 0, RippleB.Length);
         RippleGlowAlpha = 0;
-        Array.Clear(HeartR, 0, HeartR.Length);
-        Array.Clear(HeartV, 0, HeartV.Length);
-        HeartScaleX = new Spring1D { X = 1, V = 0 };
-        HeartScaleY = new Spring1D { X = 1, V = 0 };
+        Array.Clear(HeartY, 0, HeartY.Length);
+        Array.Clear(HeartStrength, 0, HeartStrength.Length);
+        for (int i = 0; i < HeartAge.Length; i++) HeartAge[i] = 99.0;
+        HeartHead = 0;
+        HeartLastIndex = 0;
+        HeartHeadX = 0;
+        HeartHeadY = HeartBaseY;
+        HeartCurrentY = 0;
         HeartPulseCount = 0;
+        HeartPeakCount = 0;
         HeartGlow = 0;
+        HeartActivity = 0;
+        _heartShimmer = default;
         Array.Clear(SpectrumX, 0, SpectrumX.Length);
         Array.Clear(SpectrumV, 0, SpectrumV.Length);
         SpectrumDropletCount = 0;
@@ -347,7 +375,7 @@ public sealed class VisualizerLiquidEngine
                     StepRipple(frame, subDt, amp, act, stepBeat);
                     break;
                 case VisualizerTheme.Heartbeat:
-                    StepHeartbeat(frame, subDt, width, height, panel, amp, act, stepBeat);
+                    StepHeartbeat(frame, subDt, width, height, surface, panel, amp, act, stepBeat);
                     break;
                 case VisualizerTheme.Aurora:
                     StepAurora(frame, subDt, width, height, panel, amp, act, stepBeat);
@@ -385,7 +413,7 @@ public sealed class VisualizerLiquidEngine
 
     /// <summary>
     /// Deterministic warmup helper used by automated snapshot/benchmark tests to ensure every theme
-    /// (including impulse-driven Ripple, Ocean bubbles, Sunset plumes, and Heartbeat pulses) is visible.
+    /// (including impulse-driven Ripple, Ocean bubbles, Sunset plumes, and Heartbeat ECG waves) is visible.
     /// </summary>
     public void SeedForSnapshot(
         VisualizerTheme theme,
@@ -409,11 +437,14 @@ public sealed class VisualizerLiquidEngine
         double amp = DesktopCompat.Clamp(amplitude, 0.2, 2.0);
         double act = DesktopCompat.Clamp(frame.Activity, 0.0, 1.0);
 
-        // Run a few short physics ticks with a beat trigger on tick 0 so springs, ripples, and particles populate cleanly.
-        for (int i = 0; i < 10; i++)
+        // Run short physics ticks so springs, ripples, particles, and ECG scanning waves populate cleanly.
+        int ticks = theme == VisualizerTheme.Heartbeat ? 54 : 10;
+        for (int i = 0; i < ticks; i++)
         {
             _time += (1.0 / 60.0) * speed * act;
-            bool beat = i == 0 || i == 5;
+            bool beat = theme == VisualizerTheme.Heartbeat
+                ? (i == 4 || i == 30)
+                : (i == 0 || i == 5);
             switch (theme)
             {
                 case VisualizerTheme.Ocean:
@@ -429,7 +460,7 @@ public sealed class VisualizerLiquidEngine
                     StepRipple(frame, 1.0 / 60.0, amp, act, beat);
                     break;
                 case VisualizerTheme.Heartbeat:
-                    StepHeartbeat(frame, 1.0 / 60.0, width, height, panel, amp, act, beat);
+                    StepHeartbeat(frame, 1.0 / 60.0, width, height, surface, panel, amp, act, beat);
                     break;
                 case VisualizerTheme.Aurora:
                     StepAurora(frame, 1.0 / 60.0, width, height, panel, amp, act, beat);
@@ -480,9 +511,21 @@ public sealed class VisualizerLiquidEngine
             }
             case VisualizerTheme.Heartbeat:
             {
-                double maxE = HeartGlow + HeartPulseCount * 0.1 + Math.Abs(HeartScaleX.X - 1.0) + Math.Abs(HeartScaleY.X - 1.0);
-                for (int i = 0; i < HeartbeatNodes; i += 4)
-                    maxE = Math.Max(maxE, Math.Abs(HeartR[i]) / Math.Max(1.0, HeartRadius));
+                double maxE = HeartGlow + HeartPulseCount * 0.15 + HeartPeakCount * 0.08
+                    + Math.Abs(_heartShimmer.X) + Math.Abs(HeartCurrentY) * 0.5;
+                double trailDur = HeartTrailDuration;
+                if (trailDur > 0.01)
+                {
+                    for (int i = 0; i < HeartSampleCount; i += 4)
+                    {
+                        double age = HeartAge[i];
+                        if (age < trailDur)
+                        {
+                            double f = 1.0 - age / trailDur;
+                            maxE = Math.Max(maxE, f * f);
+                        }
+                    }
+                }
                 return maxE;
             }
             case VisualizerTheme.Aurora:
@@ -878,91 +921,171 @@ public sealed class VisualizerLiquidEngine
     }
 
     // =========================================================================
-    // 5. 脉动 Heartbeat — coupled-spring jelly core + travelling pulses
+    // 5. 脉动 Heartbeat — liquid-glass scanning ECG with P-QRS-T waves & afterglow
     // =========================================================================
 
-    private void InitHeartbeat(double w, double h, bool panel)
+    public static double EvaluateEcg(double u)
     {
-        Array.Clear(HeartR, 0, HeartbeatNodes);
-        Array.Clear(HeartV, 0, HeartbeatNodes);
-        HeartScaleX = new Spring1D { X = 1.0, V = 0 };
-        HeartScaleY = new Spring1D { X = 1.0, V = 0 };
+        return 0.15 * Gauss(u, 0.15, 0.068)
+             - 0.16 * Gauss(u, 0.28, 0.036)
+             + 0.98 * Gauss(u, 0.36, 0.045)
+             - 0.31 * Gauss(u, 0.445, 0.040)
+             + 0.24 * Gauss(u, 0.68, 0.105);
+    }
+
+    private static double Gauss(double u, double center, double width)
+    {
+        double d = (u - center) / width;
+        return Math.Exp(-d * d);
+    }
+
+    private void InitHeartbeat(double w, double h, VisualizerSurface surface, bool panel)
+    {
+        HeartSampleCount = DesktopCompat.Clamp((int)Math.Round(w / 1.8), 110, MaxHeartbeatSamples);
+        Array.Clear(HeartY, 0, HeartSampleCount);
+        Array.Clear(HeartStrength, 0, HeartSampleCount);
+        for (int i = 0; i < HeartSampleCount; i++) HeartAge[i] = 99.0;
+        HeartHead = 0;
+        HeartLastIndex = 0;
+        _heartShimmer = default;
         HeartPulseCount = 0;
+        HeartPeakCount = 0;
         HeartGlow = 0;
-        ComputeHeartbeatGeometry(w, h, panel);
-        for (int i = 0; i < HeartbeatNodes; i++)
-        {
-            double an = (double)i / HeartbeatNodes * Tau;
-            HeartPoints[i] = new Vec2(HeartCenterX + Math.Cos(an) * HeartRadius, HeartCenterY + Math.Sin(an) * HeartRadius);
-        }
+        HeartCurrentY = 0;
+        HeartActivity = 0;
+        HeartSweepSeconds = w < 260 ? 1.85 : 2.25;
+        ComputeHeartbeatGeometry(h, surface, panel);
+        HeartHeadX = 0;
+        HeartHeadY = HeartBaseY;
     }
 
-    private void ComputeHeartbeatGeometry(double w, double h, bool panel)
+    private void ComputeHeartbeatGeometry(double h, VisualizerSurface surface, bool panel)
     {
-        if (panel)
-        {
-            HeartCenterX = w * 0.74;
-            HeartCenterY = h * 0.44;
-            HeartRadius = Math.Min(h * 0.20, w * 0.14);
-        }
-        else
-        {
-            HeartCenterX = w * 0.50;
-            HeartCenterY = h * 0.50;
-            HeartRadius = Math.Min(h * 0.30, w * 0.10);
-        }
+        bool lyrics = surface == VisualizerSurface.FloatingLyrics;
+        HeartBaseY = h * (panel ? 0.58 : (lyrics ? 0.61 : 0.60));
+        HeartMaxH = h * (panel ? 0.28 : (lyrics ? 0.36 : 0.38));
     }
 
-    private void StepHeartbeat(VisualizerFrame frame, double dt, double w, double h, bool panel, double amp, double act, bool onBeat)
+    public Vec2 SampleHeartbeatPoint(int idx, double w)
     {
-        ComputeHeartbeatGeometry(w, h, panel);
-        double cx = HeartCenterX;
-        double cy = HeartCenterY;
-        double R = HeartRadius;
-        double rms = DesktopCompat.Clamp((frame.Bass * 0.45 + frame.Mid * 0.35 + frame.Treble * 0.20) * 1.15, 0, 1.2);
+        int n = HeartSampleCount;
+        double trailDur = HeartTrailDuration;
+        int p = (idx - 1 + n) % n;
+        int nx = (idx + 1) % n;
+        double yC = HeartY[idx];
+        double yL = (idx > 0 && HeartAge[p] < trailDur) ? HeartY[p] : yC;
+        double yR = (idx < n - 1 && HeartAge[nx] < trailDur) ? HeartY[nx] : yC;
+        double ys = yL * 0.22 + yC * 0.56 + yR * 0.22;
+        return new Vec2((double)idx / n * w, HeartBaseY - ys * HeartMaxH);
+    }
+
+    private void StepHeartbeat(VisualizerFrame frame, double dt, double w, double h, VisualizerSurface surface, bool panel, double amp, double act, bool onBeat)
+    {
+        int n = HeartSampleCount;
+        if (n < 4) return;
+        ComputeHeartbeatGeometry(h, surface, panel);
+        HeartActivity = act;
 
         if (onBeat)
         {
-            double k = amp * (0.6 + frame.Bass);
-            HeartScaleX.V += 3.2 * k;
-            HeartScaleY.V -= 2.4 * k;
-            for (int i = 0; i < HeartbeatNodes; i++)
-                HeartV[i] += R * (2.2 + 2.0 * NextDouble()) * k * 0.6;
-            if (HeartPulseCount < MaxHeartbeatPulses)
-                HeartPulses[HeartPulseCount++] = new HeartbeatPulse { Life = 0, Strength = 0.6 + frame.Bass * 0.8 };
+            double pulseAmp = DesktopCompat.Clamp((0.55 + 0.62 * frame.Bass) * amp, 0.35, 1.25);
+            if (HeartPulseCount >= MaxHeartbeatPulses)
+            {
+                for (int i = 1; i < HeartPulseCount; i++) HeartPulses[i - 1] = HeartPulses[i];
+                HeartPulseCount--;
+            }
+            HeartPulses[HeartPulseCount++] = new HeartbeatEcgPulse
+            {
+                Time = 0,
+                Duration = 0.58,
+                Amplitude = pulseAmp,
+                Peaked = false
+            };
             HeartGlow = 1.0;
         }
 
-        HeartScaleX.Step(1.0, 42.0, 5.5, dt);
-        HeartScaleY.Step(1.0, 42.0, 5.5, dt);
+        double shimmerTarget = (0.032 * Noise(_time * 2.4, 1.7) * frame.Mid + 0.020 * Math.Sin(_time * 4.5) * frame.Treble) * amp * act;
+        _heartShimmer.Step(shimmerTarget, 72.0, 13.0, dt);
 
-        for (int i = 0; i < HeartbeatNodes; i++)
+        double trailDur = HeartTrailDuration;
+        double ageRate = 0.62 + 0.38 * act;
+        for (int i = 0; i < n; i++)
         {
-            double an = (double)i / HeartbeatNodes * Tau;
-            int bi = Math.Min(VisualizerFrame.BandCount - 1, (int)Math.Round(Math.Abs((double)i / HeartbeatNodes * 2.0 - 1.0) * 26.0));
-            double tg = R * (0.10 * rms * amp + 0.06 * Math.Sin(an * 3.0 + _time * 1.6) * act + 0.12 * frame.Bands[bi] * amp);
-            double lap = HeartR[(i + HeartbeatNodes - 1) % HeartbeatNodes] + HeartR[(i + 1) % HeartbeatNodes] - 2.0 * HeartR[i];
-            HeartV[i] += (70.0 * (tg - HeartR[i]) + 30.0 * lap - 6.5 * HeartV[i]) * dt;
+            if (HeartAge[i] < 90.0) HeartAge[i] += dt * ageRate;
         }
 
-        double minR = -R * 0.6;
-        double maxR = R * 1.2;
-        for (int i = 0; i < HeartbeatNodes; i++)
+        double adv = (n / HeartSweepSeconds) * dt * act;
+        int sub = Math.Max(1, Math.Max((int)Math.Ceiling(adv), HeartPulseCount > 0 ? 3 : 1));
+        double sdt = dt / sub;
+        double peakNow = 0;
+        double val = HeartCurrentY;
+        double filterAlpha = 1.0 - Math.Exp(-sdt * 95.0);
+
+        for (int k = 0; k < sub; k++)
         {
-            HeartR[i] = DesktopCompat.Clamp(HeartR[i] + HeartV[i] * dt, minR, maxR);
-            double an = (double)i / HeartbeatNodes * Tau;
-            double rad = R + HeartR[i];
-            HeartPoints[i] = new Vec2(cx + Math.Cos(an) * rad * HeartScaleX.X, cy + Math.Sin(an) * rad * HeartScaleY.X);
+            double ecgSum = 0;
+            for (int i = HeartPulseCount - 1; i >= 0; i--)
+            {
+                ref var p = ref HeartPulses[i];
+                p.Time += sdt;
+                double u = p.Time / p.Duration;
+                if (u >= 1.0)
+                {
+                    HeartPulses[i] = HeartPulses[--HeartPulseCount];
+                    continue;
+                }
+                ecgSum += EvaluateEcg(u) * p.Amplitude;
+                if (!p.Peaked && u >= 0.36)
+                {
+                    p.Peaked = true;
+                    if (p.Amplitude > peakNow) peakNow = p.Amplitude;
+                }
+            }
+
+            double rawVal = DesktopCompat.Clamp(ecgSum + _heartShimmer.X, -0.48, 1.08);
+            val += (rawVal - val) * filterAlpha;
+
+            if (act > 0.01)
+            {
+                HeartHead = (HeartHead + adv / sub) % n;
+                int idx = (int)Math.Floor(HeartHead) % n;
+                if (idx < 0) idx += n;
+                HeartY[idx] = val;
+                HeartAge[idx] = 0;
+                HeartStrength[idx] = DesktopCompat.Clamp(Math.Abs(val) * 1.1 + frame.Beat * 0.3, 0.0, 1.2);
+                HeartLastIndex = idx;
+            }
         }
 
-        for (int i = HeartPulseCount - 1; i >= 0; i--)
+        HeartCurrentY = val;
+        HeartHeadX = (HeartHead / n) * w;
+        HeartHeadY = HeartBaseY - val * HeartMaxH;
+
+        if (peakNow > 0 && act > 0.05)
         {
-            HeartPulses[i].Life += dt * 0.85;
-            if (HeartPulses[i].Life >= 1.0)
-                HeartPulses[i] = HeartPulses[--HeartPulseCount];
+            if (HeartPeakCount >= MaxHeartbeatPeaks)
+            {
+                for (int i = 1; i < HeartPeakCount; i++) HeartPeaks[i - 1] = HeartPeaks[i];
+                HeartPeakCount--;
+            }
+            HeartPeaks[HeartPeakCount++] = new HeartbeatEcgPeak
+            {
+                X = HeartHeadX,
+                Y = HeartBaseY - peakNow * HeartMaxH * 0.68,
+                Life = 0,
+                Duration = Math.Max(0.25, trailDur * 0.82),
+                Strength = peakNow
+            };
         }
 
-        HeartGlow *= Math.Exp(-dt * 3.0);
+        for (int i = HeartPeakCount - 1; i >= 0; i--)
+        {
+            HeartPeaks[i].Life += dt / HeartPeaks[i].Duration;
+            if (HeartPeaks[i].Life >= 1.0)
+                HeartPeaks[i] = HeartPeaks[--HeartPeakCount];
+        }
+
+        HeartGlow *= Math.Exp(-dt * 4.2);
     }
 
     // =========================================================================

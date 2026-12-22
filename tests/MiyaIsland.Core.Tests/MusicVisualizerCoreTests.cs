@@ -438,9 +438,13 @@ public sealed class MusicVisualizerCoreTests(ITestOutputHelper output)
                                 Assert.True(DesktopCompat.IsFinite(engine.RippleCurrent[i]));
                             break;
                         case VisualizerTheme.Heartbeat:
-                            maxPulses = Math.Max(maxPulses, engine.HeartPulseCount);
-                            for (int i = 0; i < VisualizerLiquidEngine.HeartbeatNodes; i++)
-                                Assert.True(DesktopCompat.IsFinite(engine.HeartPoints[i].X) && DesktopCompat.IsFinite(engine.HeartPoints[i].Y));
+                            maxPulses = Math.Max(maxPulses, engine.HeartPulseCount + engine.HeartPeakCount);
+                            Assert.True(DesktopCompat.IsFinite(engine.HeartHeadX) && DesktopCompat.IsFinite(engine.HeartHeadY));
+                            for (int i = 0; i < engine.HeartSampleCount; i += 4)
+                            {
+                                var pt = engine.SampleHeartbeatPoint(i, w);
+                                Assert.True(DesktopCompat.IsFinite(pt.X) && DesktopCompat.IsFinite(pt.Y));
+                            }
                             break;
                         case VisualizerTheme.Aurora:
                             for (int r = 0; r < VisualizerLiquidEngine.AuroraRibbonCount; r++)
@@ -477,7 +481,9 @@ public sealed class MusicVisualizerCoreTests(ITestOutputHelper output)
                 }
                 else if (theme == VisualizerTheme.Heartbeat)
                 {
-                    Assert.True(maxPulses > 0, $"Heartbeat should emit travelling pulses on beats ({surface})");
+                    Assert.True(maxPulses > 0, $"Heartbeat should emit scanning ECG waves and peak blooms on beats ({surface})");
+                    Assert.True(VisualizerLiquidEngine.EvaluateEcg(0.36) > 0.8, "Heartbeat ECG R-peak should rise cleanly");
+                    Assert.True(VisualizerLiquidEngine.EvaluateEcg(0.445) < -0.15, "Heartbeat ECG S-dip should dip below baseline");
                 }
                 else if (theme == VisualizerTheme.Spectrum)
                 {

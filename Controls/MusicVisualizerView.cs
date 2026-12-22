@@ -17,7 +17,7 @@ namespace MiyaIsland.Controls;
 ///   1) Soft volume layer (DrawingVisual + GPU BlurEffect) for translucent glass-interior colour flow;
 ///   2) Edge bevel refraction layer (expanded soft drawing clipped to an EvenOdd annular rim);
 ///   3) Crisp detail layer (meniscus highlights, bubbles, 2D wave-equation refraction bitmap,
-///      jelly core, aurora rays, elastic liquid spectrum silhouette + flinging droplets, inner glow).
+///      scanning liquid-glass ECG filament, aurora rays, elastic liquid spectrum silhouette + flinging droplets, inner glow).
 /// Reuses pooled brushes/pens/buffers and unhooks CompositionTarget.Rendering once settled or hidden.
 /// </summary>
 public sealed class MusicVisualizerView : FrameworkElement
@@ -33,6 +33,7 @@ public sealed class MusicVisualizerView : FrameworkElement
     private readonly VisualizerDemoSignal _demo = new();
     private readonly VisualizerLiquidEngine _engine = new();
     private readonly DrawPool _pool = new();
+    private readonly VisualizerLiquidEngine.Vec2[] _ecgRunBuf = new VisualizerLiquidEngine.Vec2[64];
 
     private readonly VisualCollection _visuals;
     private readonly ContainerVisual _rootVisual = new();
@@ -776,60 +777,259 @@ public sealed class MusicVisualizerView : FrameworkElement
     }
 
     // =========================================================================
-    // 5. 脉动 Heartbeat — springy jelly core + travelling pulses
+    // 5. 脉动 Heartbeat — liquid-glass scanning ECG with silky C1 spline & fading afterglow
     // =========================================================================
 
     private void RenderHeartbeatSoft(DrawingContext dc, in RenderCtx ctx)
     {
         var e = ctx.Engine;
-        double w = ctx.W, s = ctx.SoftScale;
+        int n = e.HeartSampleCount;
+        if (n < 4) return;
+        double w = ctx.W, h = ctx.H, s = ctx.SoftScale;
         var p = ctx.Palette;
-        double cx = e.HeartCenterX, cy = e.HeartCenterY, R = e.HeartRadius;
+        bool lt = p.IsLightSurface;
+        double act = e.HeartActivity;
+        double lyr = ctx.IsLyrics ? 0.68 : 1.0;
+        double baseY = e.HeartBaseY;
+        double trailDur = e.HeartTrailDuration;
         double rms = DesktopCompat.Clamp((ctx.Frame.Bass * 0.45 + ctx.Frame.Mid * 0.35 + ctx.Frame.Treble * 0.20) * 1.15, 0, 1.2);
 
-        DrawEllipticalGlow(dc, w * 0.5, cy, w * 0.55, Math.Max(4.0, R * 1.1), p.Primary, (0.12 + 0.12 * rms * ctx.Amp) * s, 0.50, p.IsLightSurface);
+        var mistCol = lt ? Mix(p.Glow, WhiteRgb, 0.22) : p.Primary;
+        DrawEllipticalGlow(
+            dc, w * 0.5, baseY, w * 0.56, Math.Max(8.0, h * 0.26),
+            mistCol, (0.08 + 0.11 * rms * ctx.Amp) * (0.25 + 0.75 * act) * s * lyr, 0.50, lt);
 
-        double haloR = Math.Max(4.0, R * (2.6 + 1.2 * e.HeartGlow));
-        DrawEllipticalGlow(dc, cx, cy, haloR * 1.5, haloR, p.Secondary, (0.42 + 0.30 * e.HeartGlow) * s, 0.45, p.IsLightSurface);
-
-        for (int i = 0; i < e.HeartPulseCount; i++)
+        for (int i = 0; i < e.HeartPeakCount; i++)
         {
-            var pu = e.HeartPulses[i];
-            double ez = 1.0 - Math.Pow(1.0 - pu.Life, 3.0);
-            double a = (1.0 - pu.Life) * 0.50 * pu.Strength * s;
-            double pr = Math.Max(2.0, R * (1.4 - 0.4 * pu.Life));
-            var col = Mix(p.Primary, p.Secondary, pu.Life);
-            DrawGlow(dc, cx - ez * w * 0.6, cy, pr, col, a, 0.42, p.IsLightSurface);
-            DrawGlow(dc, cx + ez * w * 0.6, cy, pr, col, a, 0.42, p.IsLightSurface);
+            var pk = e.HeartPeaks[i];
+            double a = Math.Pow(1.0 - pk.Life, 1.9) * (lt ? 0.30 : 0.42) * Math.Min(1.15, pk.Strength) * s * lyr;
+            if (a <= 0.004) continue;
+            var pc = lt ? Mix(Mix(p.Glow, p.Secondary, pk.Life * 0.5), WhiteRgb, 0.26) : Mix(p.Glow, p.Primary, pk.Life);
+            DrawGlow(dc, pk.X, pk.Y, Math.Max(h * 0.36, 16.0) * (1.0 + 0.35 * pk.Life), pc, a, 0.45, lt);
+        }
+
+        const int buckets = 20;
+        int maxK = (int)Math.Floor(n * 0.84);
+        int step = Math.Max(2, (int)Math.Ceiling((double)maxK / buckets));
+        for (int k0 = 0; k0 < maxK; k0 += step)
+        {
+            int k1 = Math.Min(maxK, k0 + step);
+            int km = (k0 + k1) >> 1;
+            int midIdx = (e.HeartLastIndex - km + n * 2) % n;
+            double age = e.HeartAge[midIdx];
+            if (age >= trailDur) continue;
+            double f = Math.Pow(DesktopCompat.Clamp(1.0 - age / trailDur, 0.0, 1.0), 1.75);
+            if (f < 0.012) continue;
+
+            var segGeo = BuildHeartbeatBucketGeometry(e, w, k0, k1, maxK, trailDur, act);
+            if (segGeo is null) continue;
+
+            double st = e.HeartStrength[midIdx];
+            var baseCol = Mix(p.Secondary, Mix(p.Primary, p.Glow, 0.62), f);
+            var col = lt ? Mix(baseCol, WhiteRgb, 0.24) : baseCol;
+            double alpha = ((lt ? 0.13 : 0.24) + (lt ? 0.14 : 0.28) * st) * f * s * lyr;
+            double thick = Math.Max(3.5, h * 0.072) * (0.48 + 0.68 * f);
+            var cap = k0 == 0 ? PenLineCap.Round : PenLineCap.Flat;
+            dc.DrawGeometry(null, _pool.Pen(_pool.Solid(Rgba(col, alpha)), thick, cap), segGeo);
+        }
+
+        if (act > 0.02)
+        {
+            double hr = Math.Max(11.0, h * (0.22 + 0.12 * e.HeartGlow));
+            DrawEllipticalGlow(
+                dc, e.HeartHeadX, e.HeartHeadY, hr * 1.45, hr,
+                Mix(p.Glow, WhiteRgb, lt ? 0.42 : 0.32),
+                ((lt ? 0.28 : 0.42) + (lt ? 0.22 : 0.32) * e.HeartGlow) * act * s * lyr,
+                0.42, lt);
         }
     }
 
     private void RenderHeartbeatCrisp(DrawingContext dc, in RenderCtx ctx)
     {
         var e = ctx.Engine;
+        int n = e.HeartSampleCount;
+        if (n < 4) return;
+        double w = ctx.W, h = ctx.H, ws = ctx.WhiteScale;
         var p = ctx.Palette;
-        double cx = e.HeartCenterX, cy = e.HeartCenterY, R = e.HeartRadius;
-        if (R <= 1) return;
+        bool lt = p.IsLightSurface;
+        double act = e.HeartActivity;
+        double lyr = ctx.IsLyrics ? 0.72 : 1.0;
+        double baseY = e.HeartBaseY;
+        double trailDur = e.HeartTrailDuration;
 
-        double coreAlpha = ctx.IsLyrics ? 0.72 : 1.0;
-        var jellyGeo = BuildClosedSmoothLoop(e.HeartPoints, VisualizerLiquidEngine.HeartbeatNodes);
-        var coreBrush = _pool.Radial3(
-            new Point(cx, cy), new Point(cx - R * 0.30, cy - R * 0.35), R * 1.6, R * 1.6,
-            Rgba(Mix(p.Glow, WhiteRgb, 0.40 * ctx.WhiteScale), 0.94 * coreAlpha), 0.0,
-            Rgba(p.Primary, 0.88 * coreAlpha), 0.45,
-            Rgba(p.Secondary, 0.80 * coreAlpha), 1.0);
-        var rimPen = _pool.Pen(_pool.Solid(Rgba(WhiteRgb, 0.20 * ctx.WhiteScale)), 0.8);
-        dc.DrawGeometry(coreBrush, rimPen, jellyGeo);
+        // Whisper-soft translucent center baseline
+        var baseBrush = _pool.Linear3(
+            new Point(0, 0), new Point(w, 0),
+            Rgba(p.Glow, 0), 0.0,
+            Rgba(lt ? p.Glow : WhiteRgb, 0.055 * (0.3 + 0.7 * act) * lyr * ws), 0.5,
+            Rgba(p.Secondary, 0), 1.0);
+        dc.DrawRectangle(baseBrush, null, new Rect(0, baseY - 0.5, w, 1.0));
 
-        // Top-left glossy specular highlight on jelly core
-        double hx = cx - R * 0.28 * e.HeartScaleX.X;
-        double hy = cy - R * 0.42 * e.HeartScaleY.X;
-        DrawEllipticalGlow(dc, hx, hy, R * 0.55, R * 0.25, WhiteRgb, 0.56 * ctx.WhiteScale * coreAlpha, 0.40, true);
+        // Tapered 3-pass translucent liquid-glass ribbon (outer halo -> translucent body -> pearlescent head core)
+        const int buckets = 24;
+        int maxK = (int)Math.Floor(n * 0.84);
+        int step = Math.Max(2, (int)Math.Ceiling((double)maxK / buckets));
+        for (int k0 = 0; k0 < maxK; k0 += step)
+        {
+            int k1 = Math.Min(maxK, k0 + step);
+            int km = (k0 + k1) >> 1;
+            int midIdx = (e.HeartLastIndex - km + n * 2) % n;
+            double age = e.HeartAge[midIdx];
+            if (age >= trailDur) continue;
+            double f = Math.Pow(DesktopCompat.Clamp(1.0 - age / trailDur, 0.0, 1.0), 1.75);
+            if (f < 0.012) continue;
 
-        // Bottom-right subsurface bounce highlight
-        double bx = cx + R * 0.20;
-        double by = cy + R * 0.60 * e.HeartScaleY.X;
-        DrawEllipticalGlow(dc, bx, by, R * 0.45, R * 0.14, Mix(p.Glow, WhiteRgb, 0.5), 0.25 * ctx.WhiteScale * coreAlpha, 0.40, true);
+            var segGeo = BuildHeartbeatBucketGeometry(e, w, k0, k1, maxK, trailDur, act);
+            if (segGeo is null) continue;
+
+            var cap = k0 == 0 ? PenLineCap.Round : PenLineCap.Flat;
+
+            // Pass 1: feathery pastel aura
+            var haloCol = lt ? Mix(Mix(p.Secondary, p.Glow, f), WhiteRgb, 0.18) : Mix(p.Secondary, p.Glow, f);
+            dc.DrawGeometry(null, _pool.Pen(_pool.Solid(Rgba(haloCol, (lt ? 0.13 : 0.26) * f * lyr)), 2.0 + (lt ? 4.6 : 4.8) * f, cap), segGeo);
+
+            // Pass 2: translucent liquid body
+            var bodyCol = lt
+                ? Mix(Mix(p.Primary, p.Glow, 0.35 + 0.65 * f), WhiteRgb, 0.26)
+                : Mix(Mix(p.Secondary, p.Glow, 0.35 + 0.65 * f), WhiteRgb, 0.14 * ws);
+            dc.DrawGeometry(null, _pool.Pen(_pool.Solid(Rgba(bodyCol, (lt ? 0.32 : 0.52) * f * lyr)), (lt ? 0.90 : 0.95) + (lt ? 1.80 : 1.85) * f, cap), segGeo);
+
+            // Pass 3: luminous pearlescent highlight filament near fresh head
+            double pf = Math.Pow(f, 1.3);
+            var pearlCol = Mix(p.Glow, WhiteRgb, lt ? 0.74 : 0.80 * ws);
+            double pearlAlpha = (lt ? 0.58 : 0.82) * pf * lyr * ws;
+            if (pearlAlpha > 0.008)
+                dc.DrawGeometry(null, _pool.Pen(_pool.Solid(Rgba(pearlCol, pearlAlpha)), 0.55 + 0.95 * f, cap), segGeo);
+        }
+
+        // Multi-layered leading liquid-light droplet
+        if (act > 0.02)
+        {
+            double r = DesktopCompat.Clamp(h * 0.046, 1.8, 3.2) * (1.0 + 0.24 * e.HeartGlow);
+            DrawGlow(dc, e.HeartHeadX, e.HeartHeadY, r * 4.5, Mix(p.Glow, WhiteRgb, lt ? 0.45 : 0.52),
+                ((lt ? 0.36 : 0.52) + (lt ? 0.20 : 0.28) * e.HeartGlow) * act * lyr, 0.36, lt);
+            DrawGlow(dc, e.HeartHeadX, e.HeartHeadY, r * 1.9, WhiteRgb,
+                (lt ? 0.62 : 0.82) * act * lyr * ws, 0.35, true);
+            dc.DrawEllipse(_pool.Solid(Rgba(WhiteRgb, (lt ? 0.82 : 0.95) * act * lyr * ws)), null,
+                new Point(e.HeartHeadX, e.HeartHeadY), r * 0.78, r * 0.78);
+        }
+    }
+
+    private StreamGeometry? BuildHeartbeatBucketGeometry(
+        VisualizerLiquidEngine e,
+        double w,
+        int k0,
+        int k1,
+        int maxK,
+        double trailDur,
+        double act)
+    {
+        int n = e.HeartSampleCount;
+        StreamGeometry? geo = null;
+        StreamGeometryContext? sctx = null;
+        int runCount = 0;
+
+        void FlushRun()
+        {
+            if (runCount < 2)
+            {
+                runCount = 0;
+                return;
+            }
+            if (geo is null)
+            {
+                geo = new StreamGeometry();
+                sctx = geo.Open();
+            }
+            sctx!.BeginFigure(new Point(_ecgRunBuf[0].X, _ecgRunBuf[0].Y), isFilled: false, isClosed: false);
+            for (int i = 1; i < runCount - 1; i++)
+            {
+                double mx = (_ecgRunBuf[i].X + _ecgRunBuf[i + 1].X) * 0.5;
+                double my = (_ecgRunBuf[i].Y + _ecgRunBuf[i + 1].Y) * 0.5;
+                sctx.QuadraticBezierTo(new Point(_ecgRunBuf[i].X, _ecgRunBuf[i].Y), new Point(mx, my), isStroked: true, isSmoothJoin: true);
+            }
+            sctx.LineTo(new Point(_ecgRunBuf[runCount - 1].X, _ecgRunBuf[runCount - 1].Y), isStroked: true, isSmoothJoin: true);
+            runCount = 0;
+        }
+
+        bool TryGetPoint(int k, out int idx, out VisualizerLiquidEngine.Vec2 pt)
+        {
+            if (k < 0)
+            {
+                if (act > 0.01 && e.HeartAge[e.HeartLastIndex] < trailDur)
+                {
+                    idx = e.HeartLastIndex;
+                    pt = new VisualizerLiquidEngine.Vec2(e.HeartHeadX, e.HeartHeadY);
+                    return true;
+                }
+                idx = -1;
+                pt = default;
+                return false;
+            }
+            if (k > maxK)
+            {
+                idx = -1;
+                pt = default;
+                return false;
+            }
+            idx = (e.HeartLastIndex - k + n * 2) % n;
+            if (e.HeartAge[idx] >= trailDur)
+            {
+                idx = -1;
+                pt = default;
+                return false;
+            }
+            pt = e.SampleHeartbeatPoint(idx, w);
+            return true;
+        }
+
+        bool hasPre = TryGetPoint(k0 - 1, out int preIdx, out var prePt);
+        bool hasFirst = TryGetPoint(k0, out int firstIdx, out var firstPt);
+        if (hasPre && hasFirst && firstIdx <= preIdx)
+        {
+            _ecgRunBuf[runCount++] = k0 == 0
+                ? prePt
+                : new VisualizerLiquidEngine.Vec2((prePt.X + firstPt.X) * 0.5, (prePt.Y + firstPt.Y) * 0.5);
+        }
+
+        int prevIdx = hasFirst ? firstIdx : -1;
+        for (int k = k0; k <= k1; k++)
+        {
+            if (!TryGetPoint(k, out int idx, out var pt))
+            {
+                FlushRun();
+                prevIdx = -1;
+                continue;
+            }
+            if (prevIdx >= 0 && idx > prevIdx)
+            {
+                FlushRun();
+            }
+            if (runCount >= _ecgRunBuf.Length - 1)
+            {
+                var carry = _ecgRunBuf[runCount - 1];
+                FlushRun();
+                _ecgRunBuf[runCount++] = carry;
+            }
+            if (k == k1 && runCount > 0)
+            {
+                var prev = _ecgRunBuf[runCount - 1];
+                _ecgRunBuf[runCount++] = new VisualizerLiquidEngine.Vec2((prev.X + pt.X) * 0.5, (prev.Y + pt.Y) * 0.5);
+            }
+            else
+            {
+                _ecgRunBuf[runCount++] = pt;
+            }
+            prevIdx = idx;
+        }
+
+        FlushRun();
+        if (sctx is not null)
+        {
+            sctx.Close();
+            geo!.Freeze();
+        }
+        return geo;
     }
 
     // =========================================================================
@@ -1130,28 +1330,6 @@ public sealed class MusicVisualizerView : FrameworkElement
         return geo;
     }
 
-    private static StreamGeometry BuildClosedSmoothLoop(VisualizerLiquidEngine.Vec2[] pts, int count)
-    {
-        var geo = new StreamGeometry();
-        using (var ctx = geo.Open())
-        {
-            var last = pts[count - 1];
-            var first = pts[0];
-            ctx.BeginFigure(new Point((last.X + first.X) * 0.5, (last.Y + first.Y) * 0.5), isFilled: true, isClosed: true);
-            for (int i = 0; i < count; i++)
-            {
-                var a = pts[i];
-                var b = pts[(i + 1) % count];
-                ctx.QuadraticBezierTo(
-                    new Point(a.X, a.Y),
-                    new Point((a.X + b.X) * 0.5, (a.Y + b.Y) * 0.5),
-                    isStroked: true, isSmoothJoin: true);
-            }
-        }
-        geo.Freeze();
-        return geo;
-    }
-
     private static void AppendSmoothTo(StreamGeometryContext ctx, VisualizerLiquidEngine.Vec2[] pts, int count, bool isStroked)
     {
         for (int i = 1; i < count - 1; i++)
@@ -1276,7 +1454,7 @@ public sealed class MusicVisualizerView : FrameworkElement
             return b;
         }
 
-        public Pen Pen(Brush brush, double thickness)
+        public Pen Pen(Brush brush, double thickness, PenLineCap cap = PenLineCap.Round)
         {
             Pen p;
             if (_penIdx < _pens.Count)
@@ -1284,10 +1462,12 @@ public sealed class MusicVisualizerView : FrameworkElement
                 p = _pens[_penIdx++];
                 p.Brush = brush;
                 p.Thickness = thickness;
+                p.StartLineCap = cap;
+                p.EndLineCap = cap;
             }
             else
             {
-                p = new Pen(brush, thickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
+                p = new Pen(brush, thickness) { StartLineCap = cap, EndLineCap = cap, LineJoin = PenLineJoin.Round };
                 _pens.Add(p);
                 _penIdx++;
             }
