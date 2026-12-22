@@ -215,6 +215,15 @@ public sealed class MusicVisualizerWindowsTests(ITestOutputHelper output)
                 var options = new VisualizerRenderOptions(true, VisualizerTheme.Aurora, VisualizerColorMode.Theme, "#FF8B7CFF", 1.0, 1.0, 0.72, 0.72, 45);
                 view.Configure(options, glass, isActive: true, useDemoSignal: false);
 
+                // Ensure WPF Loaded has fired so AudioWoke is subscribed and _canWakeFromAudio is armed.
+                var loadedFrame = new System.Windows.Threading.DispatcherFrame();
+                window.Dispatcher.BeginInvoke(
+                    System.Windows.Threading.DispatcherPriority.Loaded,
+                    new Action(() => loadedFrame.Continue = false));
+                System.Windows.Threading.Dispatcher.PushFrame(loadedFrame);
+                Assert.True(view.IsLoaded);
+                Assert.True(view.IsAudioAcquired);
+
                 // Invoke AudioWoke from a non-UI thread (exact NAudio CaptureThread scenario).
                 Exception? bgException = null;
                 var bg = new Thread(() =>
@@ -226,12 +235,13 @@ public sealed class MusicVisualizerWindowsTests(ITestOutputHelper output)
                 Assert.True(bg.Join(TimeSpan.FromSeconds(5)));
                 Assert.Null(bgException);
 
-                // Pump Dispatcher so BeginInvoke wake handler executes and starts render loop cleanly.
-                var frame = new System.Windows.Threading.DispatcherFrame();
+                // Pump Normal priority (higher than Render=7) so BeginInvoke wake handler executes
+                // and starts the render loop without yet running a silent CI CompositionTarget.Rendering tick.
+                var wakeFrame = new System.Windows.Threading.DispatcherFrame();
                 window.Dispatcher.BeginInvoke(
-                    System.Windows.Threading.DispatcherPriority.Background,
-                    new Action(() => frame.Continue = false));
-                System.Windows.Threading.Dispatcher.PushFrame(frame);
+                    System.Windows.Threading.DispatcherPriority.Normal,
+                    new Action(() => wakeFrame.Continue = false));
+                System.Windows.Threading.Dispatcher.PushFrame(wakeFrame);
 
                 Assert.True(view.IsRendering, "View should wake and start rendering after background AudioWoke signal");
                 var diag = service.GetDiagnostics();
