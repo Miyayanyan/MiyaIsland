@@ -584,6 +584,33 @@ public sealed class MusicVisualizerCoreTests(ITestOutputHelper output)
         }
     }
 
+    [Fact]
+    public void PushPcmBytesDetectsMultiChannelSurroundAndMarksHasLocalAudioImmediately()
+    {
+        var analyzer = new AudioSpectrumAnalyzer(48000);
+        const int frames = 1024;
+        const int channels = 8; // 7.1 surround headset with stereo audio only on FL/FR
+        var bytes = new byte[frames * channels * 4];
+        int offset = 0;
+        for (int f = 0; f < frames; f++)
+        {
+            float sample = 0.08f * (float)Math.Sin(2.0 * Math.PI * 320.0 * f / 48000.0);
+            for (int c = 0; c < channels; c++)
+            {
+                float s = c < 2 ? sample : 0f;
+                Buffer.BlockCopy(BitConverter.GetBytes(s), 0, bytes, offset, 4);
+                offset += 4;
+            }
+        }
+
+        bool audible = analyzer.PushPcmBytes(bytes, bytes.Length, 32, channels, 48000, isIeeeFloat: true);
+        Assert.True(audible);
+        // Must report HasLocalAudio immediately even before the first UI Step() runs.
+        Assert.True(analyzer.HasLocalAudio);
+        Assert.True(analyzer.LatestChunkRms > 0.01f);
+        Assert.True(analyzer.LatestChunkPeak > 0.05f);
+    }
+
     private static void PushSine(AudioSpectrumAnalyzer analyzer, double frequencyHz, float amplitude, double durationSeconds)
     {
         const int sr = 48000;

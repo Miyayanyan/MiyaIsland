@@ -164,6 +164,86 @@ public sealed class MusicVisualizerWindowsTests(ITestOutputHelper output)
         });
     }
 
+    [Fact]
+    public void BackgroundAudioWokeNeverThrowsCrossThreadAndRenderDeviceSelectionPrefersActiveOutput()
+    {
+        // Verify multi-device render endpoint selection logic (never fabricates on all-silent remote playback).
+        var allSilent = new (string Id, string Name, float Peak)[]
+        {
+            ("dev-default", "Speakers", 0f),
+            ("dev-usb", "USB DAC", 0f)
+        };
+        Assert.Equal("dev-default", AudioVisualizerService.SelectBestRenderDeviceId("dev-default", 0f, allSilent));
+
+        var otherActive = new (string Id, string Name, float Peak)[]
+        {
+            ("dev-default", "Monitor HDMI", 0f),
+            ("dev-headset", "USB Headset", 0.18f)
+        };
+        Assert.Equal("dev-headset", AudioVisualizerService.SelectBestRenderDeviceId("dev-default", 0f, otherActive));
+
+        var defaultActive = new (string Id, string Name, float Peak)[]
+        {
+            ("dev-default", "Speakers", 0.09f),
+            ("dev-other", "Virtual Cable", 0.25f)
+        };
+        Assert.Equal("dev-default", AudioVisualizerService.SelectBestRenderDeviceId("dev-default", 0.09f, defaultActive));
+
+        // Verify AudioWoke fired from a background thread (like NAudio's CaptureThread) never throws InvalidOperationException on WPF!
+        RunSta(() =>
+        {
+            using var service = new AudioVisualizerService();
+            var view = new MusicVisualizerView(service) { Surface = VisualizerSurface.MusicPanel };
+            var window = new Window
+            {
+                Width = 300,
+                Height = 120,
+                WindowStyle = WindowStyle.None,
+                ShowInTaskbar = false,
+                AllowsTransparency = true,
+                Background = Brushes.Transparent,
+                Opacity = 0.01,
+                Left = -32000,
+                Top = -32000,
+                Content = view
+            };
+
+            try
+            {
+                window.Show();
+                var glass = GlassPalette.Resolve(new AppearanceSettings { GlassPreset = "Smoke" });
+                var options = new VisualizerRenderOptions(true, VisualizerTheme.Aurora, VisualizerColorMode.Theme, "#FF8B7CFF", 1.0, 1.0, 0.72, 0.72, 45);
+                view.Configure(options, glass, isActive: true, useDemoSignal: false);
+
+                // Invoke AudioWoke from a non-UI thread (exact NAudio CaptureThread scenario).
+                Exception? bgException = null;
+                var bg = new Thread(() =>
+                {
+                    try { service.RaiseAudioWokeForTest(); }
+                    catch (Exception ex) { bgException = ex; }
+                }) { IsBackground = true };
+                bg.Start();
+                Assert.True(bg.Join(TimeSpan.FromSeconds(5)));
+                Assert.Null(bgException);
+
+                // Pump Dispatcher so BeginInvoke wake handler executes and starts render loop cleanly.
+                var frame = new System.Windows.Threading.DispatcherFrame();
+                window.Dispatcher.BeginInvoke(
+                    System.Windows.Threading.DispatcherPriority.Background,
+                    new Action(() => frame.Continue = false));
+                System.Windows.Threading.Dispatcher.PushFrame(frame);
+
+                Assert.True(view.IsRendering, "View should wake and start rendering after background AudioWoke signal");
+                var diag = service.GetDiagnostics();
+                Assert.DoesNotContain("AudioWoke 订阅者异常", diag.RecentLogs);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
     private static byte[] RenderPixels(FrameworkElement element, int width, int height)
     {
         element.Measure(new Size(width, height));

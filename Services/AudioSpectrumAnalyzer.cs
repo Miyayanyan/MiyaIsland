@@ -11,8 +11,9 @@ public sealed class AudioSpectrumAnalyzer
     public const int BandCount = VisualizerFrame.BandCount;
     public const int WaveformCount = VisualizerFrame.WaveformCount;
 
-    // Below -72 dBFS is treated as silence (prevents false movement on DAC noise or remote Spotify Connect).
-    private const float SilenceRmsThreshold = 0.00025f;
+    // Below -80 dBFS is treated as silence (prevents false movement on DAC noise or remote Spotify Connect
+    // while remaining sensitive to quiet desktop playback and multi-channel surround mixes).
+    private const float SilenceRmsThreshold = 0.00010f;
     private const double SilenceGraceSeconds = 0.35;
     private const float SettledEpsilon = 0.002f;
 
@@ -65,8 +66,23 @@ public sealed class AudioSpectrumAnalyzer
         get { lock (_ringLock) return _sampleRate; }
     }
 
-    public bool HasLocalAudio => _state.HasLocalAudio;
-    public bool IsSettled => _state.IsSettled;
+    public bool HasRecentAudio
+    {
+        get { lock (_ringLock) return _silenceElapsed <= SilenceGraceSeconds; }
+    }
+
+    public float LatestChunkRms
+    {
+        get { lock (_ringLock) return _latestChunkRms; }
+    }
+
+    public float LatestChunkPeak
+    {
+        get { lock (_ringLock) return _latestChunkPeak; }
+    }
+
+    public bool HasLocalAudio => _state.HasLocalAudio || HasRecentAudio;
+    public bool IsSettled => _state.IsSettled && !HasRecentAudio;
 
     private void InitFftTables()
     {
@@ -124,31 +140,38 @@ public sealed class AudioSpectrumAnalyzer
         int frames = Math.Min(sampleCount, samples.Length) / channels;
         if (frames <= 0) return false;
 
-        double sumSq = 0;
+        double monoSumSq = 0;
+        double channelSumSq = 0;
         float peak = 0;
 
         lock (_ringLock)
         {
             _sampleRate = Math.Max(8000, sampleRate);
-            float invChannels = 1f / channels;
+            // Compensate downmix gain on 5.1/7.1 headsets where stereo audio lives only on FL/FR channels.
+            float downmixGain = channels > 2 ? (float)(1.0 / Math.Sqrt(channels)) : (1f / channels);
             int idx = 0;
             for (int f = 0; f < frames; f++)
             {
                 float mono = 0;
                 for (int c = 0; c < channels; c++)
-                    mono += samples[idx++];
-                mono *= invChannels;
-                if (!DesktopCompat.IsFinite(mono)) mono = 0;
-
-                float abs = Math.Abs(mono);
-                if (abs > peak) peak = abs;
-                sumSq += mono * mono;
+                {
+                    float s = samples[idx++];
+                    if (!DesktopCompat.IsFinite(s)) s = 0;
+                    float abs = Math.Abs(s);
+                    if (abs > peak) peak = abs;
+                    channelSumSq += s * s;
+                    mono += s;
+                }
+                mono *= downmixGain;
+                monoSumSq += mono * mono;
 
                 _ring[_ringWrite] = mono;
                 _ringWrite = (_ringWrite + 1) & (FftSize - 1);
             }
 
-            float rms = (float)Math.Sqrt(sumSq / frames);
+            float monoRms = (float)Math.Sqrt(monoSumSq / frames);
+            float channelRms = (float)Math.Sqrt(channelSumSq / (frames * channels));
+            float rms = Math.Max(monoRms, channelRms);
             _latestChunkRms = rms;
             _latestChunkPeak = peak;
             bool audible = rms >= SilenceRmsThreshold || peak >= SilenceRmsThreshold * 2.5f;
@@ -171,13 +194,14 @@ public sealed class AudioSpectrumAnalyzer
         int frames = Math.Min(bytesRecorded, buffer.Length) / frameBytes;
         if (frames <= 0) return false;
 
-        double sumSq = 0;
+        double monoSumSq = 0;
+        double channelSumSq = 0;
         float peak = 0;
 
         lock (_ringLock)
         {
             _sampleRate = Math.Max(8000, sampleRate);
-            float invChannels = 1f / channels;
+            float downmixGain = channels > 2 ? (float)(1.0 / Math.Sqrt(channels)) : (1f / channels);
             int offset = 0;
             for (int f = 0; f < frames; f++)
             {
@@ -186,20 +210,22 @@ public sealed class AudioSpectrumAnalyzer
                 {
                     float s = ReadSample(buffer, offset, bitsPerSample, isIeeeFloat);
                     offset += bytesPerSample;
+                    if (!DesktopCompat.IsFinite(s)) s = 0;
+                    float abs = Math.Abs(s);
+                    if (abs > peak) peak = abs;
+                    channelSumSq += s * s;
                     mono += s;
                 }
-                mono *= invChannels;
-                if (!DesktopCompat.IsFinite(mono)) mono = 0;
-
-                float abs = Math.Abs(mono);
-                if (abs > peak) peak = abs;
-                sumSq += mono * mono;
+                mono *= downmixGain;
+                monoSumSq += mono * mono;
 
                 _ring[_ringWrite] = mono;
                 _ringWrite = (_ringWrite + 1) & (FftSize - 1);
             }
 
-            float rms = (float)Math.Sqrt(sumSq / frames);
+            float monoRms = (float)Math.Sqrt(monoSumSq / frames);
+            float channelRms = (float)Math.Sqrt(channelSumSq / (frames * channels));
+            float rms = Math.Max(monoRms, channelRms);
             _latestChunkRms = rms;
             _latestChunkPeak = peak;
             bool audible = rms >= SilenceRmsThreshold || peak >= SilenceRmsThreshold * 2.5f;

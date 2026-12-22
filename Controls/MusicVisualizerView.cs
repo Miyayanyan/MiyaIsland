@@ -62,8 +62,9 @@ public sealed class MusicVisualizerView : FrameworkElement
     private bool _active;
     private bool _useDemoSignal;
     private bool _acquired;
-    private bool _rendering;
-    private bool _wakeQueued;
+    private volatile bool _rendering;
+    private volatile bool _canWakeFromAudio;
+    private int _wakePending;
     private bool _manualTestMode;
     private bool _snapshotPending;
     private bool _hasDrawnContent;
@@ -157,6 +158,7 @@ public sealed class MusicVisualizerView : FrameworkElement
     internal void RenderSnapshotForTest(VisualizerFrame frame, VisualizerRenderOptions options, VisualizerPalette palette)
     {
         _manualTestMode = true;
+        _canWakeFromAudio = false;
         StopRenderLoop();
         ReleaseAudio();
         _options = options;
@@ -209,6 +211,7 @@ public sealed class MusicVisualizerView : FrameworkElement
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
+        _canWakeFromAudio = false;
         _service.AudioWoke -= OnServiceAudioWoke;
         _service.CoverColorsChanged -= OnCoverColorsChanged;
         StopRenderLoop();
@@ -229,12 +232,21 @@ public sealed class MusicVisualizerView : FrameworkElement
 
     private void OnServiceAudioWoke()
     {
-        if (_manualTestMode || _useDemoSignal || _rendering || _wakeQueued) return;
-        if (!ShouldAcquireAudio()) return;
-        _wakeQueued = true;
-        Dispatcher.BeginInvoke(new Action(() =>
+        // AudioWoke is raised from NAudio's background WASAPI capture thread.
+        // Never touch WPF DependencyProperties (IsLoaded/IsVisible) before marshaling to Dispatcher!
+        if (!_canWakeFromAudio || _rendering) return;
+        if (Interlocked.CompareExchange(ref _wakePending, 1, 0) != 0) return;
+
+        var dispatcher = Dispatcher;
+        if (dispatcher is null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
         {
-            _wakeQueued = false;
+            Interlocked.Exchange(ref _wakePending, 0);
+            return;
+        }
+
+        dispatcher.BeginInvoke(new Action(() =>
+        {
+            Interlocked.Exchange(ref _wakePending, 0);
             if (ShouldAcquireAudio() && !_rendering)
                 StartRenderLoop();
         }));
@@ -265,9 +277,16 @@ public sealed class MusicVisualizerView : FrameworkElement
 
     private void ReconcileLifecycle()
     {
-        if (_manualTestMode) return;
+        if (_manualTestMode)
+        {
+            _canWakeFromAudio = false;
+            return;
+        }
 
-        if (ShouldAcquireAudio()) AcquireAudio();
+        bool canAcquire = ShouldAcquireAudio();
+        _canWakeFromAudio = canAcquire;
+
+        if (canAcquire) AcquireAudio();
         else ReleaseAudio();
 
         if (!ShouldAnimate())

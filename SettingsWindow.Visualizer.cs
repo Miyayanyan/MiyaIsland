@@ -19,6 +19,8 @@ public partial class SettingsWindow
     private IslandText? _previewCaption;
     private IslandText? _previewStatus;
     private Button? _previewDemoButton;
+    private IslandText? _diagSummary;
+    private IslandText? _diagLogs;
     private DispatcherTimer? _previewStatusTimer;
     private VisualizerSurface _previewSurface = VisualizerSurface.MusicPanel;
     private bool _previewDemoMode;
@@ -40,6 +42,8 @@ public partial class SettingsWindow
         _previewCaption = null;
         _previewStatus = null;
         _previewDemoButton = null;
+        _diagSummary = null;
+        _diagLogs = null;
     }
 
     partial void BuildVisualizerPage()
@@ -110,6 +114,8 @@ public partial class SettingsWindow
             Refresh();
         }, "Button.Ghost"));
 
+        BuildVisualizerDiagnosticsSection(Section("音频捕获诊断"));
+
         _previewStatusTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         _previewStatusTimer.Tick += (_, _) => UpdateVisualizerPreviewStatus();
         _previewStatusTimer.Start();
@@ -169,7 +175,7 @@ public partial class SettingsWindow
 
         // Surface selector + status badge + demo toggle bar.
         var bar = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
-        var segments = new UniformGrid { Columns = 3, Width = 216, VerticalAlignment = VerticalAlignment.Center };
+        var segments = new UniformGrid { Columns = 3, Width = 240, VerticalAlignment = VerticalAlignment.Center };
         foreach (var (name, surface) in new[]
                  { ("主岛", VisualizerSurface.MainIsland), ("音乐面板", VisualizerSurface.MusicPanel), ("悬浮歌词", VisualizerSurface.FloatingLyrics) })
         {
@@ -308,16 +314,79 @@ public partial class SettingsWindow
         UpdateVisualizerPreviewStatus();
     }
 
+    private void BuildVisualizerDiagnosticsSection(StackPanel panel)
+    {
+        _diagSummary = Label("正在读取 WASAPI 捕获状态…", "Brush.Ink2");
+        _diagSummary.FontSize = 12;
+        _diagSummary.TextWrapping = TextWrapping.Wrap;
+        _diagSummary.Margin = new Thickness(0, 2, 0, 6);
+        panel.Children.Add(_diagSummary);
+
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+        var restartBtn = ActionButton("重新检测音频设备", () =>
+        {
+            AudioVisualizerService.Shared.ForceRestartCapture();
+            UpdateVisualizerPreviewStatus();
+        }, "Button.Glass");
+        restartBtn.Height = 28;
+        actions.Children.Add(restartBtn);
+
+        var copyBtn = ActionButton("复制诊断信息", () =>
+        {
+            try
+            {
+                var d = AudioVisualizerService.Shared.GetDiagnostics();
+                string text = FormatDiagnosticsSummary(d) + "\r\n--- 日志 ---\r\n" + d.RecentLogs;
+                System.Windows.Clipboard.SetText(text);
+            }
+            catch { }
+        }, "Button.Ghost");
+        copyBtn.Height = 28;
+        copyBtn.Margin = new Thickness(8, 0, 0, 0);
+        actions.Children.Add(copyBtn);
+        panel.Children.Add(actions);
+
+        _diagLogs = Label("", "Brush.Ink3");
+        _diagLogs.FontSize = 11.5;
+        _diagLogs.TextWrapping = TextWrapping.Wrap;
+        _diagLogs.Margin = new Thickness(0, 2, 0, 0);
+        panel.Children.Add(_diagLogs);
+    }
+
+    private static string FormatDiagnosticsSummary(VisualizerDiagnostics d)
+    {
+        string state = d.IsCapturing ? (d.HasLocalAudio ? "运行中（检测到本机音频）" : "运行中（当前静音）") : "未运行";
+        string devTag = d.IsUsingDefaultDevice ? "默认" : $"自动切换 · 默认: {d.DefaultDeviceName}";
+        string cbAge = d.LastCallbackAgeMs < 0 ? "尚未收到" : $"{d.LastCallbackAgeMs} ms 前";
+        double dbfs = d.LatestRms > 1e-6f ? 20.0 * Math.Log10(d.LatestRms) : -120.0;
+        string summary =
+            $"状态：{state} ｜ 活跃视图：{d.ActiveConsumerCount}\n" +
+            $"设备：{d.DeviceName}（{devTag}，共 {d.ActiveRenderDeviceCount} 个播放设备）\n" +
+            $"格式：{d.WaveFormatSummary}\n" +
+            $"回调：{d.DataCallbacks} 次（有声 {d.AudibleCallbacks}，{d.BytesReceived / 1024.0:F0} KB，最近 {cbAge}）\n" +
+            $"电平：RMS {d.LatestRms:F5}（{dbfs:F1} dBFS）｜ 峰值 {d.LatestPeak:F4} ｜ 设备表头 {d.DeviceMeterPeak:F4}";
+        if (!string.IsNullOrEmpty(d.LastError))
+            summary += $"\n最近异常：{d.LastError}";
+        return summary;
+    }
+
     private void UpdateVisualizerPreviewStatus()
     {
-        if (_previewStatus is null) return;
-        bool mediaPlaying = (Application.Current as App)?.IsMediaPlaying == true;
-        var theme = _settings.VisualizerThemeFor(_previewSurface);
-        if (theme == VisualizerTheme.Off)
+        if (_previewStatus is not null)
         {
-            _previewStatus.Text = "当前场景已关闭";
-            return;
+            bool mediaPlaying = (Application.Current as App)?.IsMediaPlaying == true;
+            var theme = _settings.VisualizerThemeFor(_previewSurface);
+            _previewStatus.Text = theme == VisualizerTheme.Off
+                ? "当前场景已关闭"
+                : AudioVisualizerService.Shared.DescribeStatus(mediaPlaying, _previewDemoMode);
         }
-        _previewStatus.Text = AudioVisualizerService.Shared.DescribeStatus(mediaPlaying, _previewDemoMode);
+
+        if (_diagSummary is not null)
+        {
+            var d = AudioVisualizerService.Shared.GetDiagnostics();
+            _diagSummary.Text = FormatDiagnosticsSummary(d);
+            if (_diagLogs is not null)
+                _diagLogs.Text = string.IsNullOrWhiteSpace(d.RecentLogs) ? "暂无采集日志" : d.RecentLogs;
+        }
     }
 }
