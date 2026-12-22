@@ -103,4 +103,44 @@ public sealed class AppearanceSettings
     public double? FloatingLyricsTop { get; set; }
     // 悬浮歌词胶囊宽度（拖两端改变，高度不变）；560 是原来的固定宽度。
     public double FloatingLyricsWidth { get; set; } = 560;
+
+    // 音乐可视化配置：主岛、展开音乐面板、悬浮歌词各自独立选择主题。
+    public bool VisualizerEnabled { get; set; } = true;
+    public string VisualizerIslandTheme { get; set; } = "Ocean";
+    public string VisualizerMusicPanelTheme { get; set; } = "Aurora";
+    public string VisualizerLyricsTheme { get; set; } = "Serenity";
+    public string VisualizerColorMode { get; set; } = "AlbumCover";
+    public string VisualizerCustomColor { get; set; } = "#FF8B7CFF";
+    public double VisualizerAmplitude { get; set; } = 100;
+    public double VisualizerSpeed { get; set; } = 100;
+    public double VisualizerOpacity { get; set; } = 65;
+    public double VisualizerSmoothing { get; set; } = 72;
+
+    public bool CanAnimateVisualizer() => VisualizerEnabled && !ReduceMotion && !QuietMode;
+
+    public VisualizerTheme VisualizerThemeFor(VisualizerSurface surface) => surface switch
+    {
+        VisualizerSurface.MainIsland => VisualizerCatalog.ParseTheme(VisualizerIslandTheme, VisualizerTheme.Ocean),
+        VisualizerSurface.MusicPanel => VisualizerCatalog.ParseTheme(VisualizerMusicPanelTheme, VisualizerTheme.Aurora),
+        VisualizerSurface.FloatingLyrics => VisualizerCatalog.ParseTheme(VisualizerLyricsTheme, VisualizerTheme.Serenity),
+        _ => VisualizerCatalog.ParseTheme(VisualizerMusicPanelTheme, VisualizerTheme.Aurora)
+    };
+
+    public int VisualizerFps() => ReduceMotion ? 0 : GlassQuality switch
+    {
+        "High" => 60,
+        "Eco" => 30,
+        _ => 45
+    };
+
+    public VisualizerRenderOptions VisualizerOptionsFor(VisualizerSurface surface, VisualizerTheme? themeOverride = null) => new(
+        Enabled: CanAnimateVisualizer(),
+        Theme: themeOverride ?? VisualizerThemeFor(surface),
+        ColorMode: VisualizerCatalog.ParseColorMode(VisualizerColorMode),
+        CustomColor: VisualizerCatalog.NormalizeHexColor(VisualizerCustomColor),
+        Amplitude: DesktopCompat.Clamp(VisualizerAmplitude, 20, 200) / 100.0,
+        Speed: DesktopCompat.Clamp(VisualizerSpeed, 30, 200) / 100.0,
+        Opacity: DesktopCompat.Clamp(VisualizerOpacity, 10, 100) / 100.0,
+        Smoothing: DesktopCompat.Clamp(VisualizerSmoothing, 10, 95) / 100.0,
+        TargetFps: VisualizerFps());
 }

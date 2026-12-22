@@ -20,6 +20,7 @@ public partial class App : Application
     private System.Drawing.Icon? _trayIcon;
     internal bool PreparingRemoval { get; set; }
     internal bool TransferInUse => _island?.TransferBusy == true || RelayService.Shared.ReceivingCode != null;
+    internal bool IsMediaPlaying => _music?.State.IsPlaying == true;
     public bool IsExiting { get; private set; }
     public void ExitApplication() { IsExiting = true; Shutdown(); }
 
@@ -164,6 +165,7 @@ public partial class App : Application
         RelayService.Shared.Stop();
         _music?.Dispose();
         _settingsWindow?.Close(); _island?.Close(); _lyrics?.Close();
+        AudioVisualizerService.Shared.Dispose();
         if (_tray is not null) { _tray.Visible = false; _tray.ContextMenuStrip?.Dispose(); _tray.Dispose(); }
         _trayIcon?.Dispose();
         base.OnExit(e);

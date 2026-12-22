@@ -29,7 +29,7 @@ public partial class FloatingLyricsWindow
         
         var resize = new DoubleAnimation(height,TimeSpan.FromMilliseconds(240)){EasingFunction=new CubicEase {EasingMode=EasingMode.EaseOut}};
         resize.Completed += (_, _) => ApplyBlur();LyricHost.BeginAnimation(HeightProperty,resize);
-        SetCover(_cover);UpdateClip();
+        SetCover(_cover);UpdateClip();UpdateVisualizer();
     }
     private void SetCover(BitmapSource? cover)
     {
