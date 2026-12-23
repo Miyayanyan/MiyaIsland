@@ -22,7 +22,7 @@ public partial class MainWindow
     }
     private bool CanAutoCollapse()=>_appearance.AutoCollapse && _expanded && !IslandHost.IsMouseOver &&
         (!IslandHost.IsKeyboardFocusWithin || _windowDeactivated) && !TasksPanel.IsEditorOpen && !TasksPanel.HasOpenMenu &&
-        !(_selectedTab == 2 && TransferSurface.HoldOpen) && _openMenus.Count==0 && _activeReminder is null && !_greetingVisible && _compactPress is null && !_compactDragging &&
+        !(_selectedTab == 2 && TransferSurface.HoldOpen) && _openMenus.Count==0 && _activeReminder is null && !_greetingVisible && !_islandDragging &&
         IslandHost.ContextMenu?.IsOpen!=true;
     private void QueueAutoCollapse(){_autoCollapseDelay.Stop();_autoCollapseDelay.Start();}
     private void TrackAutoCollapseMenu(ContextMenu menu)
