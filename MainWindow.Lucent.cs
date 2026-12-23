@@ -22,6 +22,8 @@ public partial class MainWindow
     private Rect _glassBox;
     private double _restEar = -1;
     private bool _restDocked;
+    private double _lucentImageHeight = -1;
+    private (double R, double D, double H, double S) _lastLucentMaterial = (-1, -1, -1, -1);
     private readonly RadialGradientBrush _shine = new(Colors.White, Colors.Transparent)
         { MappingMode = BrushMappingMode.Absolute, RadiusX = 43, RadiusY = 24 };
 
@@ -74,13 +76,22 @@ public partial class MainWindow
         // Preserve pixel coordinates and the profile's horizontal UV. Round up in
         // bands to avoid allocating a new effect surface for every morph frame.
         double height = Math.Min(CanvasHeight, 32 * Math.Ceiling((_glassBox.Bottom + 24) / 32));
-        LucentImage.Height = height;
-        LucentTexture.Viewbox = new Rect(0, 0, 1, height / CanvasHeight);
+        if (Math.Abs(_lucentImageHeight - height) > 0.1)
+        {
+            _lucentImageHeight = height;
+            LucentImage.Height = height;
+            LucentTexture.Viewbox = new Rect(0, 0, 1, height / CanvasHeight);
+        }
         var lensBox = docked
             ? new Rect(_glassBox.Left - ear, _glassBox.Top, notchGeo.TotalWidth, _glassBox.Height)
             : _glassBox;
         _lucent!.SetLens(new Size(CanvasWidth, height), lensBox, shape.Radius, _appearance.BlurStrength, motion);
-        _lucent.SetMaterial(_appearance.GlassRefraction, _appearance.GlassDispersion, _appearance.GlassHighlight, _appearance.GlassSaturation);
+        var mat = (_appearance.GlassRefraction, _appearance.GlassDispersion, _appearance.GlassHighlight, _appearance.GlassSaturation);
+        if (mat != _lastLucentMaterial)
+        {
+            _lastLucentMaterial = mat;
+            _lucent.SetMaterial(mat.Item1, mat.Item2, mat.Item3, mat.Item4);
+        }
 
         if (_restContour == null || boxChanged || (_restContour is RectangleGeometry rg && rg.RadiusX != shape.Radius))
         {
@@ -101,7 +112,7 @@ public partial class MainWindow
             LucentShadow.Data = _restContour;
         }
         // One animation owner at a time. The morph already runs on the WPF clock.
-        if (_morphing || !_animateGlass || !IslandHost.IsMouseOver || _hover == 0)
+        if (_morphing || _islandDragging || _windowSliding || !_animateGlass || !IslandHost.IsMouseOver || _hover == 0)
             RestLucent();
         WakeLucent();
         return true;
@@ -110,7 +121,7 @@ public partial class MainWindow
     private void WakeLucent()
     {
         if (IslandHost.IsMouseOver) _lucentLeaving = false;
-        if (!_animateGlass || !IsVisible || _morphing || !IslandHost.IsMouseOver || _lucentRendering) return;
+        if (!_animateGlass || !IsVisible || _morphing || _islandDragging || _windowSliding || !IslandHost.IsMouseOver || _lucentRendering) return;
         _lucentRendering = true;
         CompositionTarget.Rendering += TickLucent;
     }
@@ -118,7 +129,7 @@ public partial class MainWindow
     // 鼠标离开时不瞬间复位：让水滴、高光和音乐波纹在约 0.3 秒内自然落回去。
     private void LeaveLucent()
     {
-        if (_hover == 0 || !_animateGlass || !IsVisible || _morphing) { RestLucent(); return; }
+        if (_hover == 0 || !_animateGlass || !IsVisible || _morphing || _islandDragging || _windowSliding) { RestLucent(); return; }
         _lucentLeaving = true;
         if (_lucentRendering) return;
         _lucentRendering = true;
@@ -153,7 +164,7 @@ public partial class MainWindow
 
     private void TickLucent(object? sender, EventArgs args)
     {
-        if (!_animateGlass || !IsVisible || _morphing || _backdrop?.Enabled != true)
+        if (!_animateGlass || !IsVisible || _morphing || _islandDragging || _windowSliding || _backdrop?.Enabled != true)
         {
             RestLucent();
             return;

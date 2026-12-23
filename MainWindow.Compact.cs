@@ -98,9 +98,23 @@ public partial class MainWindow
     private void SnapAfterDrag()
     {
         var area = WindowPosition.Area(this, WindowPosition.Screen(this));
-        var snapped = PositionPolicy.Snap(_horizontalCenter, Top+CanvasMargin*GetScale(), area, area.Top+8, Keyboard.Modifiers.HasFlag(ModifierKeys.Alt));
-        _snapTimer?.Stop();
-        _snapTimer = WindowPosition.Slide(this, snapped.Center-Width/2, snapped.Top-CanvasMargin*GetScale(),
-            (left,top) => { _horizontalCenter = left+Width/2; Left = _horizontalCenter-Width/2; Top = top; }, SavePosition);
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var snapped = PositionPolicy.Snap(_horizontalCenter, Top + CanvasMargin * GetScale(), area, area.Top + 8, Keyboard.Modifiers.HasFlag(ModifierKeys.Alt));
+        double targetLeft = snapped.Center - Width / 2;
+        double targetTop = snapped.Top - CanvasMargin * GetScale();
+        _snapSlide?.Stop();
+        _windowSliding = true;
+        UpdateInteractionPerformancePause();
+        _snapSlide = WindowPosition.Slide(this, targetLeft, targetTop,
+            (left, top) => { _horizontalCenter = left + Width / 2; WindowPosition.MoveFast(this, left, top, dpi); },
+            () =>
+            {
+                _windowSliding = false;
+                _horizontalCenter = snapped.Center;
+                Left = targetLeft;
+                Top = targetTop;
+                UpdateInteractionPerformancePause();
+                SavePosition();
+            });
     }
 }

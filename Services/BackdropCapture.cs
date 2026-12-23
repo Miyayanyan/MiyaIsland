@@ -24,7 +24,7 @@ public sealed class BackdropCapture : IDisposable
     private bool _enabled, _hide, _disposed;
     private bool? _affinityApplied;
     private int _scale=2, _allocatedScale;
-    private bool _paused;
+    private bool _paused, _dirtyWhilePaused;
     internal bool PauseSampling
     {
         get => _paused;
@@ -32,7 +32,15 @@ public sealed class BackdropCapture : IDisposable
         {
             if (_paused == value) return;
             _paused = value;
-            if (!value) QueueSnapshot(clear: false);
+            if (!value)
+            {
+                if (_dirtyWhilePaused)
+                {
+                    _dirtyWhilePaused = false;
+                    _hasHash = false;
+                }
+                QueueSnapshot(clear: false);
+            }
         }
     }
     // Lucent frost is a real blur, not a bigger mosaic. The downsample factor
@@ -41,7 +49,8 @@ public sealed class BackdropCapture : IDisposable
     // (a Gaussian approximation) on the capture thread in GrabPixels, whose
     // radius is several times the downsampled pixel, so no blocks survive.
     private bool _lucentBlur;
-    private int _blurRadius, _publishedRadius = -1;
+    private double _blurSigma;
+    private int _publishedRadius = -1;
     private byte[]? _blurA, _blurB;
     internal void SetLucentBlur(double strength, bool lucent = true, string? quality = null)
     {
@@ -50,8 +59,16 @@ public sealed class BackdropCapture : IDisposable
         // sigma ~26 physical px at 100% (~13 at the 50% default, close to the
         // 7.33 DIP frost of the reference optics at typical DPI). Three box
         // passes of radius r have sigma ~= r in downsampled pixels.
-        double sigma = 26 * DesktopCompat.Clamp(strength, 0, 100) / 100;
-        _blurRadius = lucent ? (int)Math.Round(sigma / _scale) : 0;
+        _blurSigma = 26 * DesktopCompat.Clamp(strength, 0, 100) / 100;
+    }
+    private int EffectiveScale(int width, int height)
+    {
+        if (!_lucentBlur) return _scale;
+        // When the island is enlarged (e.g., 130%-160% scale on HiDPI), capping the
+        // downsampled frost buffer keeps BitBlt/BoxBlur/WritePixels cost flat with
+        // identical visual softness because blur radius scales with effectiveScale.
+        int capScale = (int)Math.Ceiling(Math.Max(width / 260.0, height / 220.0));
+        return Math.Max(_scale, Math.Max(1, capScale));
     }
     private WriteableBitmap? _bitmap;
     public static bool IsSupported {get;private set;} = Environment.OSVersion.Version >= new Version(10,0,19041);
@@ -101,8 +118,17 @@ public sealed class BackdropCapture : IDisposable
     private void VisibilityChanged(object sender,DependencyPropertyChangedEventArgs e)=>UpdateRunning();
     private void StateChanged(object? sender,EventArgs e)=>UpdateRunning();
     private void Closed(object? sender,EventArgs e)=>Dispose();
-    private void Moved(object? sender, EventArgs e) => QueueSnapshot();
-    private void Resized(object sender, SizeChangedEventArgs e) => QueueSnapshot();
+    private void Moved(object? sender, EventArgs e)
+    {
+        if (PauseSampling) { _dirtyWhilePaused = true; return; }
+        _hasHash = false;
+        QueueSnapshot(clear: false);
+    }
+    private void Resized(object sender, SizeChangedEventArgs e)
+    {
+        if (PauseSampling) { _dirtyWhilePaused = true; return; }
+        QueueSnapshot(clear: true);
+    }
     private void QueueSnapshot(bool clear = true)
     {
         if (!CanCapture) return;
@@ -239,9 +265,11 @@ public sealed class BackdropCapture : IDisposable
         if(!GetWindowRect(_handle,out var rect))throw new Win32Exception();
         var width=rect.Right-rect.Left;var height=rect.Bottom-rect.Top;
         if(width<1 || height<1 || width>16000 || height>16000)throw new InvalidOperationException("Invalid capture dimensions");
-        if(width!=_width || height!=_height || _scale!=_allocatedScale)Allocate(width,height);
+        int effScale = EffectiveScale(width, height);
+        if(width!=_width || height!=_height || effScale!=_allocatedScale)Allocate(width,height,effScale);
         _grabbing = true;
-        return new CaptureJob(rect, width, height, _bitmap!, _lucentBlur ? _blurRadius : 0,
+        int blurRadius = _lucentBlur ? (int)Math.Round(_blurSigma / effScale) : 0;
+        return new CaptureJob(rect, width, height, _bitmap!, blurRadius,
             _lastHash, _hasHash, _publishedRadius, _image.Source != _bitmap);
     }
     // Any thread: native GDI only, no WPF objects touched. Returns an FNV-1a
@@ -260,11 +288,15 @@ public sealed class BackdropCapture : IDisposable
                 GdiFlush();
             }
             finally {ReleaseDC(IntPtr.Zero,screen);}
+            int bytes = _smallWidth * _smallHeight * 4;
+            if (_blurA == null || _blurA.Length < bytes) { _blurA = new byte[bytes]; _blurB = new byte[bytes]; }
+            var src = _blurA;
+            Marshal.Copy(_pixels, src, 0, bytes);
             ulong hash = 14695981039346656037UL;
-            int count = _smallWidth * _smallHeight;
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < bytes; i += 4)
             {
-                hash ^= (uint)Marshal.ReadInt32(_pixels, i * 4);
+                uint px = (uint)(src[i] | (src[i + 1] << 8) | (src[i + 2] << 16));
+                hash ^= px;
                 hash *= 1099511628211UL;
             }
             // Hash the sharp pixels first: an unchanged desktop at the same
@@ -272,7 +304,7 @@ public sealed class BackdropCapture : IDisposable
             // image source (move/resize) or a radius change forces both.
             if (job.BlurRadius > 0 &&
                 (job.ForcePublish || !job.HasHash || hash != job.LastHash || job.BlurRadius != job.PublishedRadius))
-                BoxBlur(_smallWidth, _smallHeight, Math.Min(job.BlurRadius, 16));
+                BoxBlur(_smallWidth, _smallHeight, Math.Min(job.BlurRadius, 16), alreadyCopied: true);
             return hash;
         }
         finally { _grabbing = false; }
@@ -281,12 +313,12 @@ public sealed class BackdropCapture : IDisposable
     // and a sliding window: O(pixels), independent of radius, no per-frame
     // allocation after the buffers reach the capture size. Bgr32's unused
     // fourth byte is carried through untouched.
-    private void BoxBlur(int width, int height, int radius)
+    private void BoxBlur(int width, int height, int radius, bool alreadyCopied = false)
     {
         int bytes = width * height * 4;
         if (_blurA == null || _blurA.Length < bytes) { _blurA = new byte[bytes]; _blurB = new byte[bytes]; }
         var src = _blurA; var dst = _blurB!;
-        Marshal.Copy(_pixels, src, 0, bytes);
+        if (!alreadyCopied) Marshal.Copy(_pixels, src, 0, bytes);
         Array.Copy(src, dst, bytes);
         for (int pass = 0; pass < 3; pass++)
         {
@@ -335,10 +367,10 @@ public sealed class BackdropCapture : IDisposable
         _releasePending = false;
         ReleaseBuffers();
     }
-    private void Allocate(int width,int height)
+    private void Allocate(int width,int height,int scale)
     {
-        ReleaseBuffers();_width=width;_height=height;_allocatedScale=_scale;
-        _smallWidth=(width+_scale-1)/_scale;_smallHeight=(height+_scale-1)/_scale;
+        ReleaseBuffers();_width=width;_height=height;_allocatedScale=scale;
+        _smallWidth=(width+scale-1)/scale;_smallHeight=(height+scale-1)/scale;
         _fullDc=CreateCompatibleDC(IntPtr.Zero);_smallDc=CreateCompatibleDC(IntPtr.Zero);
         if(_fullDc==IntPtr.Zero || _smallDc==IntPtr.Zero)throw new Win32Exception();
         var full=Info(width,height);_fullBitmap=CreateDIBSection(_fullDc,ref full,0,out _,IntPtr.Zero,0);

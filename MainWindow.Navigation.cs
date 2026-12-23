@@ -36,16 +36,18 @@ public partial class MainWindow
             NavLensPosition.X = targetX;
             if (Math.Abs(currentX - targetX) > 1.0)
             {
-                NavLensPosition.BeginAnimation(TranslateTransform.XProperty,
-                    new DoubleAnimation(currentX, targetX, TimeSpan.FromMilliseconds(310))
-                    {
-                        EasingFunction = new Controls.SpringEase { DampingRatio = 0.74, AngularFrequency = 14.5 },
-                        FillBehavior = FillBehavior.Stop
-                    });
+                var slideAnim = new DoubleAnimation(currentX, targetX, TimeSpan.FromMilliseconds(310))
+                {
+                    EasingFunction = new Controls.SpringEase { DampingRatio = 0.74, AngularFrequency = 14.5 },
+                    FillBehavior = FillBehavior.Stop
+                };
+                Timeline.SetDesiredFrameRate(slideAnim, 120);
+                NavLensPosition.BeginAnimation(TranslateTransform.XProperty, slideAnim);
                 var stretch = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
                 stretch.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
                 stretch.KeyFrames.Add(new EasingDoubleKeyFrame(1.10, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(95))) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } });
                 stretch.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(260))) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseInOut } });
+                Timeline.SetDesiredFrameRate(stretch, 120);
                 NavLensScale.BeginAnimation(ScaleTransform.ScaleXProperty, stretch);
             }
         }

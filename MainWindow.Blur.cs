@@ -10,7 +10,7 @@ public partial class MainWindow
         if(BackdropImage is null || _appearance is null)return;
         _backdrop??=new BackdropCapture(this,BackdropImage,()=>_appearance.CaptureFps(_expanded||_greetingVisible||_activeReminder is not null),()=>((App)Application.Current).BackgroundBlurFailed());
         _glassBackdrop ??= new LiquidGlassBackdrop(IslandHost, BackdropImage, _backdrop);
-        _backdrop.PauseSampling = _morphing;
+        _backdrop.PauseSampling = _morphing || _islandDragging || _windowSliding;
         _backdrop.SetEnabled(_appearance.BackgroundBlur,_appearance.HideFromCapture);
         var notchGeo = CurrentNotchGeometry(_currentShape);
         double hostWidth = IsTopDocked ? notchGeo.TotalWidth : _currentShape.Width;

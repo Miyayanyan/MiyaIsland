@@ -191,15 +191,17 @@ public static class MicroInteractions
             shift = new TranslateTransform();
             target.RenderTransform = shift;
         }
-        shift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(4.5, 0, dur) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
+        var shiftAnim = WithHighRefresh(new DoubleAnimation(4.5, 0, dur) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
+        shift.BeginAnimation(TranslateTransform.YProperty, shiftAnim);
         shift.Y = 0;
 
-        target.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.18, 1, dur) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
+        var fadeAnim = WithHighRefresh(new DoubleAnimation(0.18, 1, dur) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
+        target.BeginAnimation(UIElement.OpacityProperty, fadeAnim);
         target.Opacity = 1;
 
         var blur = new BlurEffect { Radius = 5.0, RenderingBias = RenderingBias.Performance };
         target.Effect = blur;
-        var blurAnim = new DoubleAnimation(5.0, 0.0, dur) { EasingFunction = ease };
+        var blurAnim = WithHighRefresh(new DoubleAnimation(5.0, 0.0, dur) { EasingFunction = ease });
         blurAnim.Completed += (_, _) =>
         {
             if (state.Generation == blurGen && ReferenceEquals(target.Effect, blur))
@@ -219,8 +221,8 @@ public static class MicroInteractions
         }
         var ease = new SpringEase { DampingRatio = 0.72, AngularFrequency = 14.0 };
         var dur = TimeSpan.FromMilliseconds(320);
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.86, 1.0, dur) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.86, 1.0, dur) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, WithHighRefresh(new DoubleAnimation(0.86, 1.0, dur) { EasingFunction = ease, FillBehavior = FillBehavior.Stop }));
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, WithHighRefresh(new DoubleAnimation(0.86, 1.0, dur) { EasingFunction = ease, FillBehavior = FillBehavior.Stop }));
     }
 
     public static void MorphIcon(UIElement icon, bool reduced)
@@ -238,10 +240,10 @@ public static class MicroInteractions
 
         var ease = new SpringEase { DampingRatio = 0.74, AngularFrequency = 15.0 };
         var dur = TimeSpan.FromMilliseconds(260);
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.56, 1.0, dur) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.56, 1.0, dur) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
-        rot.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(-26.0, 0.0, dur) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
-        icon.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.25, 1.0, TimeSpan.FromMilliseconds(180)) { FillBehavior = FillBehavior.Stop });
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, WithHighRefresh(new DoubleAnimation(0.56, 1.0, dur) { EasingFunction = ease, FillBehavior = FillBehavior.Stop }));
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, WithHighRefresh(new DoubleAnimation(0.56, 1.0, dur) { EasingFunction = ease, FillBehavior = FillBehavior.Stop }));
+        rot.BeginAnimation(RotateTransform.AngleProperty, WithHighRefresh(new DoubleAnimation(-26.0, 0.0, dur) { EasingFunction = ease, FillBehavior = FillBehavior.Stop }));
+        icon.BeginAnimation(UIElement.OpacityProperty, WithHighRefresh(new DoubleAnimation(0.25, 1.0, TimeSpan.FromMilliseconds(180)) { FillBehavior = FillBehavior.Stop }));
     }
 
     public static void AnimateListEntry(FrameworkElement row, int index, bool reduced)
@@ -259,16 +261,23 @@ public static class MicroInteractions
         tt.Y = 6;
         row.Opacity = 0;
 
-        var fade = new DoubleAnimation(0, 1, dur) { BeginTime = delay, EasingFunction = ease, FillBehavior = FillBehavior.Stop };
+        var fade = WithHighRefresh(new DoubleAnimation(0, 1, dur) { BeginTime = delay, EasingFunction = ease, FillBehavior = FillBehavior.Stop });
         fade.Completed += (_, _) => row.Opacity = 1;
-        var slide = new DoubleAnimation(6, 0, dur) { BeginTime = delay, EasingFunction = ease, FillBehavior = FillBehavior.Stop };
+        var slide = WithHighRefresh(new DoubleAnimation(6, 0, dur) { BeginTime = delay, EasingFunction = ease, FillBehavior = FillBehavior.Stop });
         slide.Completed += (_, _) => tt.Y = 0;
         row.BeginAnimation(UIElement.OpacityProperty, fade);
         tt.BeginAnimation(TranslateTransform.YProperty, slide);
     }
 
+    private static T WithHighRefresh<T>(T timeline) where T : Timeline
+    {
+        Timeline.SetDesiredFrameRate(timeline, 120);
+        return timeline;
+    }
+
     /// <summary>
-    /// Attaches a zero-idle-CPU pointer-tracking glass border glow to a host Border and overlay Border.
+    /// Attaches a zero-idle-CPU, frame-throttled pointer-tracking glass border glow
+    /// to a host surface and overlay Border. Never restarts opacity animations per MouseMove.
     /// </summary>
     public static void AttachPointerBorderGlow(
         FrameworkElement hitSurface,
@@ -304,30 +313,69 @@ public static class MicroInteractions
         glowOverlay.Background = fillBrush;
         glowOverlay.Opacity = 0;
 
+        bool isGlowing = false;
+        bool? lastLight = null;
+        Point lastPt = new(double.NaN, double.NaN);
+        long lastMoveTick = 0;
+        long minIntervalTicks = Math.Max(1, System.Diagnostics.Stopwatch.Frequency / 80); // ~12.5 ms cap
+
+        void FadeOut(bool instant)
+        {
+            if (!isGlowing && glowOverlay.Opacity <= 0.005) return;
+            isGlowing = false;
+            lastPt = new Point(double.NaN, double.NaN);
+            if (instant)
+            {
+                glowOverlay.BeginAnimation(UIElement.OpacityProperty, null);
+                glowOverlay.Opacity = 0;
+            }
+            else
+            {
+                glowOverlay.BeginAnimation(UIElement.OpacityProperty,
+                    WithHighRefresh(new DoubleAnimation(0, TimeSpan.FromMilliseconds(200))));
+            }
+        }
+
         hitSurface.MouseMove += (_, e) =>
         {
             if (!isEnabled())
             {
-                if (glowOverlay.Opacity > 0) glowOverlay.Opacity = 0;
+                FadeOut(instant: true);
                 return;
             }
+
+            long nowTick = System.Diagnostics.Stopwatch.GetTimestamp();
             var pt = e.GetPosition(glowOverlay);
+            if (isGlowing)
+            {
+                if (nowTick - lastMoveTick < minIntervalTicks) return;
+                double dx = pt.X - lastPt.X;
+                double dy = pt.Y - lastPt.Y;
+                if ((dx * dx + dy * dy) < 6.25) return; // < 2.5 DIP jitter skip
+            }
+
+            lastMoveTick = nowTick;
+            lastPt = pt;
             borderBrush.Center = borderBrush.GradientOrigin = pt;
             fillBrush.Center = fillBrush.GradientOrigin = pt;
 
             bool light = isLightSurface();
-            borderBrush.GradientStops[0].Color = light ? Color.FromArgb(220, 255, 255, 255) : Color.FromArgb(185, 222, 236, 255);
-            borderBrush.GradientStops[1].Color = light ? Color.FromArgb(92, 146, 176, 245) : Color.FromArgb(82, 184, 154, 255);
-            fillBrush.GradientStops[0].Color = light ? Color.FromArgb(46, 255, 255, 255) : Color.FromArgb(26, 230, 226, 255);
+            if (lastLight != light)
+            {
+                lastLight = light;
+                borderBrush.GradientStops[0].Color = light ? Color.FromArgb(220, 255, 255, 255) : Color.FromArgb(185, 222, 236, 255);
+                borderBrush.GradientStops[1].Color = light ? Color.FromArgb(92, 146, 176, 245) : Color.FromArgb(82, 184, 154, 255);
+                fillBrush.GradientStops[0].Color = light ? Color.FromArgb(46, 255, 255, 255) : Color.FromArgb(26, 230, 226, 255);
+            }
 
-            if (glowOverlay.Opacity < 0.99)
-                glowOverlay.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(160)));
+            if (!isGlowing)
+            {
+                isGlowing = true;
+                glowOverlay.BeginAnimation(UIElement.OpacityProperty,
+                    WithHighRefresh(new DoubleAnimation(1, TimeSpan.FromMilliseconds(160))));
+            }
         };
 
-        hitSurface.MouseLeave += (_, _) =>
-        {
-            if (glowOverlay.Opacity > 0.01)
-                glowOverlay.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(220)));
-        };
+        hitSurface.MouseLeave += (_, _) => FadeOut(instant: false);
     }
 }

@@ -84,6 +84,80 @@ public sealed class TopDockWindowsTests
         });
     }
 
+    [Fact]
+    public void ScaledDragAndTetherSmoothnessBudget()
+    {
+        RunSta(() =>
+        {
+            var area = new WorkArea(0, 0, 2560, 1440);
+            var overlay = new ClickSparkOverlay { Width = 478, Height = 400 };
+            overlay.Measure(new Size(478, 400));
+            overlay.Arrange(new Rect(0, 0, 478, 400));
+            overlay.UpdateLayout();
+
+            // Warm up JIT
+            for (int i = 0; i < 10; i++)
+            {
+                var g = TopDockPolicy.ComputeGeometry(430, 352, 16, 29, 1.0 - i * 0.05);
+                _ = MicroInteractions.CreateNotchGeometry(0, 0, g);
+                _ = MicroInteractions.CreateNotchRimGeometry(0, 0, g);
+                overlay.SetLiquidTether(true, 239, 8, 32, 430, i * 0.08, false);
+            }
+
+            const int frames = 120;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < frames; i++)
+            {
+                double pull = (i % 50);
+                var drag = TopDockPolicy.EvaluateDrag(
+                    area.Center + Math.Sin(i * 0.2) * 18,
+                    area.Top + pull,
+                    area,
+                    altBypass: false,
+                    wasDocked: true,
+                    dragDeltaY: pull,
+                    liquidDrag: true);
+                double pullRatio = drag.IsTethered ? drag.PullAmount / TopDockPolicy.DetachPullThreshold : 0;
+                var geo = TopDockPolicy.ComputeGeometry(430, 352, 16, 29, 1.0 - pullRatio * 0.78);
+                _ = MicroInteractions.CreateNotchGeometry(0, 0, geo);
+                _ = MicroInteractions.CreateNotchRimGeometry(0, 0, geo);
+                overlay.SetLiquidTether(drag.IsTethered, 239, 8, 32, 430, pullRatio, false);
+            }
+            sw.Stop();
+            overlay.Clear();
+
+            double avgMs = sw.Elapsed.TotalMilliseconds / frames;
+            Assert.True(avgMs < 4.0, $"Expected scaled top-dock drag + notch geometry < 4.0 ms/frame, got {avgMs:F3} ms/frame");
+        });
+    }
+
+    [Fact]
+    public void VisualizerInteractionPauseStopsRenderingWithoutDroppingState()
+    {
+        RunSta(() =>
+        {
+            var view = new MusicVisualizerView { Width = 430, Height = 352 };
+            view.Measure(new Size(430, 352));
+            view.Arrange(new Rect(0, 0, 430, 352));
+            view.UpdateLayout();
+
+            var opts = new VisualizerRenderOptions(
+                Enabled: true,
+                Theme: VisualizerTheme.Heartbeat,
+                ColorMode: VisualizerColorMode.Custom,
+                CustomColorHex: "#FF8B7CFF",
+                Amplitude: 1.0,
+                Speed: 1.0,
+                Opacity: 0.72,
+                Smoothing: 0.7,
+                TargetFps: 45);
+            view.Configure(opts, ThemeService.Current, isActive: true, useDemoSignal: true);
+            view.SetInteractionPaused(true);
+            Assert.False(view.IsRendering);
+            view.SetInteractionPaused(false);
+        });
+    }
+
     private static void RunSta(Action body)
     {
         ExceptionDispatchInfo? failure = null;

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -15,15 +16,32 @@ public partial class MainWindow
     private SnapGuide? _topCenterGuide;
     private SnapGuide? _topEdgeGuide;
     private bool _islandDragging;
+    private bool _windowSliding;
     private bool _islandDragMoved;
     private bool _dragWasDocked;
     private bool _dragNearTopSnap;
     private bool _dragStartedFromExpanded;
     private Point _dragScreenOrigin;
     private Point _dragWindowOrigin;
+    private DpiScale _dragDpi = new(1, 1);
+    private WorkArea _dragWorkArea;
     private double _liquidPullY;
+    private long _lastTetherTick;
+    private bool _cachedClipDocked;
+    private double _cachedClipW = -1, _cachedClipH = -1, _cachedClipR = -1, _cachedClipEar = -1;
 
     internal bool IsTopDocked => _appearance is not null && _appearance.TopEdgeDock && !_appearance.QuietMode;
+
+    internal void UpdateInteractionPerformancePause()
+    {
+        bool draggingOrSliding = _islandDragging || _windowSliding;
+        if (_backdrop is not null)
+            _backdrop.PauseSampling = _morphing || draggingOrSliding;
+        IslandVisualizer?.SetInteractionPaused(draggingOrSliding);
+        MusicPanelVisualizer?.SetInteractionPaused(draggingOrSliding);
+        if (draggingOrSliding) StopLucent();
+        else if (IsVisible && IslandHost is { IsMouseOver: true }) WakeLucent();
+    }
 
     private IslandShape RestShapeForCurrentMode()
     {
@@ -50,13 +68,16 @@ public partial class MainWindow
         MicroInteractions.AttachPointerBorderGlow(
             IslandHost,
             IslandPointerGlow,
-            () => _appearance.PointerBorderGlowEnabled && _appearance.CanAnimateMicroInteractions(),
+            () => !_islandDragging && !_morphing && !_windowSliding
+                && _appearance.PointerBorderGlowEnabled && _appearance.CanAnimateMicroInteractions()
+                && !(MusicPanel.IsVisible && MusicPanelShell.IsMouseOver),
             () => ThemeService.Current.Light);
 
         MicroInteractions.AttachPointerBorderGlow(
             MusicPanelShell,
             MusicPointerGlow,
-            () => _appearance.PointerBorderGlowEnabled && _appearance.CanAnimateMicroInteractions(),
+            () => !_islandDragging && !_morphing && !_windowSliding
+                && _appearance.PointerBorderGlowEnabled && _appearance.CanAnimateMicroInteractions(),
             () => ThemeService.Current.Light);
 
         TasksPanel.TaskSparkRequested += (source, warm) => EmitSparkAt(source, warm: warm, count: warm ? 10 : 7);
@@ -67,27 +88,48 @@ public partial class MainWindow
         bool docked = IsTopDocked;
         var geo = CurrentNotchGeometry(shape);
         double ear = docked ? geo.EarRadius : 0;
+        double targetHostW = docked ? geo.TotalWidth : shape.Width;
 
-        IslandHost.Width = docked ? geo.TotalWidth : shape.Width;
-        IslandHost.Height = shape.Height;
-        IslandInnerContent.Margin = ear > 0.1 ? new Thickness(ear, 0, ear, 0) : new Thickness(0);
+        if (Math.Abs(IslandHost.Width - targetHostW) > 0.05) IslandHost.Width = targetHostW;
+        if (Math.Abs(IslandHost.Height - shape.Height) > 0.05) IslandHost.Height = shape.Height;
+        double targetEarMargin = ear > 0.1 ? ear : 0;
+        if (Math.Abs(IslandInnerContent.Margin.Left - targetEarMargin) > 0.05)
+            IslandInnerContent.Margin = targetEarMargin > 0 ? new Thickness(targetEarMargin, 0, targetEarMargin, 0) : new Thickness(0);
+
+        bool geometryChanged = _cachedClipDocked != docked
+            || Math.Abs(_cachedClipW - shape.Width) > 0.05
+            || Math.Abs(_cachedClipH - shape.Height) > 0.05
+            || Math.Abs(_cachedClipR - shape.Radius) > 0.05
+            || Math.Abs(_cachedClipEar - ear) > 0.05;
 
         if (docked)
         {
-            var bottomCorners = new CornerRadius(0, 0, geo.BottomRadius, geo.BottomRadius);
-            IslandBorder.CornerRadius = bottomCorners;
-            ShadowPlate.CornerRadius = bottomCorners;
-            Dispersion.CornerRadius = bottomCorners;
+            if (geometryChanged)
+            {
+                _cachedClipDocked = true;
+                _cachedClipW = shape.Width;
+                _cachedClipH = shape.Height;
+                _cachedClipR = shape.Radius;
+                _cachedClipEar = ear;
 
-            var notchClip = MicroInteractions.CreateNotchGeometry(0, 0, geo);
-            var rimGeo = MicroInteractions.CreateNotchRimGeometry(0, 0, geo);
-            IslandBorder.Clip = notchClip;
-            NotchShadowPlate.Data = notchClip;
-            NotchRimPath.Data = rimGeo;
+                var bottomCorners = new CornerRadius(0, 0, geo.BottomRadius, geo.BottomRadius);
+                IslandBorder.CornerRadius = bottomCorners;
+                ShadowPlate.CornerRadius = bottomCorners;
+                Dispersion.CornerRadius = bottomCorners;
 
-            NotchShadow.BlurRadius = IslandShadow.BlurRadius;
-            NotchShadow.ShadowDepth = IslandShadow.ShadowDepth;
-            NotchShadow.Opacity = IslandShadow.Opacity;
+                var notchClip = MicroInteractions.CreateNotchGeometry(0, 0, geo);
+                var rimGeo = MicroInteractions.CreateNotchRimGeometry(0, 0, geo);
+                IslandBorder.Clip = notchClip;
+                NotchShadowPlate.Data = notchClip;
+                NotchRimPath.Data = rimGeo;
+            }
+
+            if (!lucentActive)
+            {
+                NotchShadow.BlurRadius = IslandShadow.BlurRadius;
+                NotchShadow.ShadowDepth = IslandShadow.ShadowDepth;
+                NotchShadow.Opacity = IslandShadow.Opacity;
+            }
 
             ShadowPlate.Visibility = Visibility.Collapsed;
             NotchShadowPlate.Visibility = lucentActive ? Visibility.Collapsed : Visibility.Visible;
@@ -97,13 +139,22 @@ public partial class MainWindow
         }
         else
         {
-            var radius = new CornerRadius(shape.Radius);
-            IslandBorder.CornerRadius = radius;
-            ShadowPlate.CornerRadius = radius;
-            Dispersion.CornerRadius = radius;
-            var rectClip = new RectangleGeometry(new Rect(0, 0, shape.Width, shape.Height), shape.Radius, shape.Radius);
-            rectClip.Freeze();
-            IslandBorder.Clip = rectClip;
+            if (geometryChanged)
+            {
+                _cachedClipDocked = false;
+                _cachedClipW = shape.Width;
+                _cachedClipH = shape.Height;
+                _cachedClipR = shape.Radius;
+                _cachedClipEar = 0;
+
+                var radius = new CornerRadius(shape.Radius);
+                IslandBorder.CornerRadius = radius;
+                ShadowPlate.CornerRadius = radius;
+                Dispersion.CornerRadius = radius;
+                var rectClip = new RectangleGeometry(new Rect(0, 0, shape.Width, shape.Height), shape.Radius, shape.Radius);
+                rectClip.Freeze();
+                IslandBorder.Clip = rectClip;
+            }
 
             NotchShadowPlate.Visibility = Visibility.Collapsed;
             NotchRimPath.Visibility = Visibility.Collapsed;
@@ -155,6 +206,47 @@ public partial class MainWindow
         }
     }
 
+    /// <summary>
+    /// Lightweight geometry-only shoulder update during liquid tether pull:
+    /// skips full SetIslandShape / UpdateBlur / ConfigureLucent churn on every MouseMove.
+    /// </summary>
+    private void ApplyTopDockTetherEarOnly(IslandShape shape)
+    {
+        if (!IsTopDocked) return;
+        var geo = CurrentNotchGeometry(shape);
+        double ear = geo.EarRadius;
+        if (Math.Abs(_cachedClipEar - ear) < 0.75) return;
+
+        _cachedClipDocked = true;
+        _cachedClipW = shape.Width;
+        _cachedClipH = shape.Height;
+        _cachedClipR = shape.Radius;
+        _cachedClipEar = ear;
+
+        IslandHost.Width = geo.TotalWidth;
+        IslandInnerContent.Margin = ear > 0.1 ? new Thickness(ear, 0, ear, 0) : new Thickness(0);
+
+        var notchClip = MicroInteractions.CreateNotchGeometry(0, 0, geo);
+        var rimGeo = MicroInteractions.CreateNotchRimGeometry(0, 0, geo);
+        IslandBorder.Clip = notchClip;
+        NotchShadowPlate.Data = notchClip;
+        NotchRimPath.Data = rimGeo;
+
+        if (LucentLayer.Visibility == Visibility.Visible)
+        {
+            double boxLeft = (CanvasWidth - shape.Width) / 2 - ear;
+            var lucentClip = MicroInteractions.CreateNotchGeometry(boxLeft, CanvasMargin, geo);
+            var lucentRim = MicroInteractions.CreateNotchRimGeometry(boxLeft, CanvasMargin, geo);
+            _restDocked = true;
+            _restEar = ear;
+            _restContour = lucentClip;
+            _restEdgeContour = lucentRim;
+            LucentShadow.Data = lucentClip;
+            LucentBody.Clip = lucentClip;
+            LucentEdge.Data = LucentGlint.Data = lucentRim;
+        }
+    }
+
     internal void ApplyTopDockPosition(bool save = false)
     {
         if (!IsTopDocked) return;
@@ -169,15 +261,20 @@ public partial class MainWindow
     private void BeginUnifiedDrag(MouseButtonEventArgs e, bool fromExpanded)
     {
         if (_activeReminder is not null) return;
-        _snapTimer?.Stop();
+        _snapSlide?.Stop();
+        _windowSliding = false;
         _islandDragging = true;
         _islandDragMoved = false;
         _dragWasDocked = IsTopDocked;
         _dragNearTopSnap = false;
         _dragStartedFromExpanded = fromExpanded;
         _liquidPullY = 0;
+        _lastTetherTick = 0;
+        _dragDpi = VisualTreeHelper.GetDpi(this);
+        _dragWorkArea = WindowPosition.Area(this, WindowPosition.Screen(this));
         _dragScreenOrigin = PointToScreen(e.GetPosition(this));
         _dragWindowOrigin = new Point(Left, Top);
+        UpdateInteractionPerformancePause();
         IslandHost.CaptureMouse();
         e.Handled = true;
     }
@@ -186,10 +283,9 @@ public partial class MainWindow
     {
         if (!_islandDragging || e.LeftButton != MouseButtonState.Pressed) return;
         var screenNow = PointToScreen(e.GetPosition(this));
-        var dpi = VisualTreeHelper.GetDpi(this);
         var delta = new Vector(
-            (screenNow.X - _dragScreenOrigin.X) / dpi.DpiScaleX,
-            (screenNow.Y - _dragScreenOrigin.Y) / dpi.DpiScaleY);
+            (screenNow.X - _dragScreenOrigin.X) / _dragDpi.DpiScaleX,
+            (screenNow.Y - _dragScreenOrigin.Y) / _dragDpi.DpiScaleY);
 
         if (delta.Length > 4) _islandDragMoved = true;
         if (!_islandDragMoved || _appearance.IslandLocked)
@@ -204,7 +300,15 @@ public partial class MainWindow
         double rawCenter = rawLeft + Width / 2;
         double rawIslandTop = rawTop + CanvasMargin * scale;
 
-        var area = WindowPosition.Area(this, WindowPosition.Screen(this));
+        // Reuse cached monitor WorkArea; only re-query WinForms Screen when crossing monitor bounds.
+        if (rawCenter < _dragWorkArea.Left || rawCenter > _dragWorkArea.Right ||
+            rawIslandTop < _dragWorkArea.Top - 80 || rawIslandTop > _dragWorkArea.Bottom)
+        {
+            _dragDpi = VisualTreeHelper.GetDpi(this);
+            _dragWorkArea = WindowPosition.Area(this, WindowPosition.Screen(this));
+        }
+        var area = _dragWorkArea;
+
         bool alt = Keyboard.Modifiers.HasFlag(ModifierKeys.Alt);
         bool liquid = _appearance.LiquidDragEnabled && _appearance.CanAnimateMicroInteractions();
 
@@ -225,25 +329,32 @@ public partial class MainWindow
         _dragNearTopSnap = result.NearSnapZone && result.Docked;
 
         _horizontalCenter = result.CenterX;
-        Left = _horizontalCenter - Width / 2;
-        Top = result.IslandTop - CanvasMargin * scale;
+        double targetLeft = _horizontalCenter - Width / 2;
+        double targetTop = result.IslandTop - CanvasMargin * scale;
+        WindowPosition.MoveFast(this, targetLeft, targetTop, _dragDpi);
 
         if (result.IsTethered)
         {
-            double pullRatio = result.PullAmount / TopDockPolicy.DetachPullThreshold;
-            double tetherTop = Math.Max(0, CanvasMargin - (result.IslandTop - area.Top) / scale);
-            SparkOverlay.SetLiquidTether(
-                true,
-                CanvasWidth * 0.5,
-                tetherTop,
-                CanvasMargin + 8,
-                _currentShape.Width,
-                pullRatio,
-                ThemeService.Current.Light);
-            SetIslandShape(_currentShape);
+            long nowTick = Stopwatch.GetTimestamp();
+            if (nowTick - _lastTetherTick >= Stopwatch.Frequency / 120)
+            {
+                _lastTetherTick = nowTick;
+                double pullRatio = result.PullAmount / TopDockPolicy.DetachPullThreshold;
+                double tetherTop = Math.Max(0, CanvasMargin - (result.IslandTop - area.Top) / scale);
+                SparkOverlay.SetLiquidTether(
+                    true,
+                    CanvasWidth * 0.5,
+                    tetherTop,
+                    CanvasMargin + 8,
+                    _currentShape.Width,
+                    pullRatio,
+                    ThemeService.Current.Light);
+                ApplyTopDockTetherEarOnly(_currentShape);
+            }
         }
-        else
+        else if (_lastTetherTick != 0)
         {
+            _lastTetherTick = 0;
             SparkOverlay.SetLiquidTether(false, 0, 0, 0, 0, 0, ThemeService.Current.Light);
         }
 
@@ -258,6 +369,7 @@ public partial class MainWindow
         IslandHost.ReleaseMouseCapture();
         HideTopSnapGuides();
         SparkOverlay.SetLiquidTether(false, 0, 0, 0, 0, 0, ThemeService.Current.Light);
+        _lastTetherTick = 0;
 
         bool wasMoved = _islandDragMoved;
         bool wasTethered = _liquidPullY > 0;
@@ -269,6 +381,7 @@ public partial class MainWindow
 
         if (!wasMoved)
         {
+            UpdateInteractionPerformancePause();
             if (!fromExpanded && !_expanded)
             {
                 EmitSparkAt(IslandHost, e, warm: false, count: 7);
@@ -280,6 +393,7 @@ public partial class MainWindow
 
         if (_appearance.IslandLocked)
         {
+            UpdateInteractionPerformancePause();
             e.Handled = true;
             return;
         }
@@ -289,15 +403,25 @@ public partial class MainWindow
             bool newlyDocked = !_appearance.TopEdgeDock;
             _appearance.TopEdgeDock = true;
             var area = WindowPosition.Area(this, WindowPosition.Screen(this));
+            var dpi = VisualTreeHelper.GetDpi(this);
             double scale = GetScale();
-            _snapTimer?.Stop();
-            _snapTimer = WindowPosition.Slide(
+            double targetLeft = area.Center - Width / 2;
+            double targetTop = area.Top - CanvasMargin * scale;
+            _snapSlide?.Stop();
+            _windowSliding = true;
+            UpdateInteractionPerformancePause();
+            _snapSlide = WindowPosition.Slide(
                 this,
-                area.Center - Width / 2,
-                area.Top - CanvasMargin * scale,
-                (left, top) => { _horizontalCenter = left + Width / 2; Left = left; Top = top; },
+                targetLeft,
+                targetTop,
+                (left, top) => { _horizontalCenter = left + Width / 2; WindowPosition.MoveFast(this, left, top, dpi); },
                 () =>
                 {
+                    _windowSliding = false;
+                    _horizontalCenter = area.Center;
+                    Left = targetLeft;
+                    Top = targetTop;
+                    UpdateInteractionPerformancePause();
                     if (!_expanded && _activeReminder is null && !_greetingVisible)
                         MorphTo(RestShapeForCurrentMode(), expanding: false);
                     else

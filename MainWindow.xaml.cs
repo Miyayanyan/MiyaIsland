@@ -65,7 +65,8 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _reminderTimer = new() { Interval = TimeSpan.FromSeconds(10) };
     private bool _compact;
     private bool _positionRestored;
-    private DispatcherTimer? _snapTimer;
+    private WindowPosition.SlideHandle? _snapSlide;
+    private UIElement[]? _contentLayers;
     private readonly DispatcherTimer _compactTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private IslandShape CompactShape => EffectiveRestStyle == "Orb" ? new(32,32,16) : new(104,30,15);
     private bool _expanded;
@@ -275,14 +276,18 @@ public partial class MainWindow : Window
         _contentOpacityFrom = _targetContent?.Opacity ?? 0;
         // Start from the currently displayed geometry, including when direction reverses.
         _morphing=true;
-        BeginAnimation(MorphProgressProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(_morphMilliseconds)));
+        UpdateInteractionPerformancePause();
+        var morphAnim = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(_morphMilliseconds));
+        Timeline.SetDesiredFrameRate(morphAnim, 120);
+        BeginAnimation(MorphProgressProperty, morphAnim);
     }
 
     private void ApplyMorph()
     {
         if (IslandHost is null) return;
         var progress = MorphProgress;
-        if (progress >= 1) _morphing = false;
+        bool finished = progress >= 1;
+        if (finished) _morphing = false;
         var eased = (_morphMilliseconds == 300 || _morphExpanding ? _expandEase : _collapseEase).Ease(progress);
         SetIslandShape(new IslandShape(
             Lerp(_shapeFrom.Width, _shapeTo.Width, eased),
@@ -303,27 +308,33 @@ public partial class MainWindow : Window
             opacity = Lerp(_contentOpacityFrom, 0, Motion.Smooth(elapsed / 115));
             ExpandedContentShift.Y = 0;
         }
-        foreach (var layer in new UIElement[] { ExpandedContent, ReminderContent, GreetingContent })
+        _contentLayers ??= [ExpandedContent, ReminderContent, GreetingContent];
+        foreach (var layer in _contentLayers)
         {
             layer.Opacity = layer == _targetContent ? opacity : Lerp(_layerOpacities.GetValueOrDefault(layer), 0, Motion.Smooth(elapsed / 115));
             layer.IsHitTestVisible = layer == _targetContent;
         }
+        if (finished) UpdateInteractionPerformancePause();
     }
 
     private void SetIslandShape(IslandShape shape)
     {
         _currentShape = shape;
+        bool lucentActive = ClassicFinish.Visibility == Visibility.Collapsed;
 
-        // 阴影从 E2（收起）过渡到 E3（展开）
-        var expandedness = DesktopCompat.Clamp((shape.Height - CollapsedHeight) / (ExpandedHeight - CollapsedHeight), 0, 1);
-        IslandShadow.BlurRadius = Lerp(18, 34, expandedness);
-        IslandShadow.ShadowDepth = Lerp(4, 10, expandedness);
-        IslandShadow.Opacity = ThemeService.Current.Light ? .18 : ThemeService.Current.Clear ? .22 : Lerp(.32,.45,expandedness);
+        // 阴影和 Classic 磨砂边缘带仅在非 Lucent 模式下可见，避免 Lucent 展开/缩放动画期间无谓更新。
+        if (!lucentActive)
+        {
+            var expandedness = DesktopCompat.Clamp((shape.Height - CollapsedHeight) / (ExpandedHeight - CollapsedHeight), 0, 1);
+            IslandShadow.BlurRadius = Lerp(18, 34, expandedness);
+            IslandShadow.ShadowDepth = Lerp(4, 10, expandedness);
+            IslandShadow.Opacity = ThemeService.Current.Light ? .18 : ThemeService.Current.Clear ? .22 : Lerp(.32,.45,expandedness);
 
-        // GlassPolicy：边缘带 = clamp(0.2h, 6, 22)
-        var band = DesktopCompat.Clamp(shape.Height * 0.2, 6, 22);
-        GlassEdge.BorderThickness = new Thickness(Math.Max(2, band * 0.3));
-        GlassEdgeBlur.Radius = band;
+            // GlassPolicy：边缘带 = clamp(0.2h, 6, 22)
+            var band = DesktopCompat.Clamp(shape.Height * 0.2, 6, 22);
+            GlassEdge.BorderThickness = new Thickness(Math.Max(2, band * 0.3));
+            GlassEdgeBlur.Radius = band;
+        }
         var compactness = IsTopDocked ? 0 : DesktopCompat.Clamp((CollapsedWidth - shape.Width) / (CollapsedWidth - CompactShape.Width), 0, 1);
         var indicatorX = Lerp(_greetingVisible || _expanded ? 18 : 15, EffectiveRestStyle == "Orb" ? 11.5 : 11, compactness);
         var indicatorY = Lerp(_greetingVisible ? 31.5 : _expanded ? 19.5 : 16.5, (CompactShape.Height - 9) / 2, compactness);
@@ -338,10 +349,13 @@ public partial class MainWindow : Window
         IslandLockButton.Visibility = HeaderCollapseButton.Visibility = _expanded ? Visibility.Visible : Visibility.Collapsed;
         RestLockIcon.Visibility = !_expanded && _appearance.IslandLocked ? Visibility.Visible : Visibility.Collapsed;
         CompactIcon.Visibility = _expanded ? Visibility.Collapsed : CompactIcon.Visibility;
-        UpdateTitleBrush();
-        UpdateHeaderText();
+        if (!_morphing)
+        {
+            UpdateTitleBrush();
+            UpdateHeaderText();
+        }
         UpdateAvatarGeometry();
-        ApplyTopDockVisuals(shape, ClassicFinish.Visibility == Visibility.Collapsed);
+        ApplyTopDockVisuals(shape, lucentActive);
         UpdatePillReminderDot();
         UpdateBlur();
     }
@@ -359,6 +373,7 @@ public partial class MainWindow : Window
         ReminderContent.IsHitTestVisible = _activeReminder is not null;
         ExpandedContentShift.Y = 0;
         ExpandedContent.IsHitTestVisible = _expanded;
+        UpdateInteractionPerformancePause();
         UpdateBlur();
         UpdateVisualizers();
     }
@@ -786,7 +801,7 @@ public partial class MainWindow : Window
         _volume.Dispose();
         _autoCollapseDelay.Stop();
         _greetingDelay.Stop(); _greetingExpiry.Stop();
-        _compactTimer.Stop(); _snapTimer?.Stop();
+        _compactTimer.Stop(); _snapSlide?.Stop();
         StopHeaderGreeting();
         base.OnClosed(e);
     }
