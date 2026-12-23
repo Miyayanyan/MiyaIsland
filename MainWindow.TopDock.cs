@@ -179,12 +179,6 @@ public partial class MainWindow
                 tier == 0 ? 11 : 14,
                 Math.Max(4, (rest.Height - StatusIndicator.Height) * 0.5),
                 0, 0);
-            if (_appearance.AvatarEnabled)
-            {
-                double avSize = Math.Min(22, Math.Max(16, rest.Height - 10));
-                IslandAvatar.Width = IslandAvatar.Height = avSize;
-                IslandAvatar.Margin = new Thickness(10, Math.Max(2, (rest.Height - avSize) * 0.5), 0, 0);
-            }
             if (tier == 0)
             {
                 // Mini short notch: show subtle equalizer inside right side when playing

@@ -403,18 +403,24 @@ public partial class MainWindow : Window
             GlassEdge.BorderThickness = new Thickness(Math.Max(2, band * 0.3));
             GlassEdgeBlur.Radius = band;
         }
+        var restShape = RestShapeForCurrentMode();
         var compactness = IsTopDocked ? 0 : DesktopCompat.Clamp((CollapsedWidth - shape.Width) / (CollapsedWidth - CompactShape.Width), 0, 1);
-        var indicatorX = Lerp(_greetingVisible || _expanded ? 18 : 15, EffectiveRestStyle == "Orb" ? 11.5 : 11, compactness);
-        var indicatorY = Lerp(_greetingVisible ? 31.5 : _expanded ? 23.5 : 16.5, (CompactShape.Height - 9) / 2, compactness);
-        StatusIndicator.Margin = new Thickness(indicatorX, indicatorY,0,0);
+        double restIndicatorY = IsTopDocked ? Math.Max(4, (restShape.Height - 9) * 0.5) : 16.5;
+        var indicatorX = Lerp(_greetingVisible ? 18 : 14, EffectiveRestStyle == "Orb" ? 11.5 : 11, compactness);
+        var indicatorY = Lerp(_greetingVisible ? 31.5 : restIndicatorY, (CompactShape.Height - 9) / 2, compactness);
+        StatusIndicator.Margin = new Thickness(indicatorX, indicatorY, 0, 0);
         StatusIndicator.Visibility = !_appearance.AvatarEnabled && !(_compact && EffectiveRestStyle=="Pill" && _lastMediaPlaying) && _activeReminder is null && !_greetingVisible ? Visibility.Visible : Visibility.Hidden;
 
+        // 展开顶栏与收起态头像/呼吸点保持同一垂直中心线，头像右侧预留充足呼吸留白。
+        double expandedTop = IsTopDocked ? Math.Max(4, (restShape.Height - 28) * 0.5) : 7;
+        ExpandedContent.Margin = new Thickness(0, expandedTop, 0, 0);
+        BandLeadColumn.Width = new GridLength(_appearance.AvatarEnabled ? 42 : 26);
+
         // 收起态顶栏始终锁定在静止态宽高与水平居中，展开/收起时仅淡入淡出，彻底消除文字漂移。
-        var restShape = RestShapeForCurrentMode();
         HeaderContent.Width = restShape.Width;
         HeaderContent.Height = restShape.Height;
         HeaderContent.Margin = new Thickness(0);
-        HeaderLeadColumn.Width = new GridLength(_appearance.AvatarEnabled ? 34 : 26);
+        HeaderLeadColumn.Width = new GridLength(_appearance.AvatarEnabled ? 38 : 26);
         if (!_morphing)
             HeaderContent.Opacity = (_expanded || _activeReminder is not null || _greetingVisible) ? 0 : (1 - compactness);
         HeaderContent.IsHitTestVisible = !_expanded && (!_compact || IsTopDocked) && _activeReminder is null && !_greetingVisible;

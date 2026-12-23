@@ -160,31 +160,31 @@
         <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right"><Button Content="忽略" Style="{StaticResource Button.Ghost}" Click="DismissReminder_Click"/><Button Content="延后 ▾" Click="SnoozeReminder_Click"/><Button Content="完成" Style="{StaticResource Button.Primary}" Click="CompleteReminder_Click"/></StackPanel>
       </Grid>
       <!-- 方案 A · 留白悬浮：固定 402px 居中网格，柔纱卷轴展卷期间零横向文字漂移 -->
-      <Grid x:Name="ExpandedContent" Width="402" Height="306" Margin="0,12,0,0" Opacity="0"
+      <Grid x:Name="ExpandedContent" Width="402" Height="312" Margin="0,6,0,0" Opacity="0"
             HorizontalAlignment="Center" VerticalAlignment="Top"
             Background="Transparent" MouseLeftButtonDown="ExpandedContent_MouseLeftButtonDown">
         <Grid.RenderTransform>
           <TranslateTransform x:Name="ExpandedContentShift" />
         </Grid.RenderTransform>
         <Grid.RowDefinitions>
-          <RowDefinition Height="38" />
+          <RowDefinition Height="36" />
           <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Band 1: 一体化单行轻工具栏（左预留呼吸点/头像位 + 胶囊导航 + 右 4 枚无框轻图标） -->
-        <Grid x:Name="BandTopBar" Height="32" VerticalAlignment="Top">
+        <!-- Band 1: 一体化单行轻工具栏（左预留头像安全留白 + 纯图标胶囊导航 + 右 4 枚无框轻图标） -->
+        <Grid x:Name="BandTopBar" Height="28" VerticalAlignment="Top">
           <Grid.RenderTransform>
             <TranslateTransform x:Name="BandTopBarShift" />
           </Grid.RenderTransform>
           <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="28"/>
-            <ColumnDefinition Width="222"/>
+            <ColumnDefinition x:Name="BandLeadColumn" Width="42"/>
+            <ColumnDefinition Width="144"/>
             <ColumnDefinition Width="*"/>
             <ColumnDefinition Width="Auto"/>
           </Grid.ColumnDefinitions>
-          <Border Grid.Column="1" CornerRadius="16" Background="{DynamicResource Brush.Well}" BorderBrush="{DynamicResource Brush.Separator}" BorderThickness="0.6" Padding="2">
+          <Border Grid.Column="1" CornerRadius="14" Background="{DynamicResource Brush.Well}" BorderBrush="{DynamicResource Brush.Separator}" BorderThickness="0.6" Padding="2">
             <Grid x:Name="NavTrack" PreviewKeyDown="NavTrack_KeyDown">
-              <Border x:Name="NavLens" Height="27" Width="72" HorizontalAlignment="Left" CornerRadius="13.5"
+              <Border x:Name="NavLens" Height="24" Width="46" HorizontalAlignment="Left" CornerRadius="12"
                       Background="{DynamicResource Brush.Lens}" BorderBrush="{DynamicResource Brush.LensBorder}"
                       BorderThickness="0.8" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
                 <Border.RenderTransform>
@@ -195,16 +195,16 @@
                 </Border.RenderTransform>
               </Border>
               <UniformGrid Columns="3">
-                <Button x:Name="NavMusic" Style="{StaticResource NavButton}" Height="27" Click="MusicTab_Click" AutomationProperties.Name="音乐">
-                  <StackPanel Orientation="Horizontal"><c:IconView x:Name="NavMusicIcon" Width="13" Height="13" Margin="0,0,4,0" Data="{StaticResource Icon.Music}"/><c:IslandText Text="音乐" VerticalAlignment="Center"/></StackPanel>
+                <Button x:Name="NavMusic" Style="{StaticResource NavButton}" Height="24" Click="MusicTab_Click" ToolTip="音乐" AutomationProperties.Name="音乐">
+                  <c:IconView x:Name="NavMusicIcon" Width="15" Height="15" Data="{StaticResource Icon.Music}"/>
                 </Button>
-                <Button x:Name="NavTasks" Style="{StaticResource NavButton}" Height="27" Click="ReminderTab_Click" AutomationProperties.Name="任务">
-                  <StackPanel Orientation="Horizontal"><c:IconView x:Name="NavTasksIcon" Width="13" Height="13" Margin="0,0,4,0" Data="{StaticResource Icon.Tasks}"/><c:IslandText Text="任务" VerticalAlignment="Center"/></StackPanel>
+                <Button x:Name="NavTasks" Style="{StaticResource NavButton}" Height="24" Click="ReminderTab_Click" ToolTip="任务提醒" AutomationProperties.Name="任务">
+                  <c:IconView x:Name="NavTasksIcon" Width="15" Height="15" Data="{StaticResource Icon.Tasks}"/>
                 </Button>
-                <Button x:Name="NavTransfer" Style="{StaticResource NavButton}" Height="27" Click="TransferTab_Click" AutomationProperties.Name="手机互传">
+                <Button x:Name="NavTransfer" Style="{StaticResource NavButton}" Height="24" Click="TransferTab_Click" ToolTip="手机互传" AutomationProperties.Name="手机互传">
                   <Grid>
-                    <StackPanel Orientation="Horizontal"><c:IconView x:Name="NavTransferIcon" Width="14" Height="14" Margin="0,0,4,0" Data="{StaticResource Icon.Transfer}"/><c:IslandText Text="互传" VerticalAlignment="Center"/></StackPanel>
-                    <Ellipse x:Name="TransferDot" Width="5" Height="5" Margin="0,2,-8,0" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Collapsed" Fill="{DynamicResource Brush.Accent}"/>
+                    <c:IconView x:Name="NavTransferIcon" Width="16" Height="16" Data="{StaticResource Icon.Transfer}"/>
+                    <Ellipse x:Name="TransferDot" Width="5" Height="5" Margin="0,-2,-7,0" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Collapsed" Fill="{DynamicResource Brush.Accent}"/>
                   </Grid>
                 </Button>
               </UniformGrid>
