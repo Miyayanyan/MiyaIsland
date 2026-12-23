@@ -113,10 +113,10 @@ public sealed class TopDockWindowsTests
                     area.Center + Math.Sin(i * 0.2) * 18,
                     area.Top + pull,
                     area,
-                    altBypass: false,
+                    altPressed: false,
                     wasDocked: true,
-                    dragDeltaY: pull,
-                    liquidDrag: true);
+                    pullDownDelta: pull,
+                    liquidDragEnabled: true);
                 double pullRatio = drag.IsTethered ? drag.PullAmount / TopDockPolicy.DetachPullThreshold : 0;
                 var geo = TopDockPolicy.ComputeGeometry(430, 352, 16, 29, 1.0 - pullRatio * 0.78);
                 _ = MicroInteractions.CreateNotchGeometry(0, 0, geo);
@@ -145,7 +145,7 @@ public sealed class TopDockWindowsTests
                 Enabled: true,
                 Theme: VisualizerTheme.Heartbeat,
                 ColorMode: VisualizerColorMode.Custom,
-                CustomColorHex: "#FF8B7CFF",
+                CustomColor: "#FF8B7CFF",
                 Amplitude: 1.0,
                 Speed: 1.0,
                 Opacity: 0.72,
