@@ -65,4 +65,24 @@ public partial class SettingsWindow
             Toggle(panel,"截图和录屏时隐藏",_settings.HideFromCapture,v=>_settings.SetHiddenFromCapture(v),
                 "作用于小岛、歌词和设置。关闭时，背景采样仍可能短暂影响录屏。");
     }
+
+    partial void BuildMicroInteractions(StackPanel panel)
+    {
+        if (_settings.ReduceMotion || _settings.QuietMode)
+        {
+            panel.Children.Add(Hint(_settings.QuietMode ? "安静模式下已暂停微交互动效" : "已开启「减少动态效果」，微交互动效已简化为静态切换"));
+            return;
+        }
+        Toggle(panel, "液态拖拽黏连", _settings.LiquidDragEnabled, v => _settings.LiquidDragEnabled = v,
+            "从屏幕顶边往下拖小岛时带弹性黏连张力，拉过阈值自动弹开脱离");
+        Toggle(panel, "玻璃边缘随指针微光", _settings.PointerBorderGlowEnabled, v => _settings.PointerBorderGlowEnabled = v,
+            "鼠标滑过小岛与音乐卡片时，边框顺着指针亮起柔和折射高光");
+        Toggle(panel, "轻盈点击星光", _settings.ClickSparkEnabled, v => _settings.ClickSparkEnabled = v,
+            "点击播放、切歌、勾选任务或磁吸脱离时绽放细微光丝");
+        Toggle(panel, "滑动胶囊弹簧切换", _settings.SlidingTabSpringEnabled, v => _settings.SlidingTabSpringEnabled = v,
+            "切换音乐 / 任务 / 互传时，高亮胶囊带弹性拉伸滑过去");
+        Choice(panel, "切歌与问候文字动效", ["柔焦浮现", "轻解密", "普通切换"],
+            _settings.EffectiveTextRevealMode switch { "Decrypt" => 1, "None" => 2, _ => 0 },
+            i => _settings.TextRevealMode = new[] { "Blur", "Decrypt", "None" }[i]);
+    }
 }

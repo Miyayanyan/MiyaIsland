@@ -8,11 +8,39 @@ public partial class MainWindow
         ReminderBell.Visibility=_appearance.AvatarEnabled?Visibility.Hidden:Visibility.Visible;
         GreetingWords.Margin = new Thickness(_appearance.AvatarEnabled ? 68 : 38,0,18,0);
         if(!_appearance.AvatarEnabled){CompactContent.Margin=new Thickness(_lastMediaPlaying?11:26,0,11,0);return;}
-        var size=_greetingVisible?40:_activeReminder is not null?34:_expanded?24:_compact?EffectiveRestStyle=="Orb"?20:20:26;
-        IslandAvatar.SetOrb(_compact && !_expanded && !_greetingVisible && _activeReminder is null && EffectiveRestStyle=="Orb", _appearance);
-        IslandAvatar.Width=IslandAvatar.Height=size;
-        IslandAvatar.Margin=_greetingVisible?new Thickness(16,16,0,0):_activeReminder is not null?new Thickness(16,13,0,0):_expanded?new Thickness(15,15,0,0):_compact?EffectiveRestStyle=="Orb"?new Thickness(6):new Thickness(5):new Thickness(8);
-        HeaderContent.Margin=_expanded?new Thickness(38,12,14,0):new Thickness(24,0,9,0);
-        CompactContent.Margin=new Thickness(_lastMediaPlaying?31:31,0,11,0);
+        bool orb = _compact && !_expanded && !_greetingVisible && _activeReminder is null && EffectiveRestStyle=="Orb";
+        IslandAvatar.SetOrb(orb, _appearance);
+        if (_greetingVisible)
+        {
+            IslandAvatar.Width = IslandAvatar.Height = 40;
+            IslandAvatar.Margin = new Thickness(16, 16, 0, 0);
+        }
+        else if (_activeReminder is not null)
+        {
+            IslandAvatar.Width = IslandAvatar.Height = 34;
+            IslandAvatar.Margin = new Thickness(16, 13, 0, 0);
+        }
+        else if (IsTopDocked)
+        {
+            // 吸顶模式：收起与展开保持完全一致的头像尺寸和左上坐标，消除展开/收起时的任何跳动。
+            double restH = Services.TopDockPolicy.ClampHeight(_appearance.TopDockHeight);
+            double avSize = Math.Min(22, Math.Max(16, restH - 10));
+            double avTop = Math.Max(4, (restH - avSize) * 0.5);
+            IslandAvatar.Width = IslandAvatar.Height = avSize;
+            IslandAvatar.Margin = new Thickness(14, avTop, 0, 0);
+        }
+        else if (_compact && !_expanded)
+        {
+            IslandAvatar.Width = IslandAvatar.Height = 20;
+            IslandAvatar.Margin = orb ? new Thickness(6) : new Thickness(5);
+        }
+        else
+        {
+            // 悬浮模式：收起（42px 高）与展开保持完全一致的 24px 尺寸与 (14, 9) 坐标，零跳动。
+            IslandAvatar.Width = IslandAvatar.Height = 24;
+            IslandAvatar.Margin = new Thickness(14, 9, 0, 0);
+        }
+        HeaderContent.Margin=new Thickness(0);
+        CompactContent.Margin=new Thickness(31,0,11,0);
     }
 }

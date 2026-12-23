@@ -22,7 +22,7 @@ public partial class FloatingLyricsWindow : Window
     private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromSeconds(20) };
     private readonly MiyaIsland.Services.MusicSession _music;
     public event Action? HideRequested;
-    private System.Windows.Threading.DispatcherTimer? _snapTimer;
+    private MiyaIsland.Services.WindowPosition.SlideHandle? _snapTimer;
     private readonly string? _savedMonitor;
     private bool _positionRestored;
     private bool _expanded;

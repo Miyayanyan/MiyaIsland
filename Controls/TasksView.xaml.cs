@@ -21,6 +21,8 @@ public partial class TasksView : System.Windows.Controls.UserControl
     private readonly HashSet<ContextMenu> _openMenus = [];
     private readonly Dictionary<Guid,string> _titleDrafts = [];
     public event Action? PopupActivityChanged;
+    public event Action<UIElement, bool>? TaskSparkRequested;
+    public bool AnimateRows { get; set; } = true;
     public bool HasOpenMenu => _openMenus.Count > 0;
     public event Action? Changed;
     public string DefaultReminderTime { get; set; } = "09:00";
@@ -31,8 +33,14 @@ public partial class TasksView : System.Windows.Controls.UserControl
     public void Refresh()
     {
         ActiveRows.Children.Clear(); CompletedRows.Children.Clear();
+        int activeIdx = 0;
         foreach (var task in _tasks.OrderBy(t => t.CreatedAt))
-            (TaskPresentation.IsCompleted(task, DateTime.Now) ? CompletedRows : ActiveRows).Children.Add(Row(task));
+        {
+            bool completed = TaskPresentation.IsCompleted(task, DateTime.Now);
+            var row = Row(task);
+            (completed ? CompletedRows : ActiveRows).Children.Add(row);
+            if (!completed) MicroInteractions.AnimateListEntry(row, activeIdx++, !AnimateRows || !IsVisible);
+        }
         EmptyHint.Visibility = _tasks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         CompletedHeader.Visibility = CompletedRows.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         CompletedToggle.Content = $"已完成 ({CompletedRows.Children.Count})";
@@ -43,7 +51,13 @@ public partial class TasksView : System.Windows.Controls.UserControl
         foreach (var width in new[] { new GridLength(22), new GridLength(1, GridUnitType.Star), GridLength.Auto, new GridLength(24) }) row.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
         var separator = new Border { BorderThickness = new Thickness(0,0,0,1), IsHitTestVisible = false }; separator.SetResourceReference(Border.BorderBrushProperty,"Brush.Separator"); Grid.SetColumnSpan(separator,4); row.Children.Add(separator);
         var check = new CheckBox { Style = (Style)FindResource("TaskCheck"), IsChecked = TaskPresentation.IsCompleted(task, DateTime.Now), VerticalAlignment = VerticalAlignment.Center };
-        check.Click += (_, _) => { if (check.IsChecked == true) _scheduler!.Complete(task, DateTime.Now); else _scheduler!.Uncomplete(task); Commit(); };
+        check.Click += (_, _) =>
+        {
+            bool checkedNow = check.IsChecked == true;
+            if (checkedNow) _scheduler!.Complete(task, DateTime.Now); else _scheduler!.Uncomplete(task);
+            TaskSparkRequested?.Invoke(check, checkedNow);
+            Commit();
+        };
         row.Children.Add(check);
         var title = new IslandText { Text = task.Title, FontSize = 14, Margin = new Thickness(8,0,8,0), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, ToolTip = task.Title };
         title.SetResourceReference(IslandText.ForegroundProperty,"Brush.Ink"); Grid.SetColumn(title, 1); row.Children.Add(title);
@@ -92,7 +106,7 @@ public partial class TasksView : System.Windows.Controls.UserControl
     private void Commit() { Changed?.Invoke(); Refresh(); }
     private void Add_Click(object sender, RoutedEventArgs e) => Add();
     private void Title_KeyDown(object sender, System.Windows.Input.KeyEventArgs e) { if (e.Key == Key.Enter) { Add(); e.Handled = true; } }
-    private void Add() { if (string.IsNullOrWhiteSpace(TitleInput.Text)) return; _tasks.Add(new TaskItem { Title = TitleInput.Text.Trim(), CreatedAt = DateTime.Now, Remind = _selection }); TitleInput.Clear(); _selection = null; TimeButton.Content = "不提醒"; Commit(); }
+    private void Add() { if (string.IsNullOrWhiteSpace(TitleInput.Text)) return; _tasks.Add(new TaskItem { Title = TitleInput.Text.Trim(), CreatedAt = DateTime.Now, Remind = _selection }); TitleInput.Clear(); _selection = null; TimeButton.Content = "不提醒"; TaskSparkRequested?.Invoke(TitleInput, false); Commit(); }
     private void Time_Click(object sender, RoutedEventArgs e) { _editing = null; SetEditor(_selection); TimePopup.PlacementTarget = TimeButton; TimePopup.IsOpen = true; }
     private void SetEditor(TaskReminder? rule)
     {

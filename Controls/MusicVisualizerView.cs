@@ -61,6 +61,7 @@ public sealed class MusicVisualizerView : FrameworkElement
     private bool _colorTransitioning;
 
     private bool _active;
+    private bool _interactionPaused;
     private bool _useDemoSignal;
     private bool _acquired;
     private volatile bool _rendering;
@@ -248,9 +249,21 @@ public sealed class MusicVisualizerView : FrameworkElement
         dispatcher.BeginInvoke(new Action(() =>
         {
             Interlocked.Exchange(ref _wakePending, 0);
-            if (ShouldAcquireAudio() && !_rendering)
+            if (!_interactionPaused && ShouldAcquireAudio() && !_rendering)
                 StartRenderLoop();
         }));
+    }
+
+    public void SetInteractionPaused(bool paused)
+    {
+        if (_interactionPaused == paused) return;
+        _interactionPaused = paused;
+        if (paused)
+        {
+            StopRenderLoop();
+            return;
+        }
+        ReconcileLifecycle();
     }
 
     private void RefreshTargetPalette()
@@ -273,7 +286,7 @@ public sealed class MusicVisualizerView : FrameworkElement
         _options.Enabled && _options.Theme != VisualizerTheme.Off;
 
     private bool ShouldAnimate() =>
-        !_manualTestMode && IsLoaded && IsVisible && _active &&
+        !_manualTestMode && !_interactionPaused && IsLoaded && IsVisible && _active &&
         (_useDemoSignal || (_options.Enabled && _options.Theme != VisualizerTheme.Off));
 
     private void ReconcileLifecycle()
@@ -285,10 +298,16 @@ public sealed class MusicVisualizerView : FrameworkElement
         }
 
         bool canAcquire = ShouldAcquireAudio();
-        _canWakeFromAudio = canAcquire;
+        _canWakeFromAudio = canAcquire && !_interactionPaused;
 
         if (canAcquire) AcquireAudio();
         else ReleaseAudio();
+
+        if (_interactionPaused)
+        {
+            StopRenderLoop();
+            return;
+        }
 
         if (!ShouldAnimate())
         {

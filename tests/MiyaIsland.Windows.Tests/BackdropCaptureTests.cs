@@ -56,6 +56,11 @@ internal static class BackdropCaptureTests
                 cached=capture.FrameCount;
                 window.Left+=10;Pump(380);Assert.True(capture.FrameCount>cached);
                 capture.PauseSampling=true;Pump(100);
+                var pausedBitmap = capture.Bitmap;
+                var pausedFrames = capture.FrameCount;
+                window.Left += 24; window.Top += 12;
+                Assert.Same(pausedBitmap, image.Source);
+                Assert.Equal(pausedFrames, capture.FrameCount);
                 Assert.True(GetWindowDisplayAffinity(hwnd,out affinity));Assert.Equal(0u,affinity);
                 capture.SetEnabled(false,true);Assert.True(GetWindowDisplayAffinity(hwnd,out affinity));Assert.Equal(0x11u,affinity);
                 capture.SetEnabled(false);Assert.False(capture.IsRunning);Assert.True(GetWindowDisplayAffinity(hwnd,out affinity));Assert.Equal(0u,affinity);

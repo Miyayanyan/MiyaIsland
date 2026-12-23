@@ -71,9 +71,23 @@ internal sealed class LiquidGlassBackdrop
         UpdatePointer(Mouse.GetPosition(_surface), Mouse.LeftButton);
     }
 
+    private long _lastMoveTick;
+    private Point _lastLocalPoint = new(double.NaN, double.NaN);
+
     private void PointerMoved(object sender, MouseEventArgs e)
     {
-        if (_pointerEnabled) UpdatePointer(e.GetPosition(_surface), e.LeftButton);
+        if (!_pointerEnabled) return;
+        long now = Stopwatch.GetTimestamp();
+        var pt = e.GetPosition(_surface);
+        if (_intensity > 0 && now - _lastMoveTick < Math.Max(1, Stopwatch.Frequency / 80))
+        {
+            double dx = pt.X - _lastLocalPoint.X;
+            double dy = pt.Y - _lastLocalPoint.Y;
+            if ((dx * dx + dy * dy) < 4.0) return;
+        }
+        _lastMoveTick = now;
+        _lastLocalPoint = pt;
+        UpdatePointer(pt, e.LeftButton);
     }
 
     private void UpdatePointer(Point point, MouseButtonState leftButton)

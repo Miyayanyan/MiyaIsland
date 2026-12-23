@@ -193,72 +193,55 @@ public sealed class MusicVisualizerWindowsTests(ITestOutputHelper output)
         RunSta(() =>
         {
             using var service = new AudioVisualizerService();
-            var view = new MusicVisualizerView(service) { Surface = VisualizerSurface.MusicPanel };
-            var window = new Window
+            var view = new MusicVisualizerView(service) { Surface = VisualizerSurface.MusicPanel, Width = 300, Height = 120 };
+            var parameters = new System.Windows.Interop.HwndSourceParameters("MiyaVisualizerWakeTest")
             {
                 Width = 300,
                 Height = 120,
-                WindowStyle = WindowStyle.None,
-                ShowInTaskbar = false,
-                ShowActivated = false,
-                Content = view
+                PositionX = -20000,
+                PositionY = -20000,
+                WindowStyle = unchecked((int)0x90000000) // WS_POPUP | WS_VISIBLE
             };
 
+            using var host = new System.Windows.Interop.HwndSource(parameters);
+            host.RootVisual = view;
+
+            // Pump Loaded priority so MusicVisualizerView.OnLoaded runs deterministically even after Application.Shutdown().
             var loadedFrame = new System.Windows.Threading.DispatcherFrame();
-            view.Loaded += (_, _) => loadedFrame.Continue = false;
+            view.Dispatcher.BeginInvoke(
+                System.Windows.Threading.DispatcherPriority.Background,
+                new Action(() => loadedFrame.Continue = false));
+            System.Windows.Threading.Dispatcher.PushFrame(loadedFrame);
 
-            try
+            var glass = GlassPalette.Resolve(new AppearanceSettings { GlassPreset = "Smoke" });
+            var options = new VisualizerRenderOptions(true, VisualizerTheme.Aurora, VisualizerColorMode.Theme, "#FF8B7CFF", 1.0, 1.0, 0.72, 0.72, 45);
+            view.Configure(options, glass, isActive: true, useDemoSignal: false);
+
+            Assert.True(view.IsLoaded, "Expected MusicVisualizerView to be loaded inside HwndSource");
+            Assert.True(view.IsAudioAcquired, "Expected MusicVisualizerView to acquire audio service once loaded and active");
+
+            // Invoke AudioWoke from a non-UI thread (exact NAudio CaptureThread scenario).
+            Exception? bgException = null;
+            var bg = new Thread(() =>
             {
-                window.Show();
-                window.Left = window.Top = -20000;
-                window.UpdateLayout();
+                try { service.RaiseAudioWokeForTest(); }
+                catch (Exception ex) { bgException = ex; }
+            }) { IsBackground = true };
+            bg.Start();
+            Assert.True(bg.Join(TimeSpan.FromSeconds(5)));
+            Assert.Null(bgException);
 
-                if (!view.IsLoaded)
-                {
-                    var guard = new System.Windows.Threading.DispatcherTimer(
-                        TimeSpan.FromSeconds(2),
-                        System.Windows.Threading.DispatcherPriority.Background,
-                        (_, _) => loadedFrame.Continue = false,
-                        window.Dispatcher);
-                    guard.Start();
-                    try { System.Windows.Threading.Dispatcher.PushFrame(loadedFrame); }
-                    finally { guard.Stop(); }
-                }
+            // Pump Normal priority (higher than Render=7) so BeginInvoke wake handler executes
+            // and starts the render loop without yet running a silent CI CompositionTarget.Rendering tick.
+            var wakeFrame = new System.Windows.Threading.DispatcherFrame();
+            view.Dispatcher.BeginInvoke(
+                System.Windows.Threading.DispatcherPriority.Normal,
+                new Action(() => wakeFrame.Continue = false));
+            System.Windows.Threading.Dispatcher.PushFrame(wakeFrame);
 
-                var glass = GlassPalette.Resolve(new AppearanceSettings { GlassPreset = "Smoke" });
-                var options = new VisualizerRenderOptions(true, VisualizerTheme.Aurora, VisualizerColorMode.Theme, "#FF8B7CFF", 1.0, 1.0, 0.72, 0.72, 45);
-                view.Configure(options, glass, isActive: true, useDemoSignal: false);
-
-                Assert.True(view.IsLoaded, "Expected MusicVisualizerView to be loaded after Window.Show + UpdateLayout");
-                Assert.True(view.IsAudioAcquired, "Expected MusicVisualizerView to acquire audio service once loaded and active");
-
-                // Invoke AudioWoke from a non-UI thread (exact NAudio CaptureThread scenario).
-                Exception? bgException = null;
-                var bg = new Thread(() =>
-                {
-                    try { service.RaiseAudioWokeForTest(); }
-                    catch (Exception ex) { bgException = ex; }
-                }) { IsBackground = true };
-                bg.Start();
-                Assert.True(bg.Join(TimeSpan.FromSeconds(5)));
-                Assert.Null(bgException);
-
-                // Pump Normal priority (higher than Render=7) so BeginInvoke wake handler executes
-                // and starts the render loop without yet running a silent CI CompositionTarget.Rendering tick.
-                var wakeFrame = new System.Windows.Threading.DispatcherFrame();
-                window.Dispatcher.BeginInvoke(
-                    System.Windows.Threading.DispatcherPriority.Normal,
-                    new Action(() => wakeFrame.Continue = false));
-                System.Windows.Threading.Dispatcher.PushFrame(wakeFrame);
-
-                Assert.True(view.IsRendering, "View should wake and start rendering after background AudioWoke signal");
-                var diag = service.GetDiagnostics();
-                Assert.DoesNotContain("AudioWoke 订阅者异常", diag.RecentLogs);
-            }
-            finally
-            {
-                window.Close();
-            }
+            Assert.True(view.IsRendering, "View should wake and start rendering after background AudioWoke signal");
+            var diag = service.GetDiagnostics();
+            Assert.DoesNotContain("AudioWoke 订阅者异常", diag.RecentLogs);
         });
     }
 

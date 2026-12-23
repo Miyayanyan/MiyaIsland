@@ -18,9 +18,14 @@ public sealed class SnapGuide : Window
         Content = line;
     }
 
+    private Rect _lastRect = Rect.Empty;
+
     public void ShowAt(Rect rect)
     {
-        Left = rect.Left; Top = rect.Top; Width = Math.Max(1, rect.Width); Height = Math.Max(1, rect.Height);
+        var normalized = new Rect(rect.Left, rect.Top, Math.Max(1, rect.Width), Math.Max(1, rect.Height));
+        if (IsVisible && _lastRect == normalized) return;
+        _lastRect = normalized;
+        Left = normalized.Left; Top = normalized.Top; Width = normalized.Width; Height = normalized.Height;
         if (!IsVisible) Show();
     }
 }

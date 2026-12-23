@@ -58,7 +58,10 @@ public partial class MainWindow
     private void ShowGreeting(GreetingResult greeting,bool record=true)
     {
         _greetingVisible=true;_expanded=false;_compact=false;
-        GreetingTitle.Text=greeting.Title;GreetingSubtitle.Text=greeting.Subtitle;
+        var mode = _appearance.EffectiveTextRevealMode;
+        bool reduced = !_appearance.CanAnimateMicroInteractions();
+        Controls.MicroInteractions.RevealText(GreetingTitle, greeting.Title, mode, reduced);
+        Controls.MicroInteractions.RevealText(GreetingSubtitle, greeting.Subtitle, mode, reduced);
         if(record)
         {
         _appearance.LastGreetingAt=DateTime.Now;

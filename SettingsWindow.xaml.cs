@@ -138,7 +138,29 @@ public partial class SettingsWindow : Window
                 Toggle(panel,"安静模式",_settings.QuietMode,v=>{_settings.QuietMode=v;Dispatcher.InvokeAsync(Refresh);},
                     "收起为小圆，暂停问候、呼吸和玻璃律动");
                 if (!_settings.QuietMode)
-                    Choice(panel,"收起样式",["普通条","小胶囊","小圆"],_settings.RestStyle switch {"Pill"=>1,"Orb"=>2,_=>0},i=>_settings.RestStyle=new[]{"Normal","Pill","Orb"}[i]);
+                {
+                    Toggle(panel,"顶部居中吸附（刘海模式）",_settings.TopEdgeDock,v=>{_settings.TopEdgeDock=v;Dispatcher.InvokeAsync(Refresh);},
+                        "顶边紧贴屏幕最上方并带平滑倒圆角；也可直接拖到顶边吸附或往下拉脱离");
+                    if (_settings.TopEdgeDock)
+                    {
+                        var presets = new StackPanel { Orientation = Orientation.Horizontal };
+                        presets.Children.Add(ActionButton("迷你短款", () => { _settings.TopDockWidth = 148; _settings.TopDockHeight = 30; Changed(); Refresh(); }));
+                        var stdBtn = ActionButton("标准刘海", () => { _settings.TopDockWidth = 228; _settings.TopDockHeight = 34; Changed(); Refresh(); });
+                        stdBtn.Margin = new Thickness(6, 6, 0, 0);
+                        presets.Children.Add(stdBtn);
+                        var wideBtn = ActionButton("加长流光", () => { _settings.TopDockWidth = 348; _settings.TopDockHeight = 34; Changed(); Refresh(); });
+                        wideBtn.Margin = new Thickness(6, 6, 0, 0);
+                        presets.Children.Add(wideBtn);
+                        Row(panel, "刘海长度预设", presets, "短款只留状态与微光波，加长后自动露出时间");
+                        Pixels(panel, "收起宽度", (int)TopDockPolicy.MinDockWidth, (int)TopDockPolicy.MaxDockWidth, TopDockPolicy.ClampWidth(_settings.TopDockWidth), v => _settings.TopDockWidth = v);
+                        Pixels(panel, "收起高度", (int)TopDockPolicy.MinDockHeight, (int)TopDockPolicy.MaxDockHeight, TopDockPolicy.ClampHeight(_settings.TopDockHeight), v => _settings.TopDockHeight = v);
+                        Pixels(panel, "顶角倒圆角", (int)TopDockPolicy.MinShoulderRadius, (int)TopDockPolicy.MaxShoulderRadius, TopDockPolicy.ClampShoulder(_settings.TopDockShoulderRadius), v => _settings.TopDockShoulderRadius = v);
+                    }
+                    else
+                    {
+                        Choice(panel,"收起样式",["普通条","小胶囊","小圆"],_settings.RestStyle switch {"Pill"=>1,"Orb"=>2,_=>0},i=>_settings.RestStyle=new[]{"Normal","Pill","Orb"}[i]);
+                    }
+                }
                 Percent(panel, "小岛大小", 70, 160, _settings.ScalePercent, v => _settings.ScalePercent = v);
                 Row(panel,"屏幕位置",ActionButton("重新居中",()=>((App)Application.Current).CenterIsland()));
                 panel = Section("启动");
@@ -149,6 +171,7 @@ public partial class SettingsWindow : Window
             case 1:
                 BuildGlass(Section("玻璃颜色"));
                 BuildBlur(Section("背景与动效"));
+                BuildMicroInteractions(Section("交互与微动效"));
                 break;
             case 2:
                 BuildAvatar(Section("头像"));
@@ -283,6 +306,16 @@ public partial class SettingsWindow : Window
         slider.ValueChanged += (_,e) => { update(e.NewValue); value.Text=$"{e.NewValue:0}%"; Changed(); };
         Row(panel,label,new StackPanel { Orientation=Orientation.Horizontal, Children={slider,value} });
     }
+    private void Pixels(StackPanel panel, string label, int min, int max, double initial, Action<double> update)
+    {
+        var value = Label($"{initial:0} px", "Brush.Ink2");
+        value.Width = 52;
+        value.TextAlignment = TextAlignment.Right;
+        var slider = new Slider { Minimum=min, Maximum=max, Value=initial, Width=136, TickFrequency=1, IsSnapToTickEnabled=true };
+        System.Windows.Automation.AutomationProperties.SetName(slider, label);
+        slider.ValueChanged += (_,e) => { update(e.NewValue); value.Text=$"{e.NewValue:0} px"; Changed(); };
+        Row(panel,label,new StackPanel { Orientation=Orientation.Horizontal, Children={slider,value} });
+    }
     public void SyncLyricsVisibility()
     {
         if (_lyricsVisible == null || _lyricsVisible.IsChecked == _settings.ShowLyrics) return;
@@ -361,7 +394,7 @@ public partial class SettingsWindow : Window
         {
             new AutostartService().Disable();new AvatarService().ResetToDefault();
             var defaults=new AppearanceSettings();
-            foreach(var property in typeof(AppearanceSettings).GetProperties())property.SetValue(_settings,property.GetValue(defaults));
+            foreach(var property in typeof(AppearanceSettings).GetProperties().Where(p => p.CanWrite))property.SetValue(_settings,property.GetValue(defaults));
             var app = (App)Application.Current;
             UpdateService.Shared.Schedule(_settings.AutoUpdate);
             app.SetLyricsVisible(false);
@@ -405,6 +438,7 @@ public partial class SettingsWindow : Window
     partial void BuildAutostart(StackPanel panel);
     partial void BuildLyricSettings(StackPanel panel);
     partial void BuildBlur(StackPanel panel);
+    partial void BuildMicroInteractions(StackPanel panel);
     partial void BuildVisualizerPage();
     partial void TeardownVisualizerPreview();
 }
