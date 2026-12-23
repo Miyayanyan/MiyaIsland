@@ -90,17 +90,18 @@ public partial class MainWindow
         double ear = docked ? geo.EarRadius : 0;
         double targetHostW = docked ? geo.TotalWidth : shape.Width;
 
-        if (Math.Abs(IslandHost.Width - targetHostW) > 0.05) IslandHost.Width = targetHostW;
-        if (Math.Abs(IslandHost.Height - shape.Height) > 0.05) IslandHost.Height = shape.Height;
+        double tol = _morphing ? 0.05 : 1e-4;
+        if (Math.Abs(IslandHost.Width - targetHostW) > tol) IslandHost.Width = targetHostW;
+        if (Math.Abs(IslandHost.Height - shape.Height) > tol) IslandHost.Height = shape.Height;
         double targetEarMargin = ear > 0.1 ? ear : 0;
-        if (Math.Abs(IslandInnerContent.Margin.Left - targetEarMargin) > 0.05)
+        if (Math.Abs(IslandInnerContent.Margin.Left - targetEarMargin) > tol)
             IslandInnerContent.Margin = targetEarMargin > 0 ? new Thickness(targetEarMargin, 0, targetEarMargin, 0) : new Thickness(0);
 
         bool geometryChanged = _cachedClipDocked != docked
-            || Math.Abs(_cachedClipW - shape.Width) > 0.05
-            || Math.Abs(_cachedClipH - shape.Height) > 0.05
-            || Math.Abs(_cachedClipR - shape.Radius) > 0.05
-            || Math.Abs(_cachedClipEar - ear) > 0.05;
+            || Math.Abs(_cachedClipW - shape.Width) > tol
+            || Math.Abs(_cachedClipH - shape.Height) > tol
+            || Math.Abs(_cachedClipR - shape.Radius) > tol
+            || Math.Abs(_cachedClipEar - ear) > tol;
 
         if (docked)
         {
