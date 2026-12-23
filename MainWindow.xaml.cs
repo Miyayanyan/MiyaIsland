@@ -64,9 +64,6 @@ public partial class MainWindow : Window
     private readonly AppearanceSettingsService _appearanceService;
     private readonly DispatcherTimer _reminderTimer = new() { Interval = TimeSpan.FromSeconds(10) };
     private bool _compact;
-    private Point? _compactPress;
-    private Point _dragOrigin;
-    private bool _compactDragging;
     private bool _positionRestored;
     private DispatcherTimer? _snapTimer;
     private readonly DispatcherTimer _compactTimer = new() { Interval = TimeSpan.FromSeconds(1) };

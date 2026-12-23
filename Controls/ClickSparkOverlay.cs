@@ -74,7 +74,7 @@ public sealed class ClickSparkOverlay : FrameworkElement
 
     public void Emit(Point origin, int count = 9, bool warmAccent = false, bool lightGlass = false)
     {
-        if (!IsVisible) return;
+        if (Visibility != Visibility.Visible) return;
         count = DesktopCompat.Clamp(count, 4, 14);
         Color baseColor = lightGlass
             ? (warmAccent ? Color.FromRgb(142, 114, 232) : Color.FromRgb(106, 154, 236))
