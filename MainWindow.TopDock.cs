@@ -164,24 +164,26 @@ public partial class MainWindow
             ShadowPlate.Visibility = lucentActive ? Visibility.Collapsed : Visibility.Visible;
         }
 
-        // Adapt collapsed top-dock header density (short / standard / wide) cleanly.
+        // Adapt collapsed top-dock header density (short / standard / wide) strictly from rest shape
+        // so HeaderContent and TopDockClock never jump vertically or flash mid-morph.
         bool dockedRest = docked && !_expanded && !_greetingVisible && _activeReminder is null;
         if (dockedRest)
         {
-            int tier = TopDockPolicy.CollapsedDensityTier(shape.Width);
-            HeaderContent.Height = shape.Height;
+            var rest = RestShapeForCurrentMode();
+            int tier = TopDockPolicy.CollapsedDensityTier(rest.Width);
+            HeaderContent.Height = rest.Height;
             CompactText.Visibility = tier >= 1 ? Visibility.Visible : Visibility.Collapsed;
             TopDockClock.Text = DateTime.Now.ToString("HH:mm");
             TopDockClock.Visibility = tier >= 2 ? Visibility.Visible : Visibility.Collapsed;
             StatusIndicator.Margin = new Thickness(
                 tier == 0 ? 11 : 14,
-                Math.Max(4, (shape.Height - StatusIndicator.Height) * 0.5),
+                Math.Max(4, (rest.Height - StatusIndicator.Height) * 0.5),
                 0, 0);
             if (_appearance.AvatarEnabled)
             {
-                double avSize = Math.Min(22, Math.Max(16, shape.Height - 10));
+                double avSize = Math.Min(22, Math.Max(16, rest.Height - 10));
                 IslandAvatar.Width = IslandAvatar.Height = avSize;
-                IslandAvatar.Margin = new Thickness(10, Math.Max(2, (shape.Height - avSize) * 0.5), 0, 0);
+                IslandAvatar.Margin = new Thickness(10, Math.Max(2, (rest.Height - avSize) * 0.5), 0, 0);
             }
             if (tier == 0)
             {

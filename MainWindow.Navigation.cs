@@ -20,7 +20,7 @@ public partial class MainWindow
             icons[i].Filled = i == _selectedTab;
             icons[i].Data = (Geometry)FindResource("Icon." + keys[i] + (i == _selectedTab ? "Filled" : ""));
         }
-        var width = (NavTrack.ActualWidth > 0 ? NavTrack.ActualWidth : ExpandedContent.Width - 86) / panels.Length;
+        var width = (NavTrack.ActualWidth > 0 ? NavTrack.ActualWidth : 218) / panels.Length;
         NavLens.Width = width;
         double targetX = _selectedTab * width;
         if (_appearance.ReduceMotion || _appearance.QuietMode)

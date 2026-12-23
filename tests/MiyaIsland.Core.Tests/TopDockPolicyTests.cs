@@ -100,4 +100,50 @@ public sealed class TopDockPolicyTests
         settings.QuietMode = true;
         Assert.False(settings.CanAnimateMicroInteractions());
     }
+
+    [Fact]
+    public void SilkScrollUnfurlAndRollUpFollowTwoPhaseZeroDriftChoreography()
+    {
+        // Expand start & end boundaries
+        var start = TopDockPolicy.EvaluateSilkScroll(0.0, expanding: true);
+        Assert.Equal(0.0, start.WidthFactor, 5);
+        Assert.Equal(0.0, start.HeightFactor, 5);
+        Assert.Equal(1.0, start.CollapsedOpacity, 5);
+        Assert.Equal(0.0, start.LipOpacity, 5);
+
+        // Phase 1 (~25%): width has mostly widened while height has barely begun unfurling,
+        // and the pinned collapsed rest bar has already faded out to prevent horizontal text drift.
+        var phase1 = TopDockPolicy.EvaluateSilkScroll(0.25, expanding: true);
+        Assert.True(phase1.WidthFactor > 0.85, $"Expected top axis widened early, got {phase1.WidthFactor}");
+        Assert.True(phase1.HeightFactor < 0.35, $"Expected scroll height still early, got {phase1.HeightFactor}");
+        Assert.Equal(0.0, phase1.CollapsedOpacity, 5);
+
+        // Phase 2 (~55%): top bands reveal ahead of bottom bands, and scroll bottom lip glows.
+        var phase2 = TopDockPolicy.EvaluateSilkScroll(0.55, expanding: true);
+        Assert.True(phase2.Band1Opacity >= phase2.Band2Opacity);
+        Assert.True(phase2.Band2Opacity >= phase2.Band3Opacity);
+        Assert.True(phase2.Band3Opacity >= phase2.Band4Opacity);
+        Assert.True(phase2.LipOpacity > 0.4);
+
+        var end = TopDockPolicy.EvaluateSilkScroll(1.0, expanding: true);
+        Assert.Equal(1.0, end.WidthFactor, 5);
+        Assert.Equal(1.0, end.HeightFactor, 5);
+        Assert.Equal(0.0, end.CollapsedOpacity, 5);
+        Assert.Equal(1.0, end.Band4Opacity, 5);
+        Assert.InRange(end.LipOpacity, 0.0, 0.001);
+
+        // Collapse (~38%): bottom band fades out ahead of rising scroll edge while top axis stays wide.
+        var rollUp = TopDockPolicy.EvaluateSilkScroll(0.38, expanding: false);
+        Assert.Equal(1.0, rollUp.WidthFactor, 5);
+        Assert.True(rollUp.HeightFactor < 0.60);
+        Assert.True(rollUp.Band4Opacity < rollUp.Band1Opacity);
+        Assert.Equal(0.0, rollUp.CollapsedOpacity, 5);
+
+        // Collapse finished: back to rest width/height, rest bar visible, lip off.
+        var collapsed = TopDockPolicy.EvaluateSilkScroll(1.0, expanding: false);
+        Assert.Equal(0.0, collapsed.WidthFactor, 5);
+        Assert.Equal(0.0, collapsed.HeightFactor, 5);
+        Assert.Equal(1.0, collapsed.CollapsedOpacity, 5);
+        Assert.Equal(0.0, collapsed.LipOpacity, 5);
+    }
 }

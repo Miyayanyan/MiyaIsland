@@ -107,4 +107,82 @@ public static class TopDockPolicy
     /// </summary>
     public static int CollapsedDensityTier(double bodyWidth) =>
         bodyWidth < 172 ? 0 : bodyWidth < 276 ? 1 : 2;
+
+    /// <summary>
+    /// Computes the two-phase "Silk Scroll" (柔纱卷轴) choreography for top-docked expand/collapse:
+    /// Expand widens top axis smoothly first (0..34%), then unfurls glass scroll downward (16..100%)
+    /// while fading out the pinned rest bar early (0..22%) so text never drifts horizontally.
+    /// Collapse fades bottom bands ahead of the rolling edge, rolls up (0..76%), then narrows (58..100%).
+    /// </summary>
+    public static SilkScrollState EvaluateSilkScroll(double progress, bool expanding)
+    {
+        double p = DesktopCompat.Clamp(progress, 0, 1);
+        if (expanding)
+        {
+            double wT = EaseOutCubic(DesktopCompat.Clamp(p / 0.34, 0, 1));
+            double hBase = EaseOutCubic(DesktopCompat.Clamp((p - 0.16) / 0.84, 0, 1));
+            double settle = p > 0.72 ? Math.Sin(((p - 0.72) / 0.28) * Math.PI) * 0.010 : 0;
+            double hT = hBase + settle;
+            double rT = DesktopCompat.Clamp(hBase, 0, 1);
+            double collapsedOp = 1.0 - Smoothstep(0.00, 0.22, p);
+            double lipPhase = DesktopCompat.Clamp((p - 0.14) / 0.86, 0, 1);
+            double lipOp = Math.Sin(lipPhase * Math.PI) * 0.82;
+
+            return new SilkScrollState(
+                WidthFactor: wT,
+                HeightFactor: hT,
+                RadiusFactor: rT,
+                CollapsedOpacity: collapsedOp,
+                LipOpacity: lipOp,
+                Band1Opacity: Smoothstep(0.18, 0.42, p),
+                Band2Opacity: Smoothstep(0.28, 0.58, p),
+                Band3Opacity: Smoothstep(0.42, 0.76, p),
+                Band4Opacity: Smoothstep(0.58, 0.92, p));
+        }
+
+        double u = 1.0 - p;
+        double hRoll = EaseInOutCubic(DesktopCompat.Clamp((u - 0.24) / 0.76, 0, 1));
+        double wNarrow = EaseInOutCubic(DesktopCompat.Clamp(u / 0.42, 0, 1));
+        double rRoll = DesktopCompat.Clamp(hRoll, 0, 1);
+        double restOp = 1.0 - Smoothstep(0.02, 0.28, u);
+        double rollLipPhase = DesktopCompat.Clamp((u - 0.22) / 0.78, 0, 1);
+        double rollLipOp = Math.Sin(rollLipPhase * Math.PI) * 0.82;
+
+        return new SilkScrollState(
+            WidthFactor: wNarrow,
+            HeightFactor: hRoll,
+            RadiusFactor: rRoll,
+            CollapsedOpacity: restOp,
+            LipOpacity: rollLipOp,
+            Band1Opacity: Smoothstep(0.24, 0.56, u),
+            Band2Opacity: Smoothstep(0.36, 0.72, u),
+            Band3Opacity: Smoothstep(0.52, 0.86, u),
+            Band4Opacity: Smoothstep(0.68, 0.96, u));
+    }
+
+    private static double EaseOutCubic(double t)
+    {
+        double u = 1.0 - t;
+        return 1.0 - u * u * u;
+    }
+
+    private static double EaseInOutCubic(double t) =>
+        t < 0.5 ? 4.0 * t * t * t : 1.0 - Math.Pow(-2.0 * t + 2.0, 3) * 0.5;
+
+    private static double Smoothstep(double edge0, double edge1, double x)
+    {
+        double t = DesktopCompat.Clamp((x - edge0) / (edge1 - edge0), 0, 1);
+        return t * t * (3.0 - 2.0 * t);
+    }
 }
+
+public readonly record struct SilkScrollState(
+    double WidthFactor,
+    double HeightFactor,
+    double RadiusFactor,
+    double CollapsedOpacity,
+    double LipOpacity,
+    double Band1Opacity,
+    double Band2Opacity,
+    double Band3Opacity,
+    double Band4Opacity);
