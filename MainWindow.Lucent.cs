@@ -14,11 +14,14 @@ public partial class MainWindow
     private bool _lucentRendering, _lucentWired, _lucentLeaving;
     private TimeSpan? _lastLucentFrame;
     private double _volumeSampleAge, _volumeSample;
-    private RectangleGeometry? _restContour;
+    private Geometry? _restContour;
+    private Geometry? _restEdgeContour;
     private bool _lucentFailed, _animateGlass;
     private double _hover, _peak, _lean, _phase;
     private Point _cursor;
     private Rect _glassBox;
+    private double _restEar = -1;
+    private bool _restDocked;
     private readonly RadialGradientBrush _shine = new(Colors.White, Colors.Transparent)
         { MappingMode = BrushMappingMode.Absolute, RadiusX = 43, RadiusY = 24 };
 
@@ -43,7 +46,8 @@ public partial class MainWindow
         }
         enabled &= !_lucentFailed;
         LucentLayer.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
-        _animateGlass = enabled && animate && _expanded;
+        bool docked = IsTopDocked;
+        _animateGlass = enabled && animate && _expanded && !docked;
         if (!enabled)
         {
             if (_hover != 0) RestLucent(); else StopLucent();
@@ -62,19 +66,38 @@ public partial class MainWindow
         }
 
         var shape = _currentShape;
-        _glassBox = new Rect((CanvasWidth - shape.Width) / 2, CanvasMargin, shape.Width, shape.Height);
+        var notchGeo = CurrentNotchGeometry(shape);
+        double ear = docked ? notchGeo.EarRadius : 0;
+        var nextBox = new Rect((CanvasWidth - shape.Width) / 2, CanvasMargin, shape.Width, shape.Height);
+        bool boxChanged = _glassBox != nextBox || _restDocked != docked || Math.Abs(_restEar - ear) > 0.05;
+        _glassBox = nextBox;
         // Preserve pixel coordinates and the profile's horizontal UV. Round up in
         // bands to avoid allocating a new effect surface for every morph frame.
         double height = Math.Min(CanvasHeight, 32 * Math.Ceiling((_glassBox.Bottom + 24) / 32));
         LucentImage.Height = height;
         LucentTexture.Viewbox = new Rect(0, 0, 1, height / CanvasHeight);
-        _lucent!.SetLens(new Size(CanvasWidth, height), _glassBox, shape.Radius, _appearance.BlurStrength, motion);
+        var lensBox = docked
+            ? new Rect(_glassBox.Left - ear, _glassBox.Top, notchGeo.TotalWidth, _glassBox.Height)
+            : _glassBox;
+        _lucent!.SetLens(new Size(CanvasWidth, height), lensBox, shape.Radius, _appearance.BlurStrength, motion);
         _lucent.SetMaterial(_appearance.GlassRefraction, _appearance.GlassDispersion, _appearance.GlassHighlight, _appearance.GlassSaturation);
 
-        if (_restContour == null || _restContour.Rect != _glassBox || _restContour.RadiusX != shape.Radius)
+        if (_restContour == null || boxChanged || (_restContour is RectangleGeometry rg && rg.RadiusX != shape.Radius))
         {
-            _restContour = new RectangleGeometry(_glassBox, shape.Radius, shape.Radius);
-            _restContour.Freeze();
+            _restDocked = docked;
+            _restEar = ear;
+            if (docked)
+            {
+                _restContour = Controls.MicroInteractions.CreateNotchGeometry(_glassBox.Left - ear, _glassBox.Top, notchGeo);
+                _restEdgeContour = Controls.MicroInteractions.CreateNotchRimGeometry(_glassBox.Left - ear, _glassBox.Top, notchGeo);
+            }
+            else
+            {
+                var rect = new RectangleGeometry(_glassBox, shape.Radius, shape.Radius);
+                rect.Freeze();
+                _restContour = rect;
+                _restEdgeContour = rect;
+            }
             LucentShadow.Data = _restContour;
         }
         // One animation owner at a time. The morph already runs on the WPF clock.
@@ -124,7 +147,8 @@ public partial class MainWindow
         _volumeSampleAge = 1;
         _cursor = default;
         LucentGlint.Opacity = 0;
-        LucentBody.Clip = LucentEdge.Data = LucentGlint.Data = _restContour;
+        LucentBody.Clip = _restContour;
+        LucentEdge.Data = LucentGlint.Data = _restEdgeContour ?? _restContour;
     }
 
     private void TickLucent(object? sender, EventArgs args)

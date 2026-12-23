@@ -129,8 +129,9 @@ public partial class MainWindow : Window
             if (IsVisible) { UpdateCompactContent(); _compactTimer.Start(); }
             else _compactTimer.Stop();
         };
-        _compact = EffectiveRestStyle != "Normal";
+        _compact = !IsTopDocked && EffectiveRestStyle != "Normal";
         InitializeVisualizers(startTimers);
+        InitializeMicroInteractions();
         UpdateCompactContent(); UpdateNavigation(MusicPanel);
         SnapIslandShape();
     }
@@ -158,13 +159,13 @@ public partial class MainWindow : Window
     {
         var area = SystemParameters.WorkArea;
         Left = area.Left + (area.Width - Width) / 2;
-        // 画布顶部有阴影边距，让岛本身仍然距离屏幕顶部 8 DIP
-        Top = area.Top + 8 - CanvasMargin * GetScale();
+        // 顶部吸附模式时贴齐屏幕顶边（0 DIP），悬浮模式保持 8 DIP 间距。
+        Top = area.Top + (IsTopDocked ? 0 : 8) - CanvasMargin * GetScale();
         _horizontalCenter = Left + Width / 2;
         if (_positionRestored) SavePosition();
     }
 
-    private void Island_MouseEnter(object sender, MouseEventArgs e) { if (!_compact) Expand(); }
+    private void Island_MouseEnter(object sender, MouseEventArgs e) { if (!_compact || IsTopDocked) Expand(); }
 
     private void Island_MouseLeave(object sender, MouseEventArgs e) => QueueAutoCollapse();
 
@@ -175,7 +176,7 @@ public partial class MainWindow : Window
 
         if (e.ClickCount == 1)
         {
-            if (!_expanded) Expand();
+            if (!_expanded) BeginUnifiedDrag(e, fromExpanded: false);
             else DragExpandedIsland(e);
         }
     }
@@ -190,18 +191,7 @@ public partial class MainWindow : Window
     private void DragExpandedIsland(MouseButtonEventArgs e)
     {
         if (_appearance.IslandLocked || e.LeftButton != MouseButtonState.Pressed) return;
-        e.Handled = true;
-        try
-        {
-            _snapTimer?.Stop();
-            DragMove();
-            _horizontalCenter = Left + Width / 2;
-            SnapAfterDrag();
-        }
-        catch (InvalidOperationException)
-        {
-            // 鼠标在拖动开始前就已松开，忽略即可。
-        }
+        BeginUnifiedDrag(e, fromExpanded: true);
     }
 
     private bool IsInteractive(DependencyObject? element)
@@ -265,8 +255,8 @@ public partial class MainWindow : Window
         StopHeaderGreeting();
         _greetingVisible = false; _greetingExpiry.Stop();
         _expanded = false;
-        _compact = EffectiveRestStyle != "Normal";
-        MorphTo(_compact ? CompactShape : CollapsedShape, expanding: false);
+        _compact = !IsTopDocked && EffectiveRestStyle != "Normal";
+        MorphTo(RestShapeForCurrentMode(), expanding: false);
         UpdateVisualizers();
     }
 
@@ -326,31 +316,24 @@ public partial class MainWindow : Window
     private void SetIslandShape(IslandShape shape)
     {
         _currentShape = shape;
-        IslandHost.Width = shape.Width;
-        IslandHost.Height = shape.Height;
-        var radius = new CornerRadius(shape.Radius);
-        IslandBorder.CornerRadius = radius;
-        ShadowPlate.CornerRadius = radius;
-        IslandBorder.Clip = new RectangleGeometry(new Rect(0, 0, shape.Width, shape.Height), shape.Radius, shape.Radius);
 
         // 阴影从 E2（收起）过渡到 E3（展开）
         var expandedness = DesktopCompat.Clamp((shape.Height - CollapsedHeight) / (ExpandedHeight - CollapsedHeight), 0, 1);
         IslandShadow.BlurRadius = Lerp(18, 34, expandedness);
         IslandShadow.ShadowDepth = Lerp(4, 10, expandedness);
         IslandShadow.Opacity = ThemeService.Current.Light ? .18 : ThemeService.Current.Clear ? .22 : Lerp(.32,.45,expandedness);
-        Dispersion.CornerRadius = radius;
 
         // GlassPolicy：边缘带 = clamp(0.2h, 6, 22)
         var band = DesktopCompat.Clamp(shape.Height * 0.2, 6, 22);
         GlassEdge.BorderThickness = new Thickness(Math.Max(2, band * 0.3));
         GlassEdgeBlur.Radius = band;
-        var compactness = DesktopCompat.Clamp((CollapsedWidth - shape.Width) / (CollapsedWidth - CompactShape.Width), 0, 1);
+        var compactness = IsTopDocked ? 0 : DesktopCompat.Clamp((CollapsedWidth - shape.Width) / (CollapsedWidth - CompactShape.Width), 0, 1);
         var indicatorX = Lerp(_greetingVisible || _expanded ? 18 : 15, EffectiveRestStyle == "Orb" ? 11.5 : 11, compactness);
         var indicatorY = Lerp(_greetingVisible ? 31.5 : _expanded ? 19.5 : 16.5, (CompactShape.Height - 9) / 2, compactness);
         StatusIndicator.Margin = new Thickness(indicatorX, indicatorY,0,0);
         StatusIndicator.Visibility = !_appearance.AvatarEnabled && !(_compact && EffectiveRestStyle=="Pill" && _lastMediaPlaying) && _activeReminder is null && !_greetingVisible ? Visibility.Visible : Visibility.Hidden;
         HeaderContent.Opacity = 1 - compactness;
-        HeaderContent.IsHitTestVisible = !_compact && _activeReminder is null;
+        HeaderContent.IsHitTestVisible = (!_compact || IsTopDocked) && _activeReminder is null;
         HeaderContent.Visibility = _activeReminder is null && !_greetingVisible ? Visibility.Visible : Visibility.Hidden;
         CompactContent.Opacity = EffectiveRestStyle == "Orb" ? 0 : compactness;
         HeaderContent.Height = _expanded ? 30 : 42;
@@ -361,6 +344,7 @@ public partial class MainWindow : Window
         UpdateTitleBrush();
         UpdateHeaderText();
         UpdateAvatarGeometry();
+        ApplyTopDockVisuals(shape, ClassicFinish.Visibility == Visibility.Collapsed);
         UpdatePillReminderDot();
         UpdateBlur();
     }
@@ -369,8 +353,8 @@ public partial class MainWindow : Window
     {
         _morphing=false;
         BeginAnimation(MorphProgressProperty, null);
-        if (!_expanded && _activeReminder is null) _compact = EffectiveRestStyle != "Normal";
-        SetIslandShape(_activeReminder is not null ? RemindShape : _greetingVisible ? GreetShape : _expanded ? ExpandedShape : _compact ? CompactShape : CollapsedShape);
+        if (!_expanded && _activeReminder is null) _compact = !IsTopDocked && EffectiveRestStyle != "Normal";
+        SetIslandShape(_activeReminder is not null ? RemindShape : _greetingVisible ? GreetShape : _expanded ? ExpandedShape : RestShapeForCurrentMode());
         ExpandedContent.Opacity = _expanded && _activeReminder is null ? 1 : 0;
         GreetingContent.Opacity = _greetingVisible ? 1 : 0;
         GreetingContent.IsHitTestVisible = _greetingVisible;
@@ -384,16 +368,35 @@ public partial class MainWindow : Window
 
     private static double Lerp(double from, double to, double t) => from + (to - from) * t;
 
+    private bool _hasRenderedMusicOnce;
     private void RenderMusic(MusicState state)
     {
-        if (_lastMediaPlaying != state.IsPlaying)
+        bool playingChanged = _lastMediaPlaying != state.IsPlaying;
+        if (playingChanged)
         {
             _lastMediaPlaying = state.IsPlaying;
             WakeLucent();
         }
+        bool trackChanged = _hasRenderedMusicOnce && !string.Equals(_currentTrackKey, state.TrackKey, StringComparison.Ordinal) && !string.IsNullOrEmpty(state.Title);
+        _hasRenderedMusicOnce = true;
         _currentTrackKey = state.TrackKey; _currentTrackTitle = state.Title; _currentTrackArtist = state.Artist;
-        SongTitle.Text = state.Title; SongArtist.Text = state.Artist;
+
+        bool canMicro = _appearance.CanAnimateMicroInteractions();
+        if (trackChanged && canMicro && _expanded)
+        {
+            MicroInteractions.RevealText(SongTitle, state.Title, _appearance.EffectiveTextRevealMode, reduced: false);
+            MicroInteractions.RevealText(SongArtist, state.Artist, _appearance.EffectiveTextRevealMode, reduced: false);
+            MicroInteractions.PulseCover(MusicCover, reduced: false);
+        }
+        else
+        {
+            SongTitle.Text = state.Title;
+            SongArtist.Text = state.Artist;
+        }
+
         PlayIcon.Data = IconGeometry(state.IsPlaying ? "Icon.Pause" : "Icon.Play");
+        if (playingChanged && canMicro && _expanded)
+            MicroInteractions.MorphIcon(PlayIcon, reduced: false);
         if (!ReferenceEquals(_musicCover, state.Cover))
         {
             _musicCover = state.Cover;
@@ -472,9 +475,9 @@ public partial class MainWindow : Window
     private static string FormatTime(TimeSpan time) =>
         time.TotalHours >= 1 ? time.ToString(@"h\:mm\:ss") : time.ToString(@"m\:ss");
 
-    private async void Previous_Click(object sender, RoutedEventArgs e) { await _music.PreviousAsync(); }
-    private async void Play_Click(object sender, RoutedEventArgs e) { await _music.TogglePlayAsync(); }
-    private async void Next_Click(object sender, RoutedEventArgs e) { await _music.NextAsync(); }
+    private async void Previous_Click(object sender, RoutedEventArgs e) { EmitSparkAt(sender as UIElement, warm: false, count: 7); await _music.PreviousAsync(); }
+    private async void Play_Click(object sender, RoutedEventArgs e) { EmitSparkAt(PlayButton, warm: true, count: 10); await _music.TogglePlayAsync(); }
+    private async void Next_Click(object sender, RoutedEventArgs e) { EmitSparkAt(sender as UIElement, warm: false, count: 7); await _music.NextAsync(); }
 
     private async void LyricWell_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
@@ -533,9 +536,9 @@ public partial class MainWindow : Window
         UpdateVisualizers();
     }
 
-    private void MusicTab_Click(object sender, RoutedEventArgs e) => ShowPanel(MusicPanel);
-    private void ReminderTab_Click(object sender, RoutedEventArgs e) { TasksPanel.Refresh(); ShowPanel(ReminderPanel); }
-    private void TransferTab_Click(object sender, RoutedEventArgs e) => ShowPanel(TransferPanel);
+    private void MusicTab_Click(object sender, RoutedEventArgs e) { EmitSparkAt(NavMusic, warm: false, count: 6); ShowPanel(MusicPanel); }
+    private void ReminderTab_Click(object sender, RoutedEventArgs e) { EmitSparkAt(NavTasks, warm: false, count: 6); TasksPanel.Refresh(); ShowPanel(ReminderPanel); }
+    private void TransferTab_Click(object sender, RoutedEventArgs e) { EmitSparkAt(NavTransfer, warm: false, count: 6); ShowPanel(TransferPanel); }
     private bool _transferAfterReminder;
     internal bool TransferBusy => TransferSurface.HoldOpen;
     public void OpenTransfer()
@@ -550,6 +553,7 @@ public partial class MainWindow : Window
     public void RefreshAppearance()
     {
         TasksPanel.DefaultReminderTime = _appearance.DefaultReminderTime;
+        TasksPanel.AnimateRows = _appearance.CanAnimateMicroInteractions();
         if (TaskRetention.Prune(_tasks, DateTime.Now, _appearance.CompletedRetentionDays) > 0) { _taskStore.Save(_tasks); TasksPanel.Refresh(); }
         var previous = _currentShape;
         ApplyAppearance(resizeWindow: true);
@@ -583,6 +587,7 @@ public partial class MainWindow : Window
             UpdateHeaderText();
         }
         StatusIndicator.Fill = BrushFromHex(_appearance.IndicatorColor, Color.FromRgb(139, 124, 255));
+        TasksPanel.AnimateRows = _appearance.CanAnimateMicroInteractions();
 
         var scale = GetScale();
         IslandScaleTransform.ScaleX = scale;
@@ -594,7 +599,7 @@ public partial class MainWindow : Window
         if (!resizeWindow) return;
         if (IsLoaded && double.IsNaN(_horizontalCenter))
             _horizontalCenter = Left + Width / 2;
-        // 缩放变化时，保持岛的顶部和水平中心不动
+        // 缩放变化时，保持岛的顶部和水平中心不动；顶部吸附时始终紧贴屏幕顶边中央。
         var islandTop = Top + CanvasMargin * _appliedScale;
         Width = CanvasWidth * scale;
         Height = CanvasHeight * scale;
@@ -602,8 +607,15 @@ public partial class MainWindow : Window
         SnapIslandShape();
         if (IsLoaded)
         {
-            Left = _horizontalCenter - Width / 2;
-            Top = islandTop - CanvasMargin * scale;
+            if (IsTopDocked)
+            {
+                ApplyTopDockPosition(save: false);
+            }
+            else
+            {
+                Left = _horizontalCenter - Width / 2;
+                Top = islandTop - CanvasMargin * scale;
+            }
         }
     }
 
@@ -718,8 +730,8 @@ public partial class MainWindow : Window
         ShowCompact($"{action}：{active.Task.Title}");
         StopHeaderGreeting();
         _expanded = false;
-        _compact = EffectiveRestStyle != "Normal";
-        MorphTo(_compact ? CompactShape : CollapsedShape, expanding: false);
+        _compact = !IsTopDocked && EffectiveRestStyle != "Normal";
+        MorphTo(RestShapeForCurrentMode(), expanding: false);
         UpdateVisualizers();
         ShowNextReminder();
         if (_activeReminder is null && _transferAfterReminder)
@@ -772,6 +784,8 @@ public partial class MainWindow : Window
         _reminderTimer.Stop();
         StopLucent();
         StopVisualizers();
+        SparkOverlay.Clear();
+        CloseTopSnapGuides();
         _volume.Dispose();
         _autoCollapseDelay.Stop();
         _greetingDelay.Stop(); _greetingExpiry.Stop();

@@ -22,8 +22,37 @@ public partial class MainWindow
         }
         var width = (NavTrack.ActualWidth > 0 ? NavTrack.ActualWidth : ExpandedContent.Width - 86) / panels.Length;
         NavLens.Width = width;
-        Motion.Move(NavLensPosition, TranslateTransform.XProperty, _selectedTab * width,
-            _appearance.ReduceMotion ? 0 : 220);
+        double targetX = _selectedTab * width;
+        if (_appearance.ReduceMotion || _appearance.QuietMode)
+        {
+            Motion.Move(NavLensPosition, TranslateTransform.XProperty, targetX, 0);
+            NavLensScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            NavLensScale.ScaleX = 1;
+        }
+        else if (_appearance.SlidingTabSpringEnabled)
+        {
+            double currentX = NavLensPosition.X;
+            NavLensPosition.BeginAnimation(TranslateTransform.XProperty, null);
+            NavLensPosition.X = targetX;
+            if (Math.Abs(currentX - targetX) > 1.0)
+            {
+                NavLensPosition.BeginAnimation(TranslateTransform.XProperty,
+                    new DoubleAnimation(currentX, targetX, TimeSpan.FromMilliseconds(310))
+                    {
+                        EasingFunction = new Controls.SpringEase { DampingRatio = 0.74, AngularFrequency = 14.5 },
+                        FillBehavior = FillBehavior.Stop
+                    });
+                var stretch = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+                stretch.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+                stretch.KeyFrames.Add(new EasingDoubleKeyFrame(1.10, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(95))) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } });
+                stretch.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(260))) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseInOut } });
+                NavLensScale.BeginAnimation(ScaleTransform.ScaleXProperty, stretch);
+            }
+        }
+        else
+        {
+            Motion.Move(NavLensPosition, TranslateTransform.XProperty, targetX, 220);
+        }
     }
 
     private void NavTrack_KeyDown(object sender, KeyEventArgs e)

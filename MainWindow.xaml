@@ -76,6 +76,13 @@
                             BlurRadius="18" Opacity="0.38" RenderingBias="Performance" />
         </Border.Effect>
       </Border>
+      <Path x:Name="NotchShadowPlate" Visibility="Collapsed" IsHitTestVisible="False"
+            Fill="{DynamicResource Brush.IslandBase}">
+        <Path.Effect>
+          <DropShadowEffect x:Name="NotchShadow" Color="{DynamicResource Color.GlassShadow}" Direction="270" ShadowDepth="4"
+                            BlurRadius="18" Opacity="0.36" RenderingBias="Performance" />
+        </Path.Effect>
+      </Path>
 
       <Border x:Name="IslandBorder" CornerRadius="21" Background="Transparent">
         <Grid>
@@ -103,12 +110,18 @@
           <Border CornerRadius="{Binding CornerRadius, ElementName=IslandBorder}" BorderBrush="{DynamicResource Brush.GlassInnerDark}" BorderThickness="0,0,2,3" IsHitTestVisible="False"><Border.Effect><BlurEffect Radius="18"/></Border.Effect></Border>
           <Border CornerRadius="{Binding CornerRadius, ElementName=IslandBorder}" BorderBrush="{DynamicResource Brush.GlassInnerLight}" BorderThickness="1" IsHitTestVisible="False"><Border.Effect><BlurEffect Radius="2.4"/></Border.Effect></Border>
           <!-- L5/L6 双向高光描边：左上亮、右下次亮 -->
-          <Border CornerRadius="{Binding CornerRadius, ElementName=IslandBorder}" IsHitTestVisible="False"
+          <Border x:Name="ClassicRimTopLeft" CornerRadius="{Binding CornerRadius, ElementName=IslandBorder}" IsHitTestVisible="False"
                   BorderThickness="1.2" BorderBrush="{DynamicResource Brush.GlassRimTopLeft}" />
-          <Border CornerRadius="{Binding CornerRadius, ElementName=IslandBorder}" IsHitTestVisible="False"
+          <Border x:Name="ClassicRimBottomRight" CornerRadius="{Binding CornerRadius, ElementName=IslandBorder}" IsHitTestVisible="False"
                   BorderThickness="1.2" BorderBrush="{DynamicResource Brush.GlassRimBottomRight}" />
 
           </Grid>
+          <Path x:Name="NotchRimPath" Visibility="Collapsed" IsHitTestVisible="False" StrokeThickness="1.2"
+                Stroke="{DynamicResource Brush.GlassRimBottomRight}"/>
+          <Border x:Name="IslandPointerGlow" CornerRadius="{Binding CornerRadius, ElementName=IslandBorder}"
+                  BorderThickness="1.2" Opacity="0" IsHitTestVisible="False"/>
+
+          <Grid x:Name="IslandInnerContent">
       <StackPanel x:Name="CompactContent" Orientation="Horizontal" Margin="28,0,8,0" VerticalAlignment="Center" HorizontalAlignment="Left" Opacity="0" IsHitTestVisible="False">
         <StackPanel x:Name="Equalizer" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0"><Rectangle x:Name="Bar1" Width="2" Height="5" Fill="{DynamicResource Brush.Ink2}" Margin="0,0,2,0"/><Rectangle x:Name="Bar2" Width="2" Height="11" Fill="{DynamicResource Brush.Ink2}" Margin="0,0,2,0"/><Rectangle x:Name="Bar3" Width="2" Height="7" Fill="{DynamicResource Brush.Ink2}"/></StackPanel>
         <c:IslandText x:Name="CompactClock" FontSize="12" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource Brush.Ink}" VerticalAlignment="Center"/>
@@ -128,6 +141,7 @@
         <Grid.ColumnDefinitions><ColumnDefinition Width="9"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <DockPanel Grid.Column="1" Margin="9,0,7,0">
           <c:IconView x:Name="RestLockIcon" DockPanel.Dock="Right" Width="12" Height="12" Margin="4,0,0,0" Foreground="{DynamicResource Brush.Ink3}" Data="{StaticResource Icon.Lock}" Visibility="Collapsed"/>
+          <c:IslandText x:Name="TopDockClock" DockPanel.Dock="Right" FontSize="12" Margin="6,0,2,0" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource Brush.Ink2}" VerticalAlignment="Center" Visibility="Collapsed"/>
           <c:IconView x:Name="CompactIcon" DockPanel.Dock="Left" Width="14" Height="14" Margin="0,0,7,0" VerticalAlignment="Center" Foreground="{DynamicResource Brush.Ink2}" Data="{StaticResource Icon.Music}" Visibility="Collapsed"/>
           <Grid VerticalAlignment="Center"><c:IslandText x:Name="CompactText" Text="Miya Island" Foreground="{DynamicResource Brush.Ink}" FontSize="14" TextTrimming="CharacterEllipsis"/><c:IslandText x:Name="HeaderTitleNext" Foreground="{DynamicResource Brush.Ink2}" FontSize="{Binding FontSize, ElementName=CompactText}" FontFamily="{Binding FontFamily, ElementName=CompactText}" Opacity="0" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"/></Grid>
         </DockPanel>
@@ -165,8 +179,13 @@
             <Grid x:Name="NavTrack" PreviewKeyDown="NavTrack_KeyDown">
               <Border x:Name="NavLens" Height="30" Width="102" HorizontalAlignment="Left" CornerRadius="11"
                       Background="{DynamicResource Brush.Lens}" BorderBrush="{DynamicResource Brush.LensBorder}"
-                      BorderThickness="1" IsHitTestVisible="False">
-                <Border.RenderTransform><TranslateTransform x:Name="NavLensPosition"/></Border.RenderTransform>
+                      BorderThickness="1" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
+                <Border.RenderTransform>
+                  <TransformGroup>
+                    <ScaleTransform x:Name="NavLensScale" ScaleX="1" ScaleY="1"/>
+                    <TranslateTransform x:Name="NavLensPosition"/>
+                  </TransformGroup>
+                </Border.RenderTransform>
               </Border>
               <UniformGrid Columns="3">
                 <Button x:Name="NavMusic" Style="{StaticResource NavButton}" Click="MusicTab_Click" AutomationProperties.Name="音乐">
@@ -195,6 +214,7 @@
             <Border x:Name="MusicPanelShell" Background="{DynamicResource Brush.Well}" BorderBrush="{DynamicResource Brush.Separator}" BorderThickness="1" CornerRadius="18">
               <Grid>
                 <c:MusicVisualizerView x:Name="MusicPanelVisualizer" Surface="MusicPanel" IsHitTestVisible="False"/>
+                <Border x:Name="MusicPointerGlow" CornerRadius="18" BorderThickness="1.2" Opacity="0" IsHitTestVisible="False"/>
                 <Grid Margin="13">
                   <Grid.RowDefinitions><RowDefinition Height="58"/><RowDefinition Height="30"/><RowDefinition Height="*"/><RowDefinition Height="32"/></Grid.RowDefinitions>
                   <Grid>
@@ -243,8 +263,10 @@
           <Grid x:Name="TransferPanel" Margin="14,10" Visibility="Collapsed"><c:TransferView x:Name="TransferSurface"/></Grid>
         </Grid>
       </Grid>
+          </Grid>
         </Grid>
       </Border>
     </Grid>
+    <c:ClickSparkOverlay x:Name="SparkOverlay" Width="478" Height="400"/>
   </Grid>
 </Window>

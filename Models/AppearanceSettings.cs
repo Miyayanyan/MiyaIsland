@@ -104,6 +104,29 @@ public sealed class AppearanceSettings
     // 悬浮歌词胶囊宽度（拖两端改变，高度不变）；560 是原来的固定宽度。
     public double FloatingLyricsWidth { get; set; } = 560;
 
+    // 顶部居中吸附（刘海模式）：顶边贴齐屏幕最上方并带外倒圆角，收起宽度/高度可自由调节。
+    public bool TopEdgeDock { get; set; }
+    public double TopDockWidth { get; set; } = 228;
+    public double TopDockHeight { get; set; } = 34;
+    public double TopDockShoulderRadius { get; set; } = 14;
+
+    // 轻量微交互开关（全部遵循 ReduceMotion 与 QuietMode）。
+    public bool LiquidDragEnabled { get; set; } = true;
+    public bool PointerBorderGlowEnabled { get; set; } = true;
+    public bool ClickSparkEnabled { get; set; } = true;
+    public bool SlidingTabSpringEnabled { get; set; } = true;
+    // "Blur" | "Decrypt" | "None"
+    public string TextRevealMode { get; set; } = "Blur";
+
+    public bool CanAnimateMicroInteractions() => !ReduceMotion && !QuietMode;
+
+    public string EffectiveTextRevealMode => TextRevealMode switch
+    {
+        "Decrypt" => "Decrypt",
+        "None" => "None",
+        _ => "Blur"
+    };
+
     // 音乐可视化配置：主岛、展开音乐面板、悬浮歌词各自独立选择主题。
     public bool VisualizerEnabled { get; set; } = true;
     public string VisualizerIslandTheme { get; set; } = "Ocean";

@@ -21,7 +21,9 @@ public partial class MainWindow
     {
         if (EffectiveRestStyle == "Pill" && _compact && !_expanded) UpdatePillSummary();
         Equalizer.Visibility=_lastMediaPlaying?Visibility.Visible:Visibility.Collapsed;
-        CompactClock.Text=DateTime.Now.ToString("HH:mm");
+        var clockText = DateTime.Now.ToString("HH:mm");
+        CompactClock.Text = clockText;
+        TopDockClock.Text = clockText;
         if(_compact && EffectiveRestStyle=="Pill" && !_appearance.AvatarEnabled)StatusIndicator.Visibility=_lastMediaPlaying?Visibility.Hidden:Visibility.Visible;
         var animate = _lastMediaPlaying && !_appearance.ReduceMotion && !_appearance.QuietMode;
         if (_equalizerPlaying == animate) return;
@@ -57,33 +59,29 @@ public partial class MainWindow
     private void Compact_MouseDown(object sender, MouseButtonEventArgs e)
     {
         if (!_compact || _activeReminder is not null) return;
-        _snapTimer?.Stop();
-        _compactPress = PointToScreen(e.GetPosition(this)); _dragOrigin = new Point(Left,Top); _compactDragging = false;
-        IslandHost.CaptureMouse(); e.Handled = true;
+        BeginUnifiedDrag(e, fromExpanded: false);
     }
     private void Compact_MouseMove(object sender, MouseEventArgs e)
     {
-        if (_compactPress is not { } origin || e.LeftButton != MouseButtonState.Pressed) return;
-        var delta = PointToScreen(e.GetPosition(this)) - origin;
-        var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(this);
-        delta = new Vector(delta.X / dpi.DpiScaleX, delta.Y / dpi.DpiScaleY);
-        if (delta.Length > 4) _compactDragging = true;
-        if (_compactDragging && !_appearance.IslandLocked)
-        { Left = _dragOrigin.X+delta.X; Top = _dragOrigin.Y+delta.Y; _horizontalCenter = Left+Width/2; }
-        e.Handled = true;
+        if (!_islandDragging) return;
+        HandleUnifiedDragMove(e);
     }
     private void Compact_MouseUp(object sender, MouseButtonEventArgs e)
     {
-        if (_compactPress is null) return;
-        _compactPress = null; IslandHost.ReleaseMouseCapture();
-        if (!_compactDragging) Expand();
-        else if (!_appearance.IslandLocked) SnapAfterDrag();
-        _compactDragging = false;
-        e.Handled = true;
+        if (!_islandDragging) return;
+        HandleUnifiedDragEnd(e);
     }
     private void RestorePosition()
     {
         var screen = System.Windows.Forms.Screen.AllScreens.FirstOrDefault(s => s.DeviceName == _appearance.IslandMonitor);
+        if (IsTopDocked)
+        {
+            var area = WindowPosition.Area(this, screen ?? WindowPosition.Screen(this));
+            _horizontalCenter = area.Center;
+            Left = _horizontalCenter - Width / 2;
+            Top = area.Top - CanvasMargin * GetScale();
+            return;
+        }
         if (screen is not null && _appearance.IslandLeft is { } left && _appearance.IslandTop is { } top &&
             PositionPolicy.CanRestore(left,top,_currentShape.Width*GetScale(),_currentShape.Height*GetScale(),WindowPosition.Area(this,screen)))
         { _horizontalCenter = _appearance.IslandCenter ?? left + _currentShape.Width*GetScale()/2; Left = _horizontalCenter - Width/2; Top = top - CanvasMargin*GetScale(); }
