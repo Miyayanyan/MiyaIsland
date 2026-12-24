@@ -46,9 +46,9 @@ public sealed partial class TransferView
 
     private void BuildRelayHeader(bool configured)
     {
-        var scan = CommandButton("Qr", _session != null ? "直传会话" : "扫码直传", OpenLocal,
+        var scan = CommandButton("Qr", _session != null ? L10n.T("直传会话", "Direct Session") : L10n.T("扫码直传", "Direct QR"), OpenLocal,
             configured ? "Button.Glass" : "Button.Primary");
-        scan.ToolTip = "同一 Wi-Fi 下直接收发文件和文字";
+        scan.ToolTip = L10n.T("同一 Wi-Fi 下直接收发文件和文字", "Send & receive files or text directly on the same Wi-Fi");
         scan.VerticalAlignment = VerticalAlignment.Center;
         scan.Height = 32;
         var device = new DockPanel();
@@ -73,12 +73,12 @@ public sealed partial class TransferView
     {
         _clipSwitch = new CheckBox
         {
-            Style = (Style)FindResource("ToggleSwitch"), Content = Caption("Clipboard", "剪贴板同步"),
+            Style = (Style)FindResource("ToggleSwitch"), Content = Caption("Clipboard", L10n.T("剪贴板同步", "Clipboard Sync")),
             IsChecked = RelayService.Shared.ClipboardEnabled, MinHeight = 34,
             Margin = new Thickness(0, 5, 0, 0), HorizontalContentAlignment = HorizontalAlignment.Left,
-            ToolTip = "同步文字。iPhone 需要打开互传网页操作。"
+            ToolTip = L10n.T("同步文字。iPhone 需要打开互传网页操作。", "Syncs text. On iPhone, open the transfer web page.")
         };
-        System.Windows.Automation.AutomationProperties.SetName(_clipSwitch, "剪贴板同步开关");
+        System.Windows.Automation.AutomationProperties.SetName(_clipSwitch, L10n.T("剪贴板同步开关", "Clipboard sync toggle"));
         _clipSwitch.Click += (sender, _) =>
         {
             RelayService.Shared.SetClipboardEnabled(((CheckBox)sender).IsChecked == true);
@@ -100,14 +100,14 @@ public sealed partial class TransferView
         var others = relay.Devices
             .Where(d => online && d.Online && !string.Equals(d.Name, relay.Origin, StringComparison.Ordinal))
             .Select(d => d.Name == "phone-web" ? "iPhone" : d.Name).Distinct().ToArray();
-        _relayHead.Text = LocalPaired ? "已配对的手机" : others.Length > 0 ? string.Join("、", others)
-            : _vps == null ? "手机互传" : "iPhone";
-        _relayDevices.Text = LocalPaired ? "局域网直传" :
-            _vps == null ? "同一 Wi-Fi 下扫码连接" :
-            relay.State == RelayState.Offline ? "中转断开，正在重连…" :
-            !online ? "正在连接中转服务…" :
-            others.Length > 0 ? "在线 · 可发送文件" :
-            !relay.ServerSupportsSync ? "中转可用" : "网页未连接 · 可稍后领取";
+        _relayHead.Text = LocalPaired ? L10n.T("已配对的手机", "Paired Phone") : others.Length > 0 ? string.Join(L10n.T("、", ", "), others)
+            : _vps == null ? L10n.T("手机互传", "Phone Transfer") : "iPhone";
+        _relayDevices.Text = LocalPaired ? L10n.T("局域网直传", "Direct LAN") :
+            _vps == null ? L10n.T("同一 Wi-Fi 下扫码连接", "Scan QR on the same Wi-Fi") :
+            relay.State == RelayState.Offline ? L10n.T("中转断开，正在重连…", "Relay disconnected, reconnecting…") :
+            !online ? L10n.T("正在连接中转服务…", "Connecting to relay…") :
+            others.Length > 0 ? L10n.T("在线 · 可发送文件", "Online · Ready to send") :
+            !relay.ServerSupportsSync ? L10n.T("中转可用", "Relay ready") : L10n.T("网页未连接 · 可稍后领取", "Phone offline · Can pick up later");
         _presence.SetResourceReference(Border.BackgroundProperty,
             LocalPaired || others.Length > 0 ? "Brush.Success" :
             relay.State == RelayState.Offline ? "Brush.Warning" : "Brush.Ink3");
@@ -115,13 +115,13 @@ public sealed partial class TransferView
         if (_relayClipboard == null || _clipSwitch == null) return;
         _clipSwitch.IsChecked = relay.ClipboardEnabled;
         _relayClipboard.Text =
-            relay.FingerprintChanged ? "服务器证书已变更，请在设置中核实。剪贴板同步已暂停。" :
+            relay.FingerprintChanged ? L10n.T("服务器证书已变更，请在设置中核实。剪贴板同步已暂停。", "Server certificate changed — verify in Settings. Sync paused.") :
             !relay.ClipboardEnabled ? "" :
-            !relay.ServerSupportsSync && online ? "更新中转服务后可同步剪贴板" :
-            relay.TlsUnavailable ? "加密连接失败，已暂停同步。请检查 8766 端口。" :
-            online && !relay.Secure ? "当前连接未加密，已暂停同步" :
-            online && relay.ClipboardError != null ? "同步失败，将自动重试 · " + relay.ClipboardError :
-            !online && LocalPaired ? "等待中转服务连接" : "";
+            !relay.ServerSupportsSync && online ? L10n.T("更新中转服务后可同步剪贴板", "Update relay server to enable clipboard sync") :
+            relay.TlsUnavailable ? L10n.T("加密连接失败，已暂停同步。请检查 8766 端口。", "HTTPS connection failed — check port 8766.") :
+            online && !relay.Secure ? L10n.T("当前连接未加密，已暂停同步", "Unencrypted connection — sync paused") :
+            online && relay.ClipboardError != null ? L10n.T("同步失败，将自动重试 · ", "Sync failed, retrying · ") + relay.ClipboardError :
+            !online && LocalPaired ? L10n.T("等待中转服务连接", "Waiting for relay connection") : "";
         _relayClipboard.Visibility = _relayClipboard.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -150,11 +150,11 @@ public sealed partial class TransferView
             var folder = InboxButton();
             folder.Margin = new Thickness(0, 12, 0, 8);
             _body.Children.Add(folder);
-            var hint = Label(settings.Configured ? "中转地址无效，请在设置中检查。" :
-                "想在不同网络间传文件、同步剪贴板？可选配 VPS 中转。", "Brush.Ink2", 12);
+            var hint = Label(settings.Configured ? L10n.T("中转地址无效，请在设置中检查。", "Invalid relay URL — check Settings.") :
+                L10n.T("想在不同网络间传文件、同步剪贴板？可选配 VPS 中转。", "Want cross-network transfer and clipboard sync? Configure a VPS relay."), "Brush.Ink2", 12);
             hint.Margin = new Thickness(0, 6, 0, 8);
             _body.Children.Add(hint);
-            var open = CommandButton("Settings", "设置 VPS 中转",
+            var open = CommandButton("Settings", L10n.T("设置 VPS 中转", "Configure VPS Relay"),
                 () => ((App)Application.Current).ShowSettingsPage(7), "Button.Glass");
             open.HorizontalAlignment = HorizontalAlignment.Left;
             _body.Children.Add(open);
@@ -172,26 +172,26 @@ public sealed partial class TransferView
         BuildRelayHeader(true);
         var folder = InboxButton();
         folder.Width = 124;
-        _vpsUploadButton = CommandButton("Send", "发送照片或文件", () =>
+        _vpsUploadButton = CommandButton("Send", L10n.T("发送照片或文件", "Send Photos or Files"), () =>
         {
             // 自动选路，真事真说：手机扫码配对着才有局域网直传，否则 VPS。
             if (_session is { } session && LocalPaired) OfferFiles(session);
             else _ = UploadVpsAsync();
         }, "Button.Primary");
-        _vpsUploadButton.ToolTip = LocalPaired ? "局域网直传给已配对的手机" : "经 VPS 中转发给手机，手机打开页面就能拿";
+        _vpsUploadButton.ToolTip = LocalPaired ? L10n.T("局域网直传给已配对的手机", "Send directly over LAN to paired phone") : L10n.T("经 VPS 中转发给手机，手机打开页面就能拿", "Send via VPS relay to your phone");
         folder.Height = _vpsUploadButton.Height = 38;
         var actions = WithTrailing(_vpsUploadButton, folder);
         actions.Margin = new Thickness(0, 10, 0, 0);
         _body.Children.Add(actions);
 
         var progressRow = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
-        _vpsCancelButton = ActionButton("取消", () => _vpsCancel?.Cancel(), "Button.Ghost");
+        _vpsCancelButton = ActionButton(L10n.T("取消", "Cancel"), () => _vpsCancel?.Cancel(), "Button.Ghost");
         _vpsCancelButton.Height = 24;
         DockPanel.SetDock(_vpsCancelButton, Dock.Right);
         progressRow.Children.Add(_vpsCancelButton);
         _vpsProgress = new ProgressBar { Height = 5, Maximum = 100,
             VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
-        System.Windows.Automation.AutomationProperties.SetName(_vpsProgress, "传输进度");
+        System.Windows.Automation.AutomationProperties.SetName(_vpsProgress, L10n.T("传输进度", "Transfer progress"));
         progressRow.Children.Add(_vpsProgress);
         progressRow.SetBinding(VisibilityProperty, new System.Windows.Data.Binding("Visibility") { Source = _vpsProgress });
         _body.Children.Add(progressRow);
@@ -207,12 +207,12 @@ public sealed partial class TransferView
         var codeRow = new DockPanel { Margin = new Thickness(0, 4, 0, 0),
             Visibility = Visibility.Collapsed };
         var input = new TextBox { Height = 30, MaxLength = 200 };
-        Placeholder.SetText(input, "粘贴提取码或下载链接");
-        System.Windows.Automation.AutomationProperties.SetName(input, "提取码");
-        var fetch = ActionButton("下载", () =>
+        Placeholder.SetText(input, L10n.T("粘贴提取码或下载链接", "Paste pickup code or link"));
+        System.Windows.Automation.AutomationProperties.SetName(input, L10n.T("提取码", "Pickup code"));
+        var fetch = ActionButton(L10n.T("下载", "Download"), () =>
         {
             var code = VpsText.ExtractCode(input.Text);
-            if (code == null) { _vpsNote = "这个提取码看着不对，再检查一下。"; RenderVpsNote(); return; }
+            if (code == null) { _vpsNote = L10n.T("这个提取码看着不对，再检查一下。", "That pickup code doesn't look valid."); RenderVpsNote(); return; }
             input.Clear();
             _ = DownloadVpsAsync(code, null);
         });
@@ -227,7 +227,7 @@ public sealed partial class TransferView
         codeRow.Children.Add(fetch);
         codeRow.Children.Add(input);
 
-        var codeToggle = CommandButton("Key", "用提取码下载", () =>
+        var codeToggle = CommandButton("Key", L10n.T("用提取码下载", "Pickup Code"), () =>
         {
             if (codeRow.Visibility == Visibility.Visible) { codeRow.Visibility = Visibility.Collapsed; return; }
             codeRow.Visibility = Visibility.Visible;
@@ -239,7 +239,7 @@ public sealed partial class TransferView
             }, DispatcherPriority.Loaded);
         }, "Button.Ghost");
         codeToggle.Padding = new Thickness(6, 0, 2, 0);
-        _body.Children.Add(WithTrailing(Label("中转文件", size: 13), codeToggle));
+        _body.Children.Add(WithTrailing(Label(L10n.T("中转文件", "Relay Files"), size: 13), codeToggle));
         _body.Children.Add(codeRow);
         _vpsFilesPanel = new StackPanel();
         _body.Children.Add(_vpsFilesPanel);
@@ -280,7 +280,7 @@ public sealed partial class TransferView
             if (!_vpsBusy) await RefreshVpsFilesAsync(client);
         }
         catch (VpsException ex) { _vpsError = ex.Message; }
-        catch (Exception) { _vpsError = "连不上服务器，稍后再试试。"; }
+        catch (Exception) { _vpsError = L10n.T("连不上服务器，稍后再试试。", "Can't reach server — try again later."); }
         finally { _vpsPolling = false; }
         if (_closed || _showLocal) return;
         RenderRelay();
@@ -317,18 +317,18 @@ public sealed partial class TransferView
         var row = new DockPanel();
         row.Children.Add(Qr(client.DownloadUrl(file.Code), 104));
         var right = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        right.Children.Add(Label("已上传 · 手机可领取", "Brush.Ink", 15));
+        right.Children.Add(Label(L10n.T("已上传 · 手机可领取", "Uploaded · Ready for phone"), "Brush.Ink", 15));
         var name = Label($"{file.Name} · {VpsText.FormatBytes(file.Size)}", "Brush.Ink2", 12);
         name.TextWrapping = TextWrapping.NoWrap;
         name.TextTrimming = TextTrimming.CharacterEllipsis;
         right.Children.Add(name);
         var buttons = new WrapPanel { Orientation = Orientation.Horizontal,
             Margin = new Thickness(0, 6, 0, 0) };
-        var link = ActionButton("复制分享链接", () => { });
-        link.ToolTip = "知道链接的人就能下载，24 小时内有效";
+        var link = ActionButton(L10n.T("复制分享链接", "Copy Share Link"), () => { });
+        link.ToolTip = L10n.T("知道链接的人就能下载，24 小时内有效", "Anyone with this link can download within 24h");
         link.Click += (_, _) => Copy(client.DownloadUrl(file.Code), link);
         buttons.Children.Add(link);
-        var code = ActionButton("复制提取码", () => { }, "Button.Ghost");
+        var code = ActionButton(L10n.T("复制提取码", "Copy Code"), () => { }, "Button.Ghost");
         code.Click += (_, _) => Copy(file.Code, code);
         code.Margin = new Thickness(4, 0, 0, 0);
         buttons.Children.Add(code);
@@ -346,12 +346,12 @@ public sealed partial class TransferView
         _vpsFilesPanel.Children.Clear();
         if (_vpsError != null)
         {
-            _vpsFilesPanel.Children.Add(Label("文件列表未更新 · " + _vpsError, "Brush.Ink2", 12));
+            _vpsFilesPanel.Children.Add(Label(L10n.T("文件列表未更新 · ", "List not updated · ") + _vpsError, "Brush.Ink2", 12));
             if (!_vpsListed || _vpsList.Count == 0) return;
         }
         if (!_vpsListed || _vpsList.Count == 0)
         {
-            var empty = Caption("Inbox", _vpsListed ? "暂无待领取的文件" : "正在查看文件…", 12);
+            var empty = Caption("Inbox", _vpsListed ? L10n.T("暂无待领取的文件", "No files waiting") : L10n.T("正在查看文件…", "Checking files…"), 12);
             empty.HorizontalAlignment = HorizontalAlignment.Center;
             empty.Height = 40;
             empty.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Brush.Ink3");
@@ -366,25 +366,25 @@ public sealed partial class TransferView
             var incoming = item.Direction == "pc";
             var state = incoming
                 ? RelayService.Shared.ReceivingCode == item.Code
-                    ? "手机发来的 · 正在接收…" : "手机发来的 · 等待接收（自动）"
-                : item.Direction == "phone" ? "手机可领取" : "中转文件";
+                    ? L10n.T("手机发来的 · 正在接收…", "From phone · Receiving…") : L10n.T("手机发来的 · 等待接收（自动）", "From phone · Queued (auto)")
+                : item.Direction == "phone" ? L10n.T("手机可领取", "Ready for phone") : L10n.T("中转文件", "Relay file");
             var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
-            var remove = ActionButton("删除", () => _ = DeleteVpsAsync(item), "Button.Icon");
+            var remove = ActionButton(L10n.T("删除", "Delete"), () => _ = DeleteVpsAsync(item), "Button.Icon");
             remove.Content = Symbol("Trash");
-            System.Windows.Automation.AutomationProperties.SetName(remove, "删除中转文件 " + item.Name);
+            System.Windows.Automation.AutomationProperties.SetName(remove, L10n.T("删除中转文件 ", "Delete relay file ") + item.Name);
             remove.Padding = new Thickness(0);
-            remove.ToolTip = "从服务器上删掉";
+            remove.ToolTip = L10n.T("从服务器上删掉", "Delete from server");
             DockPanel.SetDock(remove, Dock.Right);
             row.Children.Add(remove);
             if (!incoming)
             {
-                var share = ActionButton("分享", () => { }, "Button.Ghost");
+                var share = ActionButton(L10n.T("分享", "Share"), () => { }, "Button.Ghost");
                 share.Padding = new Thickness(7, 0, 7, 0);
-                share.ToolTip = "复制分享链接（知道链接的人就能下载，24 小时内有效）";
+                share.ToolTip = L10n.T("复制分享链接（知道链接的人就能下载，24 小时内有效）", "Copy share link (valid 24h)");
                 share.Click += (_, _) => Copy(client.DownloadUrl(item.Code), share);
                 DockPanel.SetDock(share, Dock.Right);
                 row.Children.Add(share);
-                var download = ActionButton("下载", () => _ = DownloadVpsAsync(item.Code, item.Name));
+                var download = ActionButton(L10n.T("下载", "Download"), () => _ = DownloadVpsAsync(item.Code, item.Name));
                 download.Padding = new Thickness(9, 0, 9, 0);
                 DockPanel.SetDock(download, Dock.Right);
                 row.Children.Add(download);
@@ -425,8 +425,8 @@ public sealed partial class TransferView
         _vpsCancel = cancel;
         try { await work(client, cancel.Token); }
         catch (VpsException ex) { _vpsNote = ex.Message; }
-        catch (OperationCanceledException) { _vpsNote = "已取消。"; }
-        catch (Exception ex) { _vpsNote = "没成功：" + ex.Message; }
+        catch (OperationCanceledException) { _vpsNote = L10n.T("已取消。", "Canceled."); }
+        catch (Exception ex) { _vpsNote = L10n.T("没成功：", "Failed: ") + ex.Message; }
         finally
         {
             _vpsBusy = false;
@@ -444,16 +444,16 @@ public sealed partial class TransferView
         if (RelayService.Shared.State != RelayState.Connected)
         {
             // 没有离线队列这回事，就别装作有：不收文件、不排队。
-            _vpsNote = "还没连上，文件没有发送，也不会自动排队。连上再发，或用扫码直传。";
+            _vpsNote = L10n.T("还没连上，文件没有发送，也不会自动排队。连上再发，或用扫码直传。", "Not connected — file wasn't sent. Wait for reconnect or use Direct QR.");
             RenderVpsNote();
             return;
         }
-        var picker = new Microsoft.Win32.OpenFileDialog { Title = "选择上传到 VPS 的文件（最多 200 MB）" };
+        var picker = new Microsoft.Win32.OpenFileDialog { Title = L10n.T("选择上传到 VPS 的文件（最多 200 MB）", "Choose a file to upload to VPS (max 200 MB)") };
         _picking = true;
         try { if (picker.ShowDialog(Owner) != true) return; }
         finally { _picking = false; }
         var path = picker.FileName;
-        await RunVpsAsync($"正在上传 {Path.GetFileName(path)}…", async (client, cancel) =>
+        await RunVpsAsync(L10n.T($"正在上传 {Path.GetFileName(path)}…", $"Uploading {Path.GetFileName(path)}…"), async (client, cancel) =>
         {
             try
             {
@@ -462,8 +462,8 @@ public sealed partial class TransferView
             catch (OperationCanceledException) { throw; }
             catch (Exception ex)
             {
-                _vpsNote = (ex is VpsException ? ex.Message : "上传没成功。") +
-                    " 文件没发出去，也没有排队，连接恢复后请重新发。";
+                _vpsNote = (ex is VpsException ? ex.Message : L10n.T("上传没成功。", "Upload failed.")) +
+                    L10n.T(" 文件没发出去，也没有排队，连接恢复后请重新发。", " Please retry once reconnected.");
                 return;
             }
             _vpsNote = ""; // The result card shows availability, not a delivery receipt.
@@ -473,18 +473,18 @@ public sealed partial class TransferView
     }
 
     private Task DownloadVpsAsync(string code, string? knownName) =>
-        RunVpsAsync("正在下载…", async (client, cancel) =>
+        RunVpsAsync(L10n.T("正在下载…", "Downloading…"), async (client, cancel) =>
         {
             var saved = await client.DownloadAsync(code, Inbox, knownName, VpsProgress(), cancel);
-            _vpsNote = $"下好了：下载\\MiyaIsland\\{Path.GetFileName(saved)}";
+            _vpsNote = L10n.T($"下好了：下载\\MiyaIsland\\{Path.GetFileName(saved)}", $"Saved: Downloads\\MiyaIsland\\{Path.GetFileName(saved)}");
         });
 
     private Task DeleteVpsAsync(VpsFile file) =>
-        RunVpsAsync("正在删除…", async (client, cancel) =>
+        RunVpsAsync(L10n.T("正在删除…", "Deleting…"), async (client, cancel) =>
         {
             await client.DeleteAsync(file.Code, cancel);
             if (_vpsLast?.Code == file.Code) _vpsLast = null;
-            _vpsNote = "删掉了。";
+            _vpsNote = L10n.T("删掉了。", "Deleted.");
             await RefreshVpsFilesAsync(client);
         });
 }

@@ -30,21 +30,15 @@ public sealed class AppearanceSettings
 
     public bool IsHiddenFromCapture() => HideFromCapture;
     public void SetHiddenFromCapture(bool hide) => HideFromCapture = hide;
+    // UI language: "zh-CN" (default) | "en-US"
+    public string Language { get; set; } = Services.L10n.ZhCn;
+    public string EffectiveLanguage => Services.L10n.Normalize(Language);
     public bool QuietMode { get; set; }
     public bool ReduceMotion { get; set; }
+    // Legacy fields retained for JSON backwards-compatibility; text rendering now always defaults to crisp Outline.
     public bool UseOutlineText { get; set; } = true;
-    // "Outline" | "Grayscale" (text.1 also wrote "Auto"). Migration:
-    // "Auto" becomes Outline unconditionally — its small-size grayscale was
-    // rejected, so nobody stays in thick text; empty/unknown falls back to
-    // the pre-text.1 UseOutlineText flag, preserving an explicit old
-    // grayscale choice; explicit "Outline"/"Grayscale" always win.
-    public string TextStrokeMode { get; set; } = "";
-    public string EffectiveTextStrokeMode => TextStrokeMode switch
-    {
-        "Grayscale" => "Grayscale",
-        "Outline" or "Auto" => "Outline",
-        _ => UseOutlineText ? "Outline" : "Grayscale"
-    };
+    public string TextStrokeMode { get; set; } = "Outline";
+    public string EffectiveTextStrokeMode => "Outline";
     public bool AnimateIndicator() => BreathingEnabled && !ReduceMotion && !QuietMode;
     public bool CanAnimateGlass() => BackgroundBlur && LiquidRefraction && LucentGlass && !ReduceMotion && !QuietMode;
     public bool ExperimentalBlur { get; set; }

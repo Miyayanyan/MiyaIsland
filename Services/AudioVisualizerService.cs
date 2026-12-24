@@ -286,8 +286,8 @@ public sealed class AudioVisualizerService : IDisposable
     /// </summary>
     public string DescribeStatus(bool mediaPlaying, bool demoActive)
     {
-        if (demoActive) return "演示预览";
-        if (HasLocalAudio) return "实时本机音频";
+        if (demoActive) return L10n.T("演示预览", "Demo Preview");
+        if (HasLocalAudio) return L10n.T("实时本机音频", "Live Local Audio");
 
         bool capturing;
         int consumers;
@@ -299,10 +299,10 @@ public sealed class AudioVisualizerService : IDisposable
             error = _lastError;
         }
 
-        if (!capturing && !string.IsNullOrEmpty(error)) return "音频捕获异常（见下方诊断）";
-        if (!capturing && consumers > 0) return "音频采集启动中…";
-        if (mediaPlaying) return "无本机音频输出（远程播放中）";
-        return "等待音频输出";
+        if (!capturing && !string.IsNullOrEmpty(error)) return L10n.T("音频捕获异常（见下方诊断）", "Capture Error (see diagnostics)");
+        if (!capturing && consumers > 0) return L10n.T("音频采集启动中…", "Starting Audio Capture…");
+        if (mediaPlaying) return L10n.T("无本机音频输出（远程播放中）", "No Local Audio (Remote Playback)");
+        return L10n.T("等待音频输出", "Waiting for Audio");
     }
 
     /// <summary>

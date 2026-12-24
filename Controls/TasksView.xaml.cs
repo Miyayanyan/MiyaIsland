@@ -30,6 +30,42 @@ public partial class TasksView : System.Windows.Controls.UserControl
     public TasksView() { InitializeComponent(); TimePopup.Opened += (_, _) => PopupActivityChanged?.Invoke(); TimePopup.Closed += (_, _) => PopupActivityChanged?.Invoke(); }
     public void Attach(IList<TaskItem> tasks, ReminderScheduler scheduler) { _tasks = tasks; _scheduler = scheduler; Refresh(); }
     private Brush Ink(string key) => (Brush)FindResource(key);
+    public void ApplyLanguage()
+    {
+        FocusPhaseButton.ToolTip = L10n.T("点一下在专注 / 休息之间换", "Click to switch between Focus and Break");
+        Focus15.ToolTip = L10n.T("专注 15 分钟，休息 3 分钟", "15 min focus, 3 min break");
+        Focus25.ToolTip = L10n.T("专注 25 分钟，休息 5 分钟", "25 min focus, 5 min break");
+        Focus50.ToolTip = L10n.T("专注 50 分钟，休息 10 分钟", "50 min focus, 10 min break");
+        FocusResetButton.Content = L10n.T("重置", "Reset");
+        System.Windows.Automation.AutomationProperties.SetName(FocusToggleButton, L10n.T("开始或暂停专注计时", "Start or pause focus timer"));
+        System.Windows.Automation.AutomationProperties.SetName(FocusProgress, L10n.T("专注进度", "Focus progress"));
+        RenderFocus();
+
+        Placeholder.SetText(TitleInput, L10n.T("添加任务…", "Add a task…"));
+        TimeButton.Content = _selection is null ? L10n.T("不提醒", "No Reminder") : TaskPresentation.Label(new TaskItem { Remind = _selection }, DateTime.Now);
+        EmptyHint.Text = L10n.T("还没有任务，在上面写一件吧", "No tasks yet — add one above");
+        ClearCompletedButton.Content = L10n.T("清除", "Clear");
+
+        ReminderTimeLabel.Text = L10n.T("提醒时间", "Reminder Time");
+        PresetNone.Content = L10n.T("不提醒", "No Reminder");
+        PresetToday.Content = L10n.T("今天（下一个整点或半点）", "Today (next half-hour)");
+        PresetTomorrow.Content = L10n.T("明天 09:00", "Tomorrow 09:00");
+        PresetCustom.Content = L10n.T("自定义", "Custom");
+        RepeatLabel.Text = L10n.T("重复", "Repeat");
+        RepeatNone.Content = L10n.T("不重复", "None");
+        RepeatDaily.Content = L10n.T("每天", "Daily");
+        RepeatWeekly.Content = L10n.T("每周", "Weekly");
+        string[] dayLabels = L10n.IsEnglish ? ["M", "T", "W", "T", "F", "S", "S"] : ["一", "二", "三", "四", "五", "六", "日"];
+        int idx = 0;
+        foreach (ToggleButton day in Weekdays.Children)
+        {
+            if (idx < dayLabels.Length) day.Content = dayLabels[idx];
+            idx++;
+        }
+        ApplyTimeButton.Content = L10n.T("确定", "OK");
+        if (_scheduler is not null) Refresh();
+    }
+
     public void Refresh()
     {
         ActiveRows.Children.Clear(); CompletedRows.Children.Clear();
@@ -43,7 +79,7 @@ public partial class TasksView : System.Windows.Controls.UserControl
         }
         EmptyHint.Visibility = _tasks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         CompletedHeader.Visibility = CompletedRows.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        CompletedToggle.Content = $"已完成 ({CompletedRows.Children.Count})";
+        CompletedToggle.Content = L10n.T($"已完成 ({CompletedRows.Children.Count})", $"Completed ({CompletedRows.Children.Count})");
     }
     private Grid Row(TaskItem task)
     {
@@ -69,23 +105,23 @@ public partial class TasksView : System.Windows.Controls.UserControl
             var contents = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
             contents.Children.Add(ThemeService.Dynamic(new IconView { Width = 11, Height = 11, Data = (Geometry)FindResource(rule.Repeat == RepeatKind.None ? "Icon.Bell" : "Icon.Repeat"), Margin = new Thickness(0,0,3,0) },IconView.ForegroundProperty,"Brush.Ink2"));
             var next = _scheduler!.NextOccurrence(task, DateTime.Now);
-            var color = text.StartsWith("已过期") ? "Brush.Overdue" : next?.Date == DateTime.Today && !TaskPresentation.IsCompleted(task,DateTime.Now) ? "Brush.Warning" : "Brush.Ink2";
+            var color = text.StartsWith("已过期") || text.StartsWith("Overdue") ? "Brush.Overdue" : next?.Date == DateTime.Today && !TaskPresentation.IsCompleted(task,DateTime.Now) ? "Brush.Warning" : "Brush.Ink2";
             contents.Children.Add(ThemeService.Dynamic(new IslandText { Text = text, FontSize = 12, MaxWidth = 165, TextTrimming = TextTrimming.CharacterEllipsis,},IslandText.ForegroundProperty,color));
             badge.Child = contents; Grid.SetColumn(badge, 2); row.Children.Add(badge);
         }
-        var more = new Button { Style = (Style)FindResource("Button.Icon"), Width = 24, Height = 24, Opacity = 0, Content = new IconView { Width = 15, Height = 15, Data = (Geometry)FindResource("Icon.More") }, ToolTip = "更多" };
+        var more = new Button { Style = (Style)FindResource("Button.Icon"), Width = 24, Height = 24, Opacity = 0, Content = new IconView { Width = 15, Height = 15, Data = (Geometry)FindResource("Icon.More") }, ToolTip = L10n.T("更多", "More") };
         Grid.SetColumn(more, 3); row.Children.Add(more);
         row.MouseEnter += (_, _) => more.Opacity = 1; row.MouseLeave += (_, _) => more.Opacity = more.IsKeyboardFocusWithin ? 1 : 0;
         more.GotKeyboardFocus += (_, _) => more.Opacity = 1;
         var menu = new ContextMenu();
         menu.Opened += (_, _) => { _openMenus.Add(menu); PopupActivityChanged?.Invoke(); };
         menu.Closed += (_, _) => { _openMenus.Remove(menu); PopupActivityChanged?.Invoke(); };
-        var edit = new MenuItem { Header = "编辑" }; edit.Click += (_, _) =>
+        var edit = new MenuItem { Header = L10n.T("编辑", "Edit") }; edit.Click += (_, _) =>
         {
             BeginTitleEdit(row, title, task, true);
             _editing = task; SetEditor(task.Remind); TimePopup.PlacementTarget = TimeButton; TimePopup.IsOpen = true;
         };
-        var delete = new MenuItem { Header = "删除" }; delete.Click += (_, _) => { _tasks.Remove(task); Commit(); };
+        var delete = new MenuItem { Header = L10n.T("删除", "Delete") }; delete.Click += (_, _) => { _tasks.Remove(task); Commit(); };
         menu.Items.Add(edit); menu.Items.Add(delete); more.Click += (_, _) => { menu.PlacementTarget = more; menu.IsOpen = true; };
         if (_titleDrafts.ContainsKey(task.Id)) BeginTitleEdit(row, title, task, false);
         return row;
@@ -106,7 +142,7 @@ public partial class TasksView : System.Windows.Controls.UserControl
     private void Commit() { Changed?.Invoke(); Refresh(); }
     private void Add_Click(object sender, RoutedEventArgs e) => Add();
     private void Title_KeyDown(object sender, System.Windows.Input.KeyEventArgs e) { if (e.Key == Key.Enter) { Add(); e.Handled = true; } }
-    private void Add() { if (string.IsNullOrWhiteSpace(TitleInput.Text)) return; _tasks.Add(new TaskItem { Title = TitleInput.Text.Trim(), CreatedAt = DateTime.Now, Remind = _selection }); TitleInput.Clear(); _selection = null; TimeButton.Content = "不提醒"; TaskSparkRequested?.Invoke(TitleInput, false); Commit(); }
+    private void Add() { if (string.IsNullOrWhiteSpace(TitleInput.Text)) return; _tasks.Add(new TaskItem { Title = TitleInput.Text.Trim(), CreatedAt = DateTime.Now, Remind = _selection }); TitleInput.Clear(); _selection = null; TimeButton.Content = L10n.T("不提醒", "No Reminder"); TaskSparkRequested?.Invoke(TitleInput, false); Commit(); }
     private void Time_Click(object sender, RoutedEventArgs e) { _editing = null; SetEditor(_selection); TimePopup.PlacementTarget = TimeButton; TimePopup.IsOpen = true; }
     private void SetEditor(TaskReminder? rule)
     {
@@ -132,7 +168,7 @@ public partial class TasksView : System.Windows.Controls.UserControl
         { ErrorText.Text = error; DateInput.BorderBrush = TimeInput.BorderBrush = Ink("Brush.Overdue"); return; }
         DateInput.ClearValue(BorderBrushProperty); TimeInput.ClearValue(BorderBrushProperty);
         if (_editing is { } task) { task.Remind = reminder; task.LastFiredFor = task.LastCompletedFor = task.SnoozedUntil = null; Commit(); }
-        else { _selection = reminder; TimeButton.Content = reminder is null ? "不提醒" : TaskPresentation.Label(new TaskItem { Remind = reminder }, DateTime.Now); }
+        else { _selection = reminder; TimeButton.Content = reminder is null ? L10n.T("不提醒", "No Reminder") : TaskPresentation.Label(new TaskItem { Remind = reminder }, DateTime.Now); }
         TimePopup.IsOpen = false;
     }
     private void Completed_Click(object sender, RoutedEventArgs e) => CompletedRows.Visibility = CompletedRows.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;

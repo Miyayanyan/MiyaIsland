@@ -1,5 +1,6 @@
 using System.Windows;
 using MiyaIsland.Models;
+using MiyaIsland.Services;
 
 namespace MiyaIsland;
 
@@ -27,8 +28,8 @@ public partial class MainWindow
             if (!IsVisible) ((App)Application.Current).SetIslandVisible(true);
             ShowGreeting(new GreetingResult
             {
-                Title = wasFocus ? "专注完成，休息一下吧" : "休息好了，继续吗",
-                Subtitle = wasFocus ? "休息已经准备好，在任务页点开始" : "下一轮专注已经准备好，在任务页点开始"
+                Title = wasFocus ? L10n.T("专注完成，休息一下吧", "Focus complete — time for a break") : L10n.T("休息好了，继续吗", "Break's over — ready to focus?"),
+                Subtitle = wasFocus ? L10n.T("休息已经准备好，在任务页点开始", "Your break timer is ready in Tasks") : L10n.T("下一轮专注已经准备好，在任务页点开始", "Your next focus session is ready in Tasks")
             }, record: false);
         };
         TasksPanel.SetFocusMinutes(_appearance.FocusMinutes);

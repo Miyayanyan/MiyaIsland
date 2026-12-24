@@ -7,7 +7,7 @@ public partial class SettingsWindow
 {
     private void BuildGlass(StackPanel panel)
     {
-        Row(panel, "预设", ThemeService.PresetPicker(_settings, () => { Changed(); Refresh(); }));
+        Row(panel, L10n.T("预设", "Preset"), ThemeService.PresetPicker(_settings, () => { Changed(); Refresh(); }));
         var color = GlassPalette.Resolve(_settings);
         var swatch = new Border
         {
@@ -18,7 +18,7 @@ public partial class SettingsWindow
         swatch.SetResourceReference(Border.BorderBrushProperty, "Brush.Separator");
         var actions = new StackPanel { Orientation=Orientation.Horizontal };
         actions.Children.Add(swatch);
-        actions.Children.Add(ActionButton("自选颜色…", () =>
+        actions.Children.Add(ActionButton(L10n.T("自选颜色…", "Custom Color…"), () =>
         {
             using var picker = new System.Windows.Forms.ColorDialog
             {
@@ -28,11 +28,11 @@ public partial class SettingsWindow
             _settings.CustomTint=$"#{picker.Color.R:X2}{picker.Color.G:X2}{picker.Color.B:X2}";
             Changed();Refresh();
         }));
-        actions.Children.Add(ActionButton("还原预设", () =>
+        actions.Children.Add(ActionButton(L10n.T("还原预设", "Reset Preset"), () =>
         {
             _settings.CustomTint=null;_settings.GlassOpacity=null;Changed();Refresh();
         }, "Button.Ghost"));
-        Row(panel, "底色", actions);
-        Percent(panel,"底色浓度",10,95,color.Opacity*100,v=>_settings.GlassOpacity=v);
+        Row(panel, L10n.T("底色", "Tint"), actions);
+        Percent(panel, L10n.T("底色浓度", "Tint Opacity"), 10, 95, color.Opacity*100, v=>_settings.GlassOpacity=v);
     }
 }

@@ -11,16 +11,18 @@ public static class TaskPresentation
     public static string Label(TaskItem task, DateTime now)
     {
         if (task.Remind is not { } rule) return string.Empty;
-        if (rule.Repeat == RepeatKind.Daily) return $"每天 {rule.Time}";
+        if (rule.Repeat == RepeatKind.Daily) return L10n.T($"每天 {rule.Time}", $"Daily {rule.Time}");
         if (rule.Repeat == RepeatKind.Weekly && rule.Weekdays.Count > 0)
         {
-            string[] names = ["日", "一", "二", "三", "四", "五", "六"];
+            string[] names = L10n.IsEnglish
+                ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+                : ["日", "一", "二", "三", "四", "五", "六"];
             return string.Join(" ", rule.Weekdays.OrderBy(d => ((int)d + 6) % 7).Select(d => names[(int)d])) + " " + rule.Time;
         }
         if (!DateTime.TryParseExact(rule.Date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)) return rule.Time;
-        var day = date.Date == now.Date ? "今天" : date.Date == now.Date.AddDays(-1) ? "昨天" : date.ToString("MM-dd");
+        var day = date.Date == now.Date ? L10n.T("今天", "Today") : date.Date == now.Date.AddDays(-1) ? L10n.T("昨天", "Yesterday") : date.ToString("MM-dd");
         var overdue = DateTime.TryParseExact($"{rule.Date} {rule.Time}", "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var due) && due < now && !IsCompleted(task, now);
-        return (overdue ? "已过期 · " : "") + day + " " + rule.Time;
+        return (overdue ? L10n.T("已过期 · ", "Overdue · ") : "") + day + " " + rule.Time;
     }
 
     public static bool TryCreateReminder(string date, string time, RepeatKind repeat, IEnumerable<DayOfWeek> weekdays,
@@ -29,11 +31,11 @@ public static class TaskPresentation
         reminder = null;
         error = string.Empty;
         if (!DateTime.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
-            error = "日期请用 yyyy-MM-dd";
+            error = L10n.T("日期请用 yyyy-MM-dd", "Use yyyy-MM-dd for date");
         else if (!DateTime.TryParseExact(time, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
-            error = "时间请用 HH:mm";
+            error = L10n.T("时间请用 HH:mm", "Use HH:mm for time");
         var days = weekdays.Distinct().ToList();
-        if (error.Length == 0 && repeat == RepeatKind.Weekly && days.Count == 0) error = "请选择至少一个星期";
+        if (error.Length == 0 && repeat == RepeatKind.Weekly && days.Count == 0) error = L10n.T("请选择至少一个星期", "Select at least one weekday");
         if (error.Length > 0) return false;
         reminder = new TaskReminder { Date = date, Time = time, Repeat = repeat, Weekdays = days };
         return true;

@@ -75,8 +75,25 @@ public static class VisualizerCatalog
         "Breathe · 呼吸"
     ];
 
+    public static readonly string[] ThemeLabelsEn =
+    [
+        "Off",
+        "Ocean",
+        "Serenity",
+        "Sunset",
+        "Ripple",
+        "Heartbeat",
+        "Aurora",
+        "Spectrum",
+        "Breathe"
+    ];
+
     public static readonly string[] ColorModeKeys = ["Theme", "AlbumCover", "Custom"];
     public static readonly string[] ColorModeLabels = ["跟随主题色", "专辑封面取色", "自定义颜色"];
+    public static readonly string[] ColorModeLabelsEn = ["Theme Accent", "Album Cover", "Custom Color"];
+
+    public static string[] LocalizedThemeLabels() => Services.L10n.IsEnglish ? ThemeLabelsEn : ThemeLabels;
+    public static string[] LocalizedColorModeLabels() => Services.L10n.IsEnglish ? ColorModeLabelsEn : ColorModeLabels;
 
     public static readonly string[] CustomSwatches =
     [

@@ -31,5 +31,5 @@ public partial class MainWindow
         _glassBackdrop.Update(new Rect(x, CanvasMargin, hostWidth, _currentShape.Height),
             _currentShape.Radius, _appearance.BlurStrength, !lucent && _appearance.LiquidRefraction, interactive, motion, material: _appearance);
     }
-    public void NotifyBackdropFailure() => ShowCompact("背景模糊暂时不可用");
+    public void NotifyBackdropFailure() => ShowCompact(L10n.T("背景模糊暂时不可用", "Background blur is temporarily unavailable"));
 }
