@@ -289,7 +289,17 @@ public partial class SettingsWindow : Window
         var updater = UpdateService.Shared;
         _updateAction = ActionButton(updater.ButtonText, () => _ = updater.ActAsync((App)Application.Current), "Button.Primary");
         _updateAction.MinWidth = 96;
-        Row(panel, L10n.T("软件更新", "Software Update"), _updateAction);
+        var releasePage = ActionButton(L10n.T("下载页", "Release Page"), () =>
+        {
+            try { Process.Start(new ProcessStartInfo(PocketRelease.ReleasesPage) { UseShellExecute = true }); }
+            catch { }
+        }, "Button.Ghost");
+        releasePage.Margin = new Thickness(6, 0, 0, 0);
+        releasePage.ToolTip = L10n.T("在浏览器打开 GitHub 正式版下载页", "Open GitHub Releases page in browser");
+        var controls = new StackPanel { Orientation = Orientation.Horizontal };
+        controls.Children.Add(_updateAction);
+        controls.Children.Add(releasePage);
+        Row(panel, L10n.T("软件更新", "Software Update"), controls);
         _updateStatus = Hint("");
         panel.Children.Add(_updateStatus);
         Toggle(panel, L10n.T("自动检查并下载", "Auto Check & Download"), _settings.AutoUpdate, enabled =>

@@ -106,4 +106,156 @@ public sealed class PocketUpdateTests : IDisposable
         Assert.Equal(fail ? "old" : "new", File.ReadAllText(app));
         Assert.Equal(!fail, File.Exists(dll));
     }
+
+    private sealed class ScriptedHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => responder(request, cancellationToken);
+    }
+
+    private sealed class FailingHalfStream(byte[] chunk, bool stallInsteadOfDrop) : Stream
+    {
+        private int _pos;
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => chunk.Length;
+        public override long Position { get => _pos; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            if (_pos < chunk.Length)
+            {
+                int n = Math.Min(count, chunk.Length - _pos);
+                Buffer.BlockCopy(chunk, _pos, buffer, offset, n);
+                _pos += n;
+                return n;
+            }
+            if (stallInsteadOfDrop)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(10), cancellationToken);
+                return 0;
+            }
+            throw new IOException("simulated TCP drop");
+        }
+    }
+
+    [Fact]
+    public async Task StreamingDownloadResumesWithHttpRangeAfterDropAndStall()
+    {
+        var payload = new byte[48 * 1024];
+        new Random(42).NextBytes(payload);
+        int calls = 0;
+        var progressEvents = new List<PocketRelease.DownloadProgress>();
+
+        var result = await PocketRelease.ReadCoreAsync(
+            () => new ScriptedHandler((req, _) =>
+            {
+                int call = Interlocked.Increment(ref calls);
+                if (call == 1)
+                {
+                    Assert.Null(req.Headers.Range);
+                    // First attempt delivers first 16 KB then drops TCP.
+                    var resp = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                    {
+                        Content = new StreamContent(new FailingHalfStream(payload[..16384], stallInsteadOfDrop: false))
+                    };
+                    resp.Content.Headers.ContentLength = payload.Length;
+                    return Task.FromResult(resp);
+                }
+                if (call == 2)
+                {
+                    // Second attempt requests Range: bytes=16384-, delivers next 16 KB, then stalls.
+                    Assert.Equal(16384, req.Headers.Range?.Ranges.First().From);
+                    var resp = new HttpResponseMessage(System.Net.HttpStatusCode.PartialContent)
+                    {
+                        Content = new StreamContent(new FailingHalfStream(payload[16384..32768], stallInsteadOfDrop: true))
+                    };
+                    resp.Content.Headers.ContentRange = new System.Net.Http.Headers.ContentRangeHeaderValue(16384, payload.Length - 1, payload.Length);
+                    resp.Content.Headers.ContentLength = payload.Length - 16384;
+                    return Task.FromResult(resp);
+                }
+                // Third attempt requests Range: bytes=32768- and completes cleanly.
+                Assert.Equal(32768, req.Headers.Range?.Ranges.First().From);
+                var finalResp = new HttpResponseMessage(System.Net.HttpStatusCode.PartialContent)
+                {
+                    Content = new ByteArrayContent(payload[32768..])
+                };
+                finalResp.Content.Headers.ContentRange = new System.Net.Http.Headers.ContentRangeHeaderValue(32768, payload.Length - 1, payload.Length);
+                return Task.FromResult(finalResp);
+            }),
+            "https://release-assets.githubusercontent.com/test.zip",
+            payload.Length,
+            CancellationToken.None,
+            p => progressEvents.Add(p),
+            allowResume: true,
+            idleTimeout: TimeSpan.FromMilliseconds(250),
+            maxAttempts: 4,
+            validateHost: _ => true);
+
+        Assert.Equal(payload, result);
+        Assert.Equal(3, calls);
+        Assert.Contains(progressEvents, p => p.Resuming);
+        Assert.Contains(progressEvents, p => p.Received == payload.Length);
+    }
+
+    [Fact]
+    public async Task StreamingDownloadRestartsCleanlyIfServerIgnoresRangeAndRejectsUntrustedRedirect()
+    {
+        var payload = new byte[2048];
+        new Random(7).NextBytes(payload);
+        int calls = 0;
+
+        var result = await PocketRelease.ReadCoreAsync(
+            () => new ScriptedHandler((req, _) =>
+            {
+                int call = Interlocked.Increment(ref calls);
+                if (call == 1)
+                {
+                    var resp = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                    {
+                        Content = new StreamContent(new FailingHalfStream(payload[..512], stallInsteadOfDrop: false))
+                    };
+                    resp.Content.Headers.ContentLength = payload.Length;
+                    return Task.FromResult(resp);
+                }
+                // Server ignores Range and sends 200 OK with full payload.
+                return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                {
+                    Content = new ByteArrayContent(payload)
+                });
+            }),
+            "https://release-assets.githubusercontent.com/test.zip",
+            payload.Length,
+            CancellationToken.None,
+            null,
+            allowResume: true,
+            idleTimeout: TimeSpan.FromSeconds(2),
+            maxAttempts: 3,
+            validateHost: _ => true);
+
+        Assert.Equal(payload, result);
+        Assert.Equal(2, calls);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => PocketRelease.ReadCoreAsync(
+            () => new ScriptedHandler((_, _) =>
+            {
+                var redirect = new HttpResponseMessage(System.Net.HttpStatusCode.Found);
+                redirect.Headers.Location = new Uri("https://evil.example.com/MiyaIsland.zip");
+                return Task.FromResult(redirect);
+            }),
+            "https://github.com/Miyayanyan/MiyaIsland/releases/download/v1.4.1/MiyaIsland-1.4.1-Pocket.zip",
+            1024,
+            CancellationToken.None,
+            null,
+            allowResume: true,
+            idleTimeout: TimeSpan.FromSeconds(2),
+            maxAttempts: 2,
+            validateHost: uri => uri.Host is "github.com" or "release-assets.githubusercontent.com"));
+    }
 }

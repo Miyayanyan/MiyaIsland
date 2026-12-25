@@ -60,28 +60,254 @@ internal sealed class PocketRelease
             throw new InvalidDataException("下载校验失败，请重试");
     }
 
-    internal static async Task<byte[]> ReadAsync(string url, int limit, CancellationToken cancel)
+    internal const string ReleasesPage = "https://github.com/" + Repo + "/releases/latest";
+
+    internal readonly record struct DownloadProgress(long Received, long Total, double BytesPerSecond, int Attempt, bool Resuming);
+
+    private static bool IsTrustedHost(Uri uri) =>
+        uri.Scheme == Uri.UriSchemeHttps && uri.IsDefaultPort && uri.UserInfo.Length == 0 &&
+        uri.Host is "api.github.com" or "github.com" or "release-assets.githubusercontent.com"
+            or "objects.githubusercontent.com" or "github-releases.githubusercontent.com";
+
+    private static void ConfigureTransport()
     {
-        using var handler = new HttpClientHandler { AllowAutoRedirect = false };
-        using var http = new HttpClient(handler) { MaxResponseContentBufferSize = limit };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("MiyaIsland-Pocket/1.1");
-        var uri = new Uri(url);
-        for (int hops = 0; hops <= 3; hops++)
+#if NETFRAMEWORK
+        try
         {
-            if (uri.Scheme != Uri.UriSchemeHttps || !uri.IsDefaultPort || uri.UserInfo.Length > 0 ||
-                uri.Host is not ("api.github.com" or "github.com" or "release-assets.githubusercontent.com"
-                    or "objects.githubusercontent.com" or "github-releases.githubusercontent.com"))
-                throw new InvalidDataException("更新来源异常");
-            using var response = await http.GetAsync(uri, cancel).ConfigureAwait(false);
-            if ((int)response.StatusCode is 301 or 302 or 303 or 307 or 308 && response.Headers.Location != null)
-            {
-                uri = new Uri(uri, response.Headers.Location);
-                continue;
-            }
-            response.EnsureSuccessStatusCode();
-            return await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+            System.Net.ServicePointManager.SecurityProtocol |= System.Net.SecurityProtocolType.Tls12;
+            System.Net.ServicePointManager.Expect100Continue = false;
+            if (System.Net.ServicePointManager.DefaultConnectionLimit < 8)
+                System.Net.ServicePointManager.DefaultConnectionLimit = 8;
         }
-        throw new InvalidDataException("下载跳转异常");
+        catch { }
+#endif
+    }
+
+    internal static Task<byte[]> ReadAsync(
+        string url,
+        int limit,
+        CancellationToken cancel,
+        Action<DownloadProgress>? onProgress = null,
+        bool allowResume = false)
+    {
+        ConfigureTransport();
+        return ReadCoreAsync(
+            () => new HttpClientHandler
+            {
+                AllowAutoRedirect = false,
+                AutomaticDecompression = allowResume
+                    ? System.Net.DecompressionMethods.None
+                    : System.Net.DecompressionMethods.GZip | System.Net.DecompressionMethods.Deflate
+            },
+            url,
+            limit,
+            cancel,
+            onProgress,
+            allowResume,
+            idleTimeout: TimeSpan.FromSeconds(25),
+            maxAttempts: allowResume ? 4 : 2,
+            validateHost: IsTrustedHost);
+    }
+
+    internal static async Task<byte[]> ReadCoreAsync(
+        Func<HttpMessageHandler> handlerFactory,
+        string url,
+        int limit,
+        CancellationToken cancel,
+        Action<DownloadProgress>? onProgress,
+        bool allowResume,
+        TimeSpan idleTimeout,
+        int maxAttempts,
+        Func<Uri, bool> validateHost)
+    {
+        using var memory = new MemoryStream(allowResume ? Math.Min(limit, 4 * 1024 * 1024) : 16 * 1024);
+        var buffer = new byte[16 * 1024];
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        long lastReportedBytes = 0;
+        long lastReportMs = -1000;
+        double smoothedBps = 0;
+        Exception? lastFailure = null;
+
+        for (int attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            cancel.ThrowIfCancellationRequested();
+            if (attempt > 1)
+            {
+                onProgress?.Invoke(new DownloadProgress(memory.Length, limit, 0, attempt, Resuming: memory.Length > 0));
+                await Task.Delay(TimeSpan.FromMilliseconds(500 * attempt), cancel).ConfigureAwait(false);
+            }
+
+            try
+            {
+                using var handler = handlerFactory();
+                using var http = new HttpClient(handler)
+                {
+                    Timeout = Timeout.InfiniteTimeSpan,
+                    MaxResponseContentBufferSize = Math.Max(limit, 64 * 1024)
+                };
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("MiyaIsland-Pocket/1.4");
+
+                var uri = new Uri(url);
+                HttpResponseMessage? response = null;
+                try
+                {
+                    long resumeOffset = allowResume ? memory.Length : 0;
+                    for (int hops = 0; hops <= 4; hops++)
+                    {
+                        if (!validateHost(uri))
+                            throw new InvalidDataException(L10n.T("更新来源异常", "Untrusted update source"));
+
+                        using var req = new HttpRequestMessage(HttpMethod.Get, uri);
+                        if (string.Equals(uri.Host, "api.github.com", StringComparison.OrdinalIgnoreCase))
+                        {
+                            req.Headers.Accept.ParseAdd("application/vnd.github+json");
+                            req.Headers.TryAddWithoutValidation("X-GitHub-Api-Version", "2022-11-28");
+                        }
+                        else if (resumeOffset > 0)
+                        {
+                            req.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(resumeOffset, null);
+                        }
+
+                        using var headerCts = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+                        headerCts.CancelAfter(idleTimeout);
+                        HttpResponseMessage hopResponse;
+                        try
+                        {
+                            hopResponse = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, headerCts.Token)
+                                .ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
+                        {
+                            throw new TimeoutException($"Timed out connecting to {uri.Host}");
+                        }
+
+                        if ((int)hopResponse.StatusCode is 301 or 302 or 303 or 307 or 308 && hopResponse.Headers.Location != null)
+                        {
+                            var nextUri = new Uri(uri, hopResponse.Headers.Location);
+                            hopResponse.Dispose();
+                            uri = nextUri;
+                            continue;
+                        }
+
+                        response = hopResponse;
+                        break;
+                    }
+
+                    if (response == null)
+                        throw new InvalidDataException(L10n.T("下载跳转异常", "Too many redirects while downloading update"));
+
+                    if ((int)response.StatusCode == 403 &&
+                        string.Equals(uri.Host, "api.github.com", StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException(L10n.T("GitHub API 请求频率受限，请稍后重试或点击「下载页」手动下载", "GitHub API rate limit reached — retry later or open the release page"));
+
+                    if (resumeOffset > 0 && response.StatusCode == System.Net.HttpStatusCode.RequestedRangeNotSatisfiable)
+                    {
+                        // Reset cleanly if range was rejected.
+                        memory.SetLength(0);
+                        throw new IOException("Range reset required");
+                    }
+
+                    response.EnsureSuccessStatusCode();
+
+                    if (resumeOffset > 0)
+                    {
+                        if (response.StatusCode == System.Net.HttpStatusCode.PartialContent)
+                        {
+                            if (response.Content.Headers.ContentRange?.From != resumeOffset)
+                            {
+                                memory.SetLength(0);
+                                throw new IOException("Mismatched Content-Range offset");
+                            }
+                        }
+                        else
+                        {
+                            // Server returned full 200 OK instead of 206; restart from byte 0.
+                            memory.SetLength(0);
+                            lastReportedBytes = 0;
+                            resumeOffset = 0;
+                        }
+                    }
+
+                    long expectedTotal = allowResume
+                        ? limit
+                        : (response.Content.Headers.ContentLength ?? limit);
+                    if (response.Content.Headers.ContentLength is long contentLen && resumeOffset + contentLen > limit)
+                        throw new InvalidDataException(L10n.T("更新包大小异常", "Unexpected update package size"));
+
+                    using var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
+                    while (true)
+                    {
+                        using var chunkCts = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+                        chunkCts.CancelAfter(idleTimeout);
+                        // On .NET Framework 4.8, NetworkStream.ReadAsync may ignore cancellation until closed.
+                        using var abortReg = chunkCts.Token.Register(() =>
+                        {
+                            try { response.Dispose(); } catch { }
+                        });
+
+                        int read;
+                        try
+                        {
+                            read = await stream.ReadAsync(buffer, 0, buffer.Length, chunkCts.Token).ConfigureAwait(false);
+                        }
+                        catch (Exception) when (cancel.IsCancellationRequested)
+                        {
+                            throw new OperationCanceledException(cancel);
+                        }
+                        catch (Exception) when (chunkCts.IsCancellationRequested)
+                        {
+                            throw new TimeoutException($"Download stalled on {uri.Host}");
+                        }
+
+                        if (read == 0) break;
+                        if (memory.Length + read > limit)
+                            throw new InvalidDataException(L10n.T("更新包大小异常", "Unexpected update package size"));
+
+                        memory.Write(buffer, 0, read);
+
+                        long nowMs = sw.ElapsedMilliseconds;
+                        if (onProgress != null && (nowMs - lastReportMs >= 200 || memory.Length >= expectedTotal))
+                        {
+                            double dtSec = Math.Max(0.05, (nowMs - Math.Max(0, lastReportMs)) / 1000.0);
+                            double instantBps = Math.Max(0, memory.Length - lastReportedBytes) / dtSec;
+                            smoothedBps = smoothedBps <= 0 ? instantBps : smoothedBps * 0.65 + instantBps * 0.35;
+                            lastReportedBytes = memory.Length;
+                            lastReportMs = nowMs;
+                            onProgress(new DownloadProgress(memory.Length, expectedTotal, smoothedBps, attempt, Resuming: false));
+                        }
+                    }
+
+                    if (allowResume && memory.Length < limit)
+                        throw new IOException($"Incomplete stream: {memory.Length}/{limit} bytes");
+
+                    return memory.ToArray();
+                }
+                finally
+                {
+                    response?.Dispose();
+                }
+            }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (InvalidDataException)
+            {
+                throw;
+            }
+            catch (Exception ex) when (ex is TimeoutException or IOException or HttpRequestException or ObjectDisposedException)
+            {
+                lastFailure = ex;
+                if (!allowResume) memory.SetLength(0);
+                if (attempt == maxAttempts)
+                {
+                    if (ex is TimeoutException) throw;
+                    throw new HttpRequestException(ex.Message, ex);
+                }
+            }
+        }
+
+        throw lastFailure ?? new TimeoutException("Update download failed");
     }
 }
 
