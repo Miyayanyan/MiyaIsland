@@ -35,6 +35,7 @@ public partial class App : Application
         }
         MiyaIsland.Controls.InputModality.Initialize();
         _appearance = _settings.Load();
+        L10n.Apply(_appearance.EffectiveLanguage);
         ThemeService.Apply(_appearance);
         var autostart = e.Args.Contains("--autostart", StringComparer.OrdinalIgnoreCase);
         _music = new MusicSession();
@@ -48,7 +49,7 @@ public partial class App : Application
         UpdateService.Shared.Available += AnnounceUpdate;
         UpdateService.Shared.Schedule(_appearance.AutoUpdate);
         if (PocketInstaller.Confirm(e.Args) && !_appearance.QuietMode)
-            NotifyUpdate($"已更新到 v{UpdateService.Current}");
+            NotifyUpdate(L10n.T($"已更新到 v{UpdateService.Current}", $"Updated to v{UpdateService.Current}"));
         await _music.StartAsync();
     }
 
@@ -91,7 +92,7 @@ public partial class App : Application
         _settingsWindow.Show(); _settingsWindow.Activate();
     }
     public void ShowSettingsPage(int page) { ShowSettings(); _settingsWindow?.ShowPage(page); }
-    public void ApplySharedSettings() { ThemeService.Apply(_appearance); _island?.RefreshAppearance(); ApplyLyricsSettings(); _settingsWindow?.ApplyCapturePreference(); SaveSettings(); }
+    public void ApplySharedSettings() { L10n.Apply(_appearance.EffectiveLanguage); ThemeService.Apply(_appearance); _island?.RefreshAppearance(); ApplyLyricsSettings(); _settingsWindow?.ApplyCapturePreference(); SaveSettings(); }
     public void SettingsChangedFromIsland() { _settingsWindow?.Refresh(); _settingsWindow?.ApplyCapturePreference(); ApplyLyricsSettings(); }
     public void BackgroundBlurFailed()
     {
@@ -105,7 +106,7 @@ public partial class App : Application
 
     private void AnnounceUpdate(Version version)
     {
-        if (!_appearance.QuietMode) NotifyUpdate($"v{version} 已就绪。点击打开设置，重启更新。");
+        if (!_appearance.QuietMode) NotifyUpdate(L10n.T($"v{version} 已就绪。点击打开设置，重启更新。", $"v{version} is ready. Click to open Settings and restart to update."));
     }
 
     private void NotifyUpdate(string message)
@@ -138,22 +139,42 @@ public partial class App : Application
     private System.Windows.Forms.ContextMenuStrip CreateTrayMenu()
     {
         var menu = new System.Windows.Forms.ContextMenuStrip();
-        var island = menu.Items.Add("隐藏灵动岛"); island.Click += (_, _) => Dispatcher.Invoke(() => SetIslandVisible(_island?.IsVisible != true));
-        var lyrics = menu.Items.Add("显示悬浮歌词"); lyrics.Click += (_, _) => Dispatcher.Invoke(() => SetLyricsVisible(!_appearance.ShowLyrics));
-        menu.Items.Add("截图").Click += async (_, _) => await _island!.TakeScreenshotAsync();
-        var quiet=new System.Windows.Forms.ToolStripMenuItem("安静模式");menu.Items.Add(quiet);quiet.Click+=(_,_)=>Dispatcher.Invoke(()=>{_appearance.QuietMode=!_appearance.QuietMode;ApplySharedSettings();_settingsWindow?.Refresh();});
-        var blur=new System.Windows.Forms.ToolStripMenuItem("背景模糊") {CheckOnClick=false};menu.Items.Add(blur);
+        var island = menu.Items.Add(""); island.Click += (_, _) => Dispatcher.Invoke(() => SetIslandVisible(_island?.IsVisible != true));
+        var lyrics = menu.Items.Add(""); lyrics.Click += (_, _) => Dispatcher.Invoke(() => SetLyricsVisible(!_appearance.ShowLyrics));
+        var screenshot = menu.Items.Add(""); screenshot.Click += async (_, _) => await _island!.TakeScreenshotAsync();
+        var quiet=new System.Windows.Forms.ToolStripMenuItem("");menu.Items.Add(quiet);quiet.Click+=(_,_)=>Dispatcher.Invoke(()=>{_appearance.QuietMode=!_appearance.QuietMode;ApplySharedSettings();_settingsWindow?.Refresh();});
+        var blur=new System.Windows.Forms.ToolStripMenuItem("") {CheckOnClick=false};menu.Items.Add(blur);
         blur.Click+=(_,_)=>Dispatcher.Invoke(()=>{_appearance.BackgroundBlur=!_appearance.BackgroundBlur;ApplySharedSettings();_settingsWindow?.Refresh();});
-        var hide=new System.Windows.Forms.ToolStripMenuItem("截图/录屏时隐藏小岛") {CheckOnClick=false};menu.Items.Add(hide);
+        var hide=new System.Windows.Forms.ToolStripMenuItem("") {CheckOnClick=false};menu.Items.Add(hide);
         hide.Click+=(_,_)=>Dispatcher.Invoke(()=>{_appearance.SetHiddenFromCapture(!_appearance.IsHiddenFromCapture());ApplySharedSettings();_settingsWindow?.Refresh();});
-        menu.Items.Add("手机互传").Click += (_, _) => Dispatcher.Invoke(ShowTransfer);
-        var update = menu.Items.Add("软件更新");
+        var transfer = menu.Items.Add(""); transfer.Click += (_, _) => Dispatcher.Invoke(ShowTransfer);
+        var update = menu.Items.Add("");
         update.Click += (_, _) => Dispatcher.Invoke(() => ShowSettingsPage(5));
-        menu.Opening += (_, _) => update.Text = UpdateService.Shared.Ready ? "新版已就绪 · 重启更新…" : "软件更新";
-        menu.Items.Add("设置").Click += (_, _) => Dispatcher.Invoke(ShowSettings);
-        menu.Items.Add("重新居中").Click += (_, _) => Dispatcher.Invoke(() => _island?.CenterAtTop());
-        menu.Items.Add("退出").Click += (_, _) => Dispatcher.Invoke(ExitApplication);
-        menu.Opening += (_, _) => { quiet.Checked=_appearance.QuietMode;hide.Checked=_appearance.IsHiddenFromCapture();hide.Enabled=BackdropCapture.IsSupported;blur.Checked=_appearance.BackgroundBlur;blur.Enabled=BackdropCapture.IsSupported;blur.ToolTipText=BackdropCapture.IsSupported?"持续刷新玻璃背景，减少动效可降低刷新频率":"需要 Windows 10 2004 或更新版本";island.Text = _island?.IsVisible == true ? "隐藏灵动岛" : "显示灵动岛"; lyrics.Text = _appearance.ShowLyrics ? "隐藏悬浮歌词" : "显示悬浮歌词"; };
+        var settings = menu.Items.Add(""); settings.Click += (_, _) => Dispatcher.Invoke(ShowSettings);
+        var center = menu.Items.Add(""); center.Click += (_, _) => Dispatcher.Invoke(() => _island?.CenterAtTop());
+        var exit = menu.Items.Add(""); exit.Click += (_, _) => Dispatcher.Invoke(ExitApplication);
+        menu.Opening += (_, _) =>
+        {
+            island.Text = _island?.IsVisible == true ? L10n.T("隐藏灵动岛", "Hide Island") : L10n.T("显示灵动岛", "Show Island");
+            lyrics.Text = _appearance.ShowLyrics ? L10n.T("隐藏悬浮歌词", "Hide Floating Lyrics") : L10n.T("显示悬浮歌词", "Show Floating Lyrics");
+            screenshot.Text = L10n.T("截图", "Screenshot");
+            quiet.Text = L10n.T("安静模式", "Quiet Mode");
+            quiet.Checked = _appearance.QuietMode;
+            blur.Text = L10n.T("背景模糊", "Background Blur");
+            blur.Checked = _appearance.BackgroundBlur;
+            blur.Enabled = BackdropCapture.IsSupported;
+            blur.ToolTipText = BackdropCapture.IsSupported
+                ? L10n.T("持续刷新玻璃背景，减少动效可降低刷新频率", "Continuously refreshes backdrop glass; Reduce Motion lowers refresh rate")
+                : L10n.T("需要 Windows 10 2004 或更新版本", "Requires Windows 10 2004 or later");
+            hide.Text = L10n.T("截图/录屏时隐藏小岛", "Hide from Screenshots & Recording");
+            hide.Checked = _appearance.IsHiddenFromCapture();
+            hide.Enabled = BackdropCapture.IsSupported;
+            transfer.Text = L10n.T("手机互传", "Phone Transfer");
+            update.Text = UpdateService.Shared.Ready ? L10n.T("新版已就绪 · 重启更新…", "Update Ready · Restart…") : L10n.T("软件更新", "Software Update");
+            settings.Text = L10n.T("设置", "Settings");
+            center.Text = L10n.T("重新居中", "Center at Top");
+            exit.Text = L10n.T("退出", "Quit");
+        };
         return menu;
     }
     [DllImport("user32.dll")] private static extern bool DestroyIcon(IntPtr handle);

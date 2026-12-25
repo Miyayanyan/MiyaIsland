@@ -5,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using MiyaIsland.Models;
+using MiyaIsland.Services;
 namespace MiyaIsland;
 public partial class FloatingLyricsWindow
 {
@@ -14,7 +15,12 @@ public partial class FloatingLyricsWindow
     public event Action? PreferencesChanged;
     public void ApplyPreferences()
     {
-        Controls.IslandText.SetMode(this, _preferences.EffectiveTextStrokeMode);
+        Controls.IslandText.SetMode(this, Controls.IslandTextMode.Outline);
+        Title = L10n.T("Miya Island 悬浮歌词", "Miya Island Floating Lyrics");
+        MoreButton.ToolTip = L10n.T("更多", "More");
+        var resizeTip = L10n.T("拖动调整长度，双击恢复默认", "Drag to resize width, double-click to reset");
+        LyricResizeLeft.ToolTip = LyricResizeRight.ToolTip = resizeTip;
+        UpdateClock();
         ApplyLyricWidth(_preferences.FloatingLyricsWidth);
         _expanded=_preferences.LyricShowNext || (_preferences.LyricShowTranslation && _hasTranslation);
         var size=_preferences.LyricFontSize is 16 or 18 or 22?_preferences.LyricFontSize:18;
@@ -30,6 +36,7 @@ public partial class FloatingLyricsWindow
         var resize = new DoubleAnimation(height,TimeSpan.FromMilliseconds(240)){EasingFunction=new CubicEase {EasingMode=EasingMode.EaseOut}};
         resize.Completed += (_, _) => ApplyBlur();LyricHost.BeginAnimation(HeightProperty,resize);
         SetCover(_cover);UpdateClip();UpdateVisualizer();
+        if (_music is not null && !_inRenderMusic) RenderMusic(_music.State);
     }
     private void SetCover(BitmapSource? cover)
     {
@@ -53,19 +60,19 @@ public partial class FloatingLyricsWindow
             var check=new CheckBox {Content=label,Style=(Style)FindResource("ToggleSwitch"),IsChecked=value,Margin=new Thickness(6,4,6,4)};
             check.Checked+=(_,_)=>{update(true);ApplyPreferences();PreferencesChanged?.Invoke();};check.Unchecked+=(_,_)=>{update(false);ApplyPreferences();PreferencesChanged?.Invoke();};panel.Children.Add(check);
         }
-        Check(_isLocked?"解锁位置":"锁定位置",_isLocked,v=>{_isLocked=v;UpdateLockVisual();LockChangedByUser?.Invoke(v);});
-        var center=new Button {Content="水平居中",Style=(Style)FindResource("Button.Ghost"),IsEnabled=!_isLocked};center.Click+=(_,_)=>{_morePopup!.IsOpen=false;CenterHorizontally();};panel.Children.Add(center);
-        Check("显示下一句",_preferences.LyricShowNext,v=>_preferences.LyricShowNext=v);
-        Check("显示歌词译文",_preferences.LyricShowTranslation,v=>_preferences.LyricShowTranslation=v);
-        Label("字号");var sizes=new UniformGrid {Columns=3};panel.Children.Add(sizes);
-        foreach(var (name,size) in new[]{("小",16),("中",18),("大",22)})
+        Check(_isLocked?L10n.T("解锁位置","Unlock Position"):L10n.T("锁定位置","Lock Position"),_isLocked,v=>{_isLocked=v;UpdateLockVisual();LockChangedByUser?.Invoke(v);});
+        var center=new Button {Content=L10n.T("水平居中","Center Horizontally"),Style=(Style)FindResource("Button.Ghost"),IsEnabled=!_isLocked};center.Click+=(_,_)=>{_morePopup!.IsOpen=false;CenterHorizontally();};panel.Children.Add(center);
+        Check(L10n.T("显示下一句","Show Next Line"),_preferences.LyricShowNext,v=>_preferences.LyricShowNext=v);
+        Check(L10n.T("显示歌词译文","Show Translation"),_preferences.LyricShowTranslation,v=>_preferences.LyricShowTranslation=v);
+        Label(L10n.T("字号","Font Size"));var sizes=new UniformGrid {Columns=3};panel.Children.Add(sizes);
+        foreach(var (name,size) in new[]{(L10n.T("小","S"),16),(L10n.T("中","M"),18),(L10n.T("大","L"),22)})
         {var choice=new RadioButton {Content=name,Style=(Style)FindResource("TaskSegment"),GroupName="LyricSize",IsChecked=_preferences.LyricFontSize==size};choice.Checked+=(_,_)=>{_preferences.LyricFontSize=size;ApplyPreferences();PreferencesChanged?.Invoke();};sizes.Children.Add(choice);}
-        Label("对齐");var alignment=new UniformGrid {Columns=2};panel.Children.Add(alignment);
-        foreach(var (label,key) in new[]{("居中","Center"),("左对齐","Left")})
+        Label(L10n.T("对齐","Alignment"));var alignment=new UniformGrid {Columns=2};panel.Children.Add(alignment);
+        foreach(var (label,key) in new[]{(L10n.T("居中","Center"),"Center"),(L10n.T("左对齐","Left"),"Left")})
         {var choice=new RadioButton {Content=label,Style=(Style)FindResource("TaskSegment"),GroupName="LyricAlign",IsChecked=_preferences.LyricAlignment==key};choice.Checked+=(_,_)=>{_preferences.LyricAlignment=key;ApplyPreferences();PreferencesChanged?.Invoke();};alignment.Children.Add(choice);}
-        Check("显示时钟",_preferences.LyricShowClock,v=>_preferences.LyricShowClock=v);
-        Check("显示专辑封面",_preferences.LyricShowCover,v=>_preferences.LyricShowCover=v);
-        panel.Children.Add(new Separator());var close=new Button {Content="关闭悬浮歌词",Style=(Style)FindResource("Button.Ghost")};close.Click+=(_,_)=>{_morePopup!.IsOpen=false;HideRequested?.Invoke();};panel.Children.Add(close);
+        Check(L10n.T("显示时钟","Show Clock"),_preferences.LyricShowClock,v=>_preferences.LyricShowClock=v);
+        Check(L10n.T("显示专辑封面","Show Album Cover"),_preferences.LyricShowCover,v=>_preferences.LyricShowCover=v);
+        panel.Children.Add(new Separator());var close=new Button {Content=L10n.T("关闭悬浮歌词","Close Floating Lyrics"),Style=(Style)FindResource("Button.Ghost")};close.Click+=(_,_)=>{_morePopup!.IsOpen=false;HideRequested?.Invoke();};panel.Children.Add(close);
         var shell=new Grid {Margin=new Thickness(12)};
         shell.Children.Add(MiyaIsland.Services.ThemeService.Dynamic(new Border {CornerRadius=new CornerRadius(14),Effect=new System.Windows.Media.Effects.DropShadowEffect {BlurRadius=34,ShadowDepth=10,Opacity=.32}},Border.BackgroundProperty,"Brush.PopupBase"));
         shell.Children.Add(MiyaIsland.Services.ThemeService.Dynamic(MiyaIsland.Services.ThemeService.Dynamic(new Border {CornerRadius=new CornerRadius(14),BorderThickness=new Thickness(1),Padding=new Thickness(6),Width=220,Child=panel},Border.BackgroundProperty,"Brush.GlassSheen"),Border.BorderBrushProperty,"Brush.Separator"));

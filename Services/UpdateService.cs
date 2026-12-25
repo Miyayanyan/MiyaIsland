@@ -14,11 +14,12 @@ internal sealed class UpdateService
     internal static readonly UpdateService Shared = new();
     internal event Action? Changed;
     internal event Action<Version>? Available;
-    internal string Status { get; private set; } = "仅接收 GitHub 正式版";
+    private Func<string> _status = () => L10n.T("仅接收 GitHub 正式版", "Official GitHub releases only");
+    internal string Status => _status();
     internal bool Busy { get; private set; }
     internal bool Ready => _release != null && _zip != null;
     internal bool Installing { get; private set; }
-    internal string ButtonText => Installing ? "准备重启…" : Busy ? "取消" : Ready ? "重启更新" : "检查更新";
+    internal string ButtonText => Installing ? L10n.T("准备重启…", "Restarting…") : Busy ? L10n.T("取消", "Cancel") : Ready ? L10n.T("重启更新", "Restart to Update") : L10n.T("检查更新", "Check Updates");
     private PocketRelease? _release;
     private byte[]? _zip;
     private CancellationTokenSource? _cancel;
@@ -50,9 +51,9 @@ internal sealed class UpdateService
 
     internal void Stop() { _timer.Stop(); _cancel?.Cancel(); }
 
-    private void Report(string text)
+    private void Report(Func<string> text)
     {
-        Status = text;
+        _status = text;
         Changed?.Invoke();
     }
 
@@ -61,10 +62,11 @@ internal sealed class UpdateService
         if (Installing || app.PreparingRemoval) return;
         if (Busy) { _cancel?.Cancel(); return; }
         if (_release == null || _zip == null) { await CheckAsync(false); return; }
-        if (app.TransferInUse) { Report("新版已就绪，请结束互传后再更新"); return; }
+        if (app.TransferInUse) { Report(() => L10n.T("新版已就绪，请结束互传后再更新", "Update ready — finish active transfer first")); return; }
 
         Busy = Installing = true;
-        Report($"正在准备 v{_release.Version}，小岛将自动重启…");
+        var ver = _release.Version;
+        Report(() => L10n.T($"正在准备 v{ver}，小岛将自动重启…", $"Preparing v{ver} — Miya Island will restart…"));
         try
         {
             await PocketInstaller.BeginAsync(_release, _zip, () => app.TransferInUse || app.IsExiting);
@@ -73,8 +75,9 @@ internal sealed class UpdateService
         {
             Busy = Installing = false;
             if (ex is InvalidDataException) { _release = null; _zip = null; }
-            Report(ex is InvalidDataException ? ex.Message : ex is UnauthorizedAccessException ?
-                "没有写入权限，请把小岛放到可写文件夹" : "暂时无法更新，请检查互传、文件夹权限和磁盘空间");
+            Report(ex is InvalidDataException ? () => ex.Message : ex is UnauthorizedAccessException ?
+                () => L10n.T("没有写入权限，请把小岛放到可写文件夹", "No write permission — move Miya Island to a writable folder") :
+                () => L10n.T("暂时无法更新，请检查互传、文件夹权限和磁盘空间", "Unable to update right now. Check transfers, folder permissions, and disk space."));
             return;
         }
         app.SaveSettings();
@@ -88,13 +91,13 @@ internal sealed class UpdateService
         _cancel = cancel;
         _automatic = automatic;
         Busy = true;
-        Report("正在检查 GitHub 正式版…");
+        Report(() => L10n.T("正在检查 GitHub 正式版…", "Checking GitHub releases…"));
         try
         {
             var bytes = await PocketRelease.ReadAsync(PocketRelease.Latest, 1024 * 1024, cancel.Token);
             var next = PocketRelease.Parse(Encoding.UTF8.GetString(bytes), Current);
-            if (next == null) { Status = $"已是最新版本 · {DateTime.Now:HH:mm} 检查"; return; }
-            Report($"正在下载 v{next.Version} · {next.Size / 1048576.0:0.0} MB");
+            if (next == null) { var time = DateTime.Now.ToString("HH:mm"); _status = () => L10n.T($"已是最新版本 · {time} 检查", $"Up to date · checked {time}"); return; }
+            Report(() => L10n.T($"正在下载 v{next.Version} · {next.Size / 1048576.0:0.0} MB", $"Downloading v{next.Version} · {next.Size / 1048576.0:0.0} MB"));
             var zip = await PocketRelease.ReadAsync(next.Url, next.Size, cancel.Token);
             await Task.Run(() =>
             {
@@ -104,12 +107,12 @@ internal sealed class UpdateService
             cancel.Token.ThrowIfCancellationRequested();
             _release = next;
             _zip = zip;
-            Status = $"v{next.Version} 已校验 · 重启后生效";
+            _status = () => L10n.T($"v{next.Version} 已校验 · 重启后生效", $"v{next.Version} verified · restart to apply");
         }
-        catch (OperationCanceledException) { Status = "已取消或连接超时，可重新检查"; }
-        catch (InvalidDataException ex) { Status = ex.Message; }
-        catch (HttpRequestException) { Status = "无法获取正式版，请检查 GitHub 连接或稍后重试"; }
-        catch (Exception) { Status = "暂时无法检查更新，当前版本可继续使用"; }
+        catch (OperationCanceledException) { _status = () => L10n.T("已取消或连接超时，可重新检查", "Canceled or timed out — try again"); }
+        catch (InvalidDataException ex) { _status = () => ex.Message; }
+        catch (HttpRequestException) { _status = () => L10n.T("无法获取正式版，请检查 GitHub 连接或稍后重试", "Couldn't reach GitHub releases — check your connection"); }
+        catch (Exception) { _status = () => L10n.T("暂时无法检查更新，当前版本可继续使用", "Couldn't check for updates right now"); }
         finally
         {
             _cancel = null;

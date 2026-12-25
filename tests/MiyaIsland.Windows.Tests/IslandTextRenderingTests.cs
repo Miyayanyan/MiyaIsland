@@ -45,21 +45,17 @@ public class IslandTextRenderingTests
     }
 
     [Fact]
-    public void SettingsMigrateWithoutLeavingAnyoneInText1ThickText()
+    public void SettingsAlwaysDefaultToOutlineStrokeMode()
     {
-        // Fresh and pre-text.1 defaults
+        // Fresh, legacy, and any previously saved values always resolve to crisp Outline.
         Assert.Equal("Outline", new AppearanceSettings().EffectiveTextStrokeMode);
         Assert.Equal("Outline", new AppearanceSettings { TextStrokeMode = "" }.EffectiveTextStrokeMode);
-        // text.1 Auto, whatever the legacy flag says
         Assert.Equal("Outline", new AppearanceSettings { TextStrokeMode = "Auto" }.EffectiveTextStrokeMode);
         Assert.Equal("Outline", new AppearanceSettings { TextStrokeMode = "Auto", UseOutlineText = false }.EffectiveTextStrokeMode);
-        // Explicit choices always win, old and new
-        Assert.Equal("Grayscale", new AppearanceSettings { UseOutlineText = false }.EffectiveTextStrokeMode);
-        Assert.Equal("Grayscale", new AppearanceSettings { TextStrokeMode = "Grayscale", UseOutlineText = true }.EffectiveTextStrokeMode);
+        Assert.Equal("Outline", new AppearanceSettings { UseOutlineText = false }.EffectiveTextStrokeMode);
+        Assert.Equal("Outline", new AppearanceSettings { TextStrokeMode = "Grayscale", UseOutlineText = true }.EffectiveTextStrokeMode);
         Assert.Equal("Outline", new AppearanceSettings { TextStrokeMode = "Outline", UseOutlineText = false }.EffectiveTextStrokeMode);
-        // Unknown values fall back to the legacy flag rather than inventing a mode
-        Assert.Equal("Outline", new AppearanceSettings { TextStrokeMode = "nonsense" }.EffectiveTextStrokeMode);
-        Assert.Equal("Grayscale", new AppearanceSettings { TextStrokeMode = "nonsense", UseOutlineText = false }.EffectiveTextStrokeMode);
+        Assert.Equal("Outline", new AppearanceSettings { TextStrokeMode = "nonsense", UseOutlineText = false }.EffectiveTextStrokeMode);
     }
 
     [Fact]

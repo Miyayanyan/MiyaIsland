@@ -30,30 +30,30 @@ public partial class SettingsWindow
         void Save()
         {
             try { service.Save(settings); }
-            catch (Exception ex) { result.Visibility = Visibility.Visible; result.Text = "保存失败：" + ex.Message; }
+            catch (Exception ex) { result.Visibility = Visibility.Visible; result.Text = L10n.T("保存失败：", "Save failed: ") + ex.Message; }
         }
 
-        var setup = Section("连接设置");
+        var setup = Section(L10n.T("连接设置", "Connection"));
         const string install =
             "curl -fsSL https://raw.githubusercontent.com/Miyayanyan/MiyaIsland/main/server/install.sh | sudo bash";
         var command = new TextBox { Text = install, IsReadOnly = true, Width = 172,
             VerticalAlignment = VerticalAlignment.Center, FontSize = 11 };
-        var copy = ActionButton("复制命令", () => { });
+        var copy = ActionButton(L10n.T("复制命令", "Copy Cmd"), () => { });
         copy.Click += (_, _) =>
         {
-            try { Clipboard.SetText(install); copy.Content = "已复制"; }
-            catch (Exception) { copy.Content = "重试复制"; }
+            try { Clipboard.SetText(install); copy.Content = L10n.T("已复制", "Copied"); }
+            catch (Exception) { copy.Content = L10n.T("重试复制", "Retry"); }
         };
         var installRow = new StackPanel { Orientation = Orientation.Horizontal };
         installRow.Children.Add(command);
         installRow.Children.Add(copy);
-        Row(setup, "安装服务", installRow, "在 VPS 运行，获取地址和令牌");
+        Row(setup, L10n.T("安装服务", "Install Server"), installRow, L10n.T("在 VPS 运行，获取地址和令牌", "Run on your VPS to get address & token"));
 
         var address = new TextBox { Text = settings.Address, MaxLength = 200, Width = 240,
             VerticalAlignment = VerticalAlignment.Center };
         Controls.Placeholder.SetText(address, "http://1.2.3.4:8765");
         address.TextChanged += (_, _) => { settings.Address = address.Text; Save(); };
-        Row(setup, "服务器地址", address, "包含协议和端口");
+        Row(setup, L10n.T("服务器地址", "Server URL"), address, L10n.T("包含协议和端口", "Include scheme and port"));
 
         // PasswordBox 没有全局样式，手动贴上和 TextBox 一样的玻璃色。
         var token = new PasswordBox { Password = settings.Token, MaxLength = 200, Width = 240,
@@ -65,56 +65,60 @@ public partial class SettingsWindow
         token.SetResourceReference(Control.BorderBrushProperty, "Brush.Separator");
         token.SetResourceReference(PasswordBox.CaretBrushProperty, "Brush.Ink");
         token.PasswordChanged += (_, _) => { settings.Token = token.Password; Save(); };
-        Row(setup, "令牌", token, "仅加密保存在本机");
+        Row(setup, L10n.T("令牌", "Token"), token, L10n.T("仅加密保存在本机", "Stored encrypted locally only"));
 
-        var test = ActionButton("测试连接", () => { }, "Button.Primary");
+        var test = ActionButton(L10n.T("测试连接", "Test Connection"), () => { }, "Button.Primary");
         async Task Test()
         {
             result.Visibility = Visibility.Visible;
             var normalized = VpsText.NormalizeBase(settings.Address);
             if (normalized == null)
             {
-                result.Text = "地址看着不太对，应该像 http://1.2.3.4:8765 这样。";
+                result.Text = L10n.T("地址看着不太对，应该像 http://1.2.3.4:8765 这样。", "URL looks invalid — try something like http://1.2.3.4:8765.");
                 return;
             }
             if (settings.Token.Trim().Length == 0)
             {
-                result.Text = "还差令牌：安装命令最后打印的那串，粘贴进来。";
+                result.Text = L10n.T("还差令牌：安装命令最后打印的那串，粘贴进来。", "Token missing — paste the token printed by the install script.");
                 return;
             }
             test.IsEnabled = false;
-            result.Text = "正在敲门…";
+            result.Text = L10n.T("正在敲门…", "Connecting…");
             try
             {
                 var status = await new VpsClient(normalized, settings.Token.Trim()).StatusAsync();
-                var host = string.IsNullOrWhiteSpace(status.Hostname) ? "服务器" : status.Hostname;
-                result.Text = $"通了！{host} 在线，{VpsText.FormatUptime(status.UptimeSeconds)}，" +
-                    $"内存 {VpsText.FormatBytes(status.MemUsedBytes)} / {VpsText.FormatBytes(status.MemTotalBytes)}。" +
-                    "之后开机自动连，去小岛的互传就能用了。";
+                var host = string.IsNullOrWhiteSpace(status.Hostname) ? L10n.T("服务器", "Server") : status.Hostname;
+                result.Text = L10n.IsEnglish
+                    ? $"Connected! {host} is online ({VpsText.FormatUptime(status.UptimeSeconds)}), " +
+                      $"RAM {VpsText.FormatBytes(status.MemUsedBytes)} / {VpsText.FormatBytes(status.MemTotalBytes)}. " +
+                      "Auto-connects on startup — ready in Transfer."
+                    : $"通了！{host} 在线，{VpsText.FormatUptime(status.UptimeSeconds)}，" +
+                      $"内存 {VpsText.FormatBytes(status.MemUsedBytes)} / {VpsText.FormatBytes(status.MemTotalBytes)}。" +
+                      "之后开机自动连，去小岛的互传就能用了。";
             }
             catch (VpsException ex) { result.Text = ex.Message; }
-            catch (Exception) { result.Text = "连不上服务器，检查地址、端口和服务有没有在跑。"; }
+            catch (Exception) { result.Text = L10n.T("连不上服务器，检查地址、端口和服务有没有在跑。", "Could not reach server. Check URL, port, and service status."); }
             finally { test.IsEnabled = true; }
         }
         test.Click += (_, _) => _ = Test();
-        Row(setup, "连接", test, "只检查状态，不上传文件");
+        Row(setup, L10n.T("连接", "Test"), test, L10n.T("只检查状态，不上传文件", "Checks status only, uploads nothing"));
         setup.Children.Add(result);
         if (settings.PinnedFingerprint.Length > 0)
         {
-            var forget = ActionButton("重新信任证书", () =>
+            var forget = ActionButton(L10n.T("重新信任证书", "Reset Cert Pin"), () =>
             {
                 service.ForgetPin();
                 result.Visibility = Visibility.Visible;
                 settings = service.Load();
-                result.Text = "忘掉旧证书了，下次连接会记住服务器现在的证书。";
+                result.Text = L10n.T("忘掉旧证书了，下次连接会记住服务器现在的证书。", "Old certificate cleared. The current server certificate will be pinned on next connect.");
             });
-            Row(setup, "加密证书", forget, "仅在确认服务器已更换证书后操作");
+            Row(setup, L10n.T("加密证书", "TLS Certificate"), forget, L10n.T("仅在确认服务器已更换证书后操作", "Only use if you intentionally rotated the server certificate"));
         }
-        var tips = Section("传输说明");
-        tips.Children.Add(Hint("接收  ·  启动后自动连接，断线自动重连。手机发来的文件自动保存到接收文件夹。"));
-        tips.Children.Add(Hint("分享  ·  每个文件最多 200 MB，保留 24 小时。持有链接或提取码的人均可下载，请勿公开。"));
-        tips.Children.Add(Hint("加密  ·  电脑端剪贴板仅通过 HTTPS 同步。首次连接记录证书指纹，指纹变化时暂停同步并提醒。"));
-        tips.Children.Add(Hint("隐私  ·  HTTP 下仍可传文件和查看状态。手机网页若使用 HTTP，内容将明文传输。"));
+        var tips = Section(L10n.T("传输说明", "Transfer Notes"));
+        tips.Children.Add(Hint(L10n.T("接收  ·  启动后自动连接，断线自动重连。手机发来的文件自动保存到接收文件夹。", "Receive · Auto-connects on startup and reconnects on drop. Phone files save to your receive folder.")));
+        tips.Children.Add(Hint(L10n.T("分享  ·  每个文件最多 200 MB，保留 24 小时。持有链接或提取码的人均可下载，请勿公开。", "Share · Up to 200 MB per file, kept for 24h. Anyone with the link or code can download.")));
+        tips.Children.Add(Hint(L10n.T("加密  ·  电脑端剪贴板仅通过 HTTPS 同步。首次连接记录证书指纹，指纹变化时暂停同步并提醒。", "Security · Desktop clipboard sync requires HTTPS with certificate pinning.")));
+        tips.Children.Add(Hint(L10n.T("隐私  ·  HTTP 下仍可传文件和查看状态。手机网页若使用 HTTP，内容将明文传输。", "Privacy · File transfer and status still work over HTTP, though web traffic is unencrypted.")));
     }
 
     private IslandText VpsLabel(string text, string ink, double size)
@@ -144,14 +148,14 @@ public partial class SettingsWindow
         _vpsSub = VpsLabel("", "Brush.Ink2", 11);
         DockPanel.SetDock(_vpsSub, Dock.Right);
         head.Children.Add(_vpsSub);
-        _vpsHost = VpsLabel("正在连接…", "Brush.Ink", 15);
+        _vpsHost = VpsLabel(L10n.T("正在连接…", "Connecting…"), "Brush.Ink", 15);
         _vpsHost.TextWrapping = TextWrapping.NoWrap;
         _vpsHost.TextTrimming = TextTrimming.CharacterEllipsis;
         head.Children.Add(_vpsHost);
         card.Children.Add(head);
         (_vpsCpuBar, _vpsCpuText) = AddVpsBar(card, "CPU");
-        (_vpsMemBar, _vpsMemText) = AddVpsBar(card, "内存");
-        (_vpsDiskBar, _vpsDiskText) = AddVpsBar(card, "硬盘");
+        (_vpsMemBar, _vpsMemText) = AddVpsBar(card, L10n.T("内存", "RAM"));
+        (_vpsDiskBar, _vpsDiskText) = AddVpsBar(card, L10n.T("硬盘", "Disk"));
         panel.Children.Add(card);
         RenderVpsStatus();
     }
@@ -165,7 +169,7 @@ public partial class SettingsWindow
         row.Children.Add(VpsLabel(name, "Brush.Ink2", 12));
         var bar = new ProgressBar { Height = 5, Maximum = 100,
             VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 9, 0) };
-        System.Windows.Automation.AutomationProperties.SetName(bar, name + "占用");
+        System.Windows.Automation.AutomationProperties.SetName(bar, L10n.T(name + "占用", name + " usage"));
         Grid.SetColumn(bar, 1);
         row.Children.Add(bar);
         var value = VpsLabel("—", "Brush.Ink2", 11);
@@ -192,9 +196,9 @@ public partial class SettingsWindow
         {
             _vpsHost.Text = relay.State switch
             {
-                RelayState.NotConfigured => "还没连接 VPS",
-                RelayState.Offline => "服务器没回应",
-                _ => "正在连接…"
+                RelayState.NotConfigured => L10n.T("还没连接 VPS", "VPS Not Connected"),
+                RelayState.Offline => L10n.T("服务器没回应", "Server Unreachable"),
+                _ => L10n.T("正在连接…", "Connecting…")
             };
             if (_vpsSub != null) _vpsSub.Text = "";
             SetVpsBar(_vpsCpuBar, _vpsCpuText, 0, "—");
@@ -204,8 +208,9 @@ public partial class SettingsWindow
         }
         _vpsHost.Text = string.IsNullOrWhiteSpace(status.Hostname) ? "VPS" : status.Hostname!;
         if (_vpsSub != null)
-            _vpsSub.Text = relay.State == RelayState.Offline ? "刚断开 · 上次的数据"
-                : VpsText.FormatUptime(status.UptimeSeconds) + $" · 负载 {status.Load1:0.00}";
+            _vpsSub.Text = relay.State == RelayState.Offline
+                ? L10n.T("刚断开 · 上次的数据", "Disconnected · Last reading")
+                : VpsText.FormatUptime(status.UptimeSeconds) + L10n.T($" · 负载 {status.Load1:0.00}", $" · Load {status.Load1:0.00}");
         SetVpsBar(_vpsCpuBar, _vpsCpuText, VpsText.ClampPercent(status.CpuPercent),
             $"{VpsText.ClampPercent(status.CpuPercent):0}%");
         SetVpsBar(_vpsMemBar, _vpsMemText, VpsText.Percent(status.MemUsedBytes, status.MemTotalBytes),

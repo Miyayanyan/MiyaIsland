@@ -79,6 +79,14 @@ public partial class MainWindow
         {
             if(string.IsNullOrWhiteSpace(_appearance.Nickname))return _appearance.Title;
             var hour=DateTime.Now.Hour;
+            if (L10n.IsEnglish)
+            {
+                var greeting = hour is >= 5 and < 12 ? "Good morning"
+                    : hour is >= 12 and < 18 ? "Good afternoon"
+                    : hour is >= 18 and < 23 ? "Good evening"
+                    : "Good night";
+                return $"{greeting}, {_appearance.Nickname}";
+            }
             var time=hour is >=5 and <11?"早上好":hour is >=11 and <14?"中午好":hour is >=14 and <18?"下午好":hour is >=18 and <23?"晚上好":"夜深了";
             return time+"，"+_appearance.Nickname;
         }

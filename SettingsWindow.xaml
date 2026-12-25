@@ -26,7 +26,7 @@
             <c:IslandText x:Name="PageName" FontSize="20" Foreground="{DynamicResource Brush.Ink}"/>
             <c:IslandText x:Name="PageHint" FontSize="12" Margin="0,4,0,0" Foreground="{DynamicResource Brush.Ink2}"/>
           </StackPanel>
-          <Button Style="{StaticResource Button.Icon}" Width="32" Height="32" HorizontalAlignment="Right" VerticalAlignment="Top" Content="×" ToolTip="关闭设置" Click="Close_Click"/>
+          <Button x:Name="CloseButton" Style="{StaticResource Button.Icon}" Width="32" Height="32" HorizontalAlignment="Right" VerticalAlignment="Top" Content="×" ToolTip="关闭设置" Click="Close_Click"/>
         </Grid>
         <ScrollViewer x:Name="PageScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel x:Name="Page" Margin="0,0,7,0"/>

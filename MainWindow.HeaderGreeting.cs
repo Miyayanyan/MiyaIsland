@@ -12,6 +12,7 @@ public partial class MainWindow
         StopHeaderGreeting();
         _headerGreeting=_appearance.GreetingEnabled && !_appearance.QuietMode && !string.IsNullOrWhiteSpace(_appearance.Nickname);
         if(!_headerGreeting)return;
+        UpdateHeaderText();
         _headerTimer.Tick-=HeaderGreetingExpired;_headerTimer.Tick+=HeaderGreetingExpired;_headerTimer.Start();
     }
     private void HeaderGreetingExpired(object? sender,EventArgs e)

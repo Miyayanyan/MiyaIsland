@@ -86,7 +86,9 @@ public partial class FloatingLyricsWindow : Window
     }
 
     private void UpdateClock() =>
-        ClockText.Text = DateTime.Now.ToString("tt h:mm", CultureInfo.GetCultureInfo("zh-CN"));
+        ClockText.Text = DateTime.Now.ToString(
+            MiyaIsland.Services.L10n.IsEnglish ? "h:mm tt" : "tt h:mm",
+            CultureInfo.GetCultureInfo(MiyaIsland.Services.L10n.Current));
 
     public void UpdateLyrics(string current, string next)
     {
@@ -215,27 +217,36 @@ public partial class FloatingLyricsWindow : Window
 
     private Geometry IconGeometry(string key) => (Geometry)FindResource(key);
 
+    private bool _inRenderMusic;
+
     private void RenderMusic(MiyaIsland.Services.MusicState state)
     {
-        var current = !state.HasSession ? "没有正在播放的音乐" : state.CurrentLine switch
+        _inRenderMusic = true;
+        try
         {
-            "暂未找到同步歌词，可导入 LRC" => "暂未找到同步歌词",
-            "歌词获取失败，可稍后重试或导入 LRC" => "歌词获取失败",
-            _ => state.CurrentLine
-        };
-        var next = !state.HasSession ? "打开 Spotify 后会自动显示歌词" : state.CurrentLine switch
-        {
-            "正在匹配歌词…" => state.Title,
-            "暂未找到同步歌词，可导入 LRC" => "可以在小岛中导入 LRC",
-            "歌词获取失败，可稍后重试或导入 LRC" => "可稍后重试或导入 LRC",
-            _ => state.NextLine
-        };
-        if (_hasTranslation != state.HasTranslation) { _hasTranslation = state.HasTranslation; ApplyPreferences(); }
-        // 第二行只有一个位置：有译文先给译文（它和当前句是一对），这句没译文时才轮到下一句。
-        var translation = state.HasSession && _preferences.LyricShowTranslation ? state.CurrentTranslation : "";
-        UpdateLyrics(current, translation.Length > 0 ? translation : _preferences.LyricShowNext ? next : "");
-        SetCover(state.Cover);
-        MiyaIsland.Services.AudioVisualizerService.Shared.UpdateAlbumCover(state.Cover);
+            var current = !state.HasSession ? MiyaIsland.Services.L10n.T("没有正在播放的音乐", "Nothing Playing") : state.CurrentLine switch
+            {
+                "播放音乐后自动匹配歌词" => MiyaIsland.Services.L10n.T("播放音乐后显示歌词", "Lyrics appear when music plays"),
+                "正在匹配歌词…" => MiyaIsland.Services.L10n.T("正在匹配歌词…", "Matching lyrics…"),
+                "暂未找到同步歌词" or "暂未找到同步歌词，可导入 LRC" => MiyaIsland.Services.L10n.T("暂未找到同步歌词", "No synced lyrics found"),
+                "暂时无法载入歌词" or "歌词获取失败，可稍后重试或导入 LRC" => MiyaIsland.Services.L10n.T("歌词获取失败", "Couldn't load lyrics"),
+                _ => state.CurrentLine
+            };
+            var next = !state.HasSession ? MiyaIsland.Services.L10n.T("打开音乐软件后会自动显示歌词", "Lyrics will appear automatically when playing") : state.CurrentLine switch
+            {
+                "正在匹配歌词…" => state.Title,
+                "暂未找到同步歌词" or "暂未找到同步歌词，可导入 LRC" => MiyaIsland.Services.L10n.T("可以在小岛中导入 LRC", "Import an LRC file in the island"),
+                "暂时无法载入歌词" or "歌词获取失败，可稍后重试或导入 LRC" => MiyaIsland.Services.L10n.T("可稍后重试或导入 LRC", "Retry later or import an LRC file"),
+                _ => state.NextLine
+            };
+            if (_hasTranslation != state.HasTranslation) { _hasTranslation = state.HasTranslation; ApplyPreferences(); }
+            // 第二行只有一个位置：有译文先给译文（它和当前句是一对），这句没译文时才轮到下一句。
+            var translation = state.HasSession && _preferences.LyricShowTranslation ? state.CurrentTranslation : "";
+            UpdateLyrics(current, translation.Length > 0 ? translation : _preferences.LyricShowNext ? next : "");
+            SetCover(state.Cover);
+            MiyaIsland.Services.AudioVisualizerService.Shared.UpdateAlbumCover(state.Cover);
+        }
+        finally { _inRenderMusic = false; }
     }
     private void Close_Click(object sender, RoutedEventArgs e) => HideRequested?.Invoke();
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)

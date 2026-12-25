@@ -114,11 +114,11 @@ public sealed class MusicSession : IDisposable
     public async Task PreviousAsync() { await _media.PreviousAsync(); await RefreshAsync(); }
     public async Task ImportLyricsAsync(string path)
     {
-        if (!State.HasSession) throw new InvalidOperationException("请先播放一首歌再导入歌词");
+        if (!State.HasSession) throw new InvalidOperationException(L10n.T("请先播放一首歌再导入歌词", "Play a song before importing lyrics"));
         var state = State; var revision = ++_lyricRevision;
         var imported = await _lyrics.ImportAsync(state.Title, state.Artist, path);
         if (_disposed || State.TrackKey != state.TrackKey || revision != _lyricRevision) return;
-        if (imported.Count == 0) throw new InvalidDataException("文件里没有识别到时间标签");
+        if (imported.Count == 0) throw new InvalidDataException(L10n.T("文件里没有识别到时间标签", "No lyric timestamps found in this file"));
         _lines = imported; UpdateCursor(); Publish();
     }
     public void Dispose() { _disposed = true; _timer.Stop(); _lyricRevision++; _lyricCancel?.Cancel(); }

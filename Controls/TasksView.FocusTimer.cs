@@ -113,9 +113,9 @@ public partial class TasksView
         // 向上取整到秒：刚开始的那一秒显示 25:00，而不是立刻跳到 24:59。
         var seconds = (int)Math.Ceiling(remaining.TotalSeconds);
         FocusTimeText.Text = $"{seconds / 60:00}:{seconds % 60:00}";
-        FocusPhaseButton.Content = _focusBreak ? "休息" : "专注";
+        FocusPhaseButton.Content = _focusBreak ? Services.L10n.T("休息", "Break") : Services.L10n.T("专注", "Focus");
         FocusToggleIcon.Data = (Geometry)FindResource(_focusRunning ? "Icon.Pause" : "Icon.Play");
-        FocusToggleButton.ToolTip = _focusRunning ? "暂停" : "开始";
+        FocusToggleButton.ToolTip = _focusRunning ? Services.L10n.T("暂停", "Pause") : Services.L10n.T("开始", "Start");
         var length = FocusLength.TotalSeconds;
         FocusProgress.Value = length > 0 ? DesktopCompat.Clamp((1 - remaining.TotalSeconds / length) * 100, 0, 100) : 0;
     }

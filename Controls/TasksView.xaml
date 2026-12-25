@@ -17,7 +17,7 @@
           </StackPanel>
           <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
             <Button x:Name="FocusToggleButton" Style="{StaticResource Button.Lens}" Width="30" Height="30" Margin="0" Padding="0" ToolTip="开始 / 暂停" AutomationProperties.Name="开始或暂停专注计时" Click="FocusToggle_Click"><c:IconView x:Name="FocusToggleIcon" Width="13" Height="13" Data="{StaticResource Icon.Play}"/></Button>
-            <Button Content="重置" Style="{StaticResource Button.Ghost}" Margin="4,0,0,0" Padding="6,2" Click="FocusReset_Click"/>
+            <Button x:Name="FocusResetButton" Content="重置" Style="{StaticResource Button.Ghost}" Margin="4,0,0,0" Padding="6,2" Click="FocusReset_Click"/>
           </StackPanel>
         </Grid>
         <ProgressBar x:Name="FocusProgress" Height="3" Maximum="100" Margin="0,5,0,1" AutomationProperties.Name="专注进度"/>
@@ -33,7 +33,7 @@
       <StackPanel><StackPanel x:Name="ActiveRows"/><c:IslandText x:Name="EmptyHint" Text="还没有任务，在上面写一件吧" Foreground="{DynamicResource Brush.Ink3}" Margin="0,16"/>
         <Grid x:Name="CompletedHeader"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <Button x:Name="CompletedToggle" Content="已完成 (0)" Style="{StaticResource Button.Ghost}" HorizontalAlignment="Left" Click="Completed_Click"/>
-          <Button Grid.Column="1" Content="清除" Style="{StaticResource Button.Ghost}" Click="Clear_Click"/>
+          <Button x:Name="ClearCompletedButton" Grid.Column="1" Content="清除" Style="{StaticResource Button.Ghost}" Click="Clear_Click"/>
         </Grid><StackPanel x:Name="CompletedRows" Visibility="Collapsed"/>
       </StackPanel>
     </ScrollViewer>
@@ -41,16 +41,16 @@
       <Grid Margin="12"><Border Background="{DynamicResource Brush.PopupBase}" CornerRadius="12" IsHitTestVisible="False"><Border.Effect><DropShadowEffect BlurRadius="28" ShadowDepth="10" Opacity=".32"/></Border.Effect></Border>
         <Border Background="{DynamicResource Brush.GlassSheen}" CornerRadius="12" BorderBrush="{DynamicResource Brush.IslandBorder}" BorderThickness="1" Padding="12" Width="300">
           <StackPanel>
-            <c:IslandText Text="提醒时间" Foreground="{DynamicResource Brush.Ink}"/>
-            <ComboBox x:Name="Preset" SelectedIndex="0" SelectionChanged="Preset_Changed" Margin="0,6"><ComboBoxItem Content="不提醒"/><ComboBoxItem Content="今天（下一个整点或半点）"/><ComboBoxItem Content="明天 09:00"/><ComboBoxItem Content="自定义"/></ComboBox>
+            <c:IslandText x:Name="ReminderTimeLabel" Text="提醒时间" Foreground="{DynamicResource Brush.Ink}"/>
+            <ComboBox x:Name="Preset" SelectedIndex="0" SelectionChanged="Preset_Changed" Margin="0,6"><ComboBoxItem x:Name="PresetNone" Content="不提醒"/><ComboBoxItem x:Name="PresetToday" Content="今天（下一个整点或半点）"/><ComboBoxItem x:Name="PresetTomorrow" Content="明天 09:00"/><ComboBoxItem x:Name="PresetCustom" Content="自定义"/></ComboBox>
             <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="75"/></Grid.ColumnDefinitions>
               <TextBox x:Name="DateInput" c:Placeholder.Text="yyyy-MM-dd"/><TextBox x:Name="TimeInput" Grid.Column="1" c:Placeholder.Text="HH:mm" Margin="5,0,0,0"/>
             </Grid>
-            <c:IslandText Text="重复" Foreground="{DynamicResource Brush.Ink2}" Margin="0,8,0,4"/>
+            <c:IslandText x:Name="RepeatLabel" Text="重复" Foreground="{DynamicResource Brush.Ink2}" Margin="0,8,0,4"/>
             <StackPanel Orientation="Horizontal"><RadioButton Style="{StaticResource TaskSegment}" x:Name="RepeatNone" Content="不重复" GroupName="Repeat" IsChecked="True" Checked="Repeat_Changed"/><RadioButton Style="{StaticResource TaskSegment}" x:Name="RepeatDaily" Content="每天" GroupName="Repeat" Margin="12,0" Checked="Repeat_Changed"/><RadioButton Style="{StaticResource TaskSegment}" x:Name="RepeatWeekly" Content="每周" GroupName="Repeat" Checked="Repeat_Changed"/></StackPanel>
             <UniformGrid x:Name="Weekdays" Columns="7" Visibility="Collapsed" Margin="0,8"><ToggleButton Style="{StaticResource TaskSegment}" Content="一" Tag="1"/><ToggleButton Style="{StaticResource TaskSegment}" Content="二" Tag="2"/><ToggleButton Style="{StaticResource TaskSegment}" Content="三" Tag="3"/><ToggleButton Style="{StaticResource TaskSegment}" Content="四" Tag="4"/><ToggleButton Style="{StaticResource TaskSegment}" Content="五" Tag="5"/><ToggleButton Style="{StaticResource TaskSegment}" Content="六" Tag="6"/><ToggleButton Style="{StaticResource TaskSegment}" Content="日" Tag="0"/></UniformGrid>
             <c:IslandText x:Name="ErrorText" Foreground="{DynamicResource Brush.Overdue}" TextWrapping="Wrap" Margin="0,6"/>
-            <Button Content="确定" Style="{StaticResource Button.Primary}" HorizontalAlignment="Right" Click="ApplyTime_Click"/>
+            <Button x:Name="ApplyTimeButton" Content="确定" Style="{StaticResource Button.Primary}" HorizontalAlignment="Right" Click="ApplyTime_Click"/>
           </StackPanel>
         </Border>
       </Grid>

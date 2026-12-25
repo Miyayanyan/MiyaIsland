@@ -48,56 +48,59 @@ public partial class SettingsWindow
 
     partial void BuildVisualizerPage()
     {
-        BuildVisualizerPreviewSection(Section("实时预览"));
+        BuildVisualizerPreviewSection(Section(L10n.T("实时预览", "Live Preview")));
 
-        var scenePanel = Section("开关与场景");
-        Toggle(scenePanel, "启用音乐可视化", _settings.VisualizerEnabled, v =>
+        var scenePanel = Section(L10n.T("开关与场景", "Toggle & Surfaces"));
+        Toggle(scenePanel, L10n.T("启用音乐可视化", "Enable Music Visualizer"), _settings.VisualizerEnabled, v =>
         {
             _settings.VisualizerEnabled = v;
             UpdateVisualizerPreview();
             Dispatcher.InvokeAsync(Refresh);
-        }, "仅捕获系统播放音频，不使用麦克风，不上传任何音频数据");
+        }, L10n.T("仅捕获系统播放音频，不使用麦克风，不上传任何音频数据", "Captures system playback audio only — no microphone, no audio uploaded"));
 
         if (_settings.QuietMode || _settings.ReduceMotion)
-            scenePanel.Children.Add(Hint(_settings.QuietMode ? "当前处于安静模式，实时可视化已暂停" : "已开启减少动态效果，实时可视化已暂停"));
+            scenePanel.Children.Add(Hint(_settings.QuietMode
+                ? L10n.T("当前处于安静模式，实时可视化已暂停", "Quiet Mode is on — live visualization is paused")
+                : L10n.T("已开启减少动态效果，实时可视化已暂停", "Reduce Motion is on — live visualization is paused")));
 
-        Choice(scenePanel, "主岛动效", VisualizerCatalog.ThemeLabels, VisualizerCatalog.ThemeIndex(_settings.VisualizerIslandTheme), i =>
+        var themeLabels = VisualizerCatalog.LocalizedThemeLabels();
+        Choice(scenePanel, L10n.T("主岛动效", "Main Island Effect"), themeLabels, VisualizerCatalog.ThemeIndex(_settings.VisualizerIslandTheme), i =>
         {
             _settings.VisualizerIslandTheme = VisualizerCatalog.ThemeKeys[i];
             _previewSurface = VisualizerSurface.MainIsland;
             UpdateVisualizerPreview();
         });
-        Choice(scenePanel, "展开音乐面板动效", VisualizerCatalog.ThemeLabels, VisualizerCatalog.ThemeIndex(_settings.VisualizerMusicPanelTheme), i =>
+        Choice(scenePanel, L10n.T("展开音乐面板动效", "Music Panel Effect"), themeLabels, VisualizerCatalog.ThemeIndex(_settings.VisualizerMusicPanelTheme), i =>
         {
             _settings.VisualizerMusicPanelTheme = VisualizerCatalog.ThemeKeys[i];
             _previewSurface = VisualizerSurface.MusicPanel;
             UpdateVisualizerPreview();
         });
-        Choice(scenePanel, "悬浮歌词动效", VisualizerCatalog.ThemeLabels, VisualizerCatalog.ThemeIndex(_settings.VisualizerLyricsTheme), i =>
+        Choice(scenePanel, L10n.T("悬浮歌词动效", "Floating Lyrics Effect"), themeLabels, VisualizerCatalog.ThemeIndex(_settings.VisualizerLyricsTheme), i =>
         {
             _settings.VisualizerLyricsTheme = VisualizerCatalog.ThemeKeys[i];
             _previewSurface = VisualizerSurface.FloatingLyrics;
             UpdateVisualizerPreview();
         });
 
-        var colorPanel = Section("色彩");
-        Choice(colorPanel, "颜色来源", VisualizerCatalog.ColorModeLabels, VisualizerCatalog.ColorModeIndex(_settings.VisualizerColorMode), i =>
+        var colorPanel = Section(L10n.T("色彩", "Color"));
+        Choice(colorPanel, L10n.T("颜色来源", "Color Source"), VisualizerCatalog.LocalizedColorModeLabels(), VisualizerCatalog.ColorModeIndex(_settings.VisualizerColorMode), i =>
         {
             _settings.VisualizerColorMode = VisualizerCatalog.ColorModeKeys[i];
             UpdateVisualizerPreview();
             Dispatcher.InvokeAsync(Refresh);
         });
-        colorPanel.Children.Add(Hint("专辑封面取色会自动适配当前液态玻璃明暗；无封面时自动回落至主题色"));
+        colorPanel.Children.Add(Hint(L10n.T("专辑封面取色会自动适配当前液态玻璃明暗；无封面时自动回落至主题色", "Album art colors automatically adapt to light/dark glass, falling back to theme accent when unavailable")));
 
         if (VisualizerCatalog.ParseColorMode(_settings.VisualizerColorMode) == VisualizerColorMode.Custom)
             BuildVisualizerCustomColor(colorPanel);
 
-        var tunePanel = Section("动效微调");
-        VisualizerPercent(tunePanel, "振幅", 20, 200, _settings.VisualizerAmplitude, v => _settings.VisualizerAmplitude = v);
-        VisualizerPercent(tunePanel, "速度", 30, 200, _settings.VisualizerSpeed, v => _settings.VisualizerSpeed = v);
-        VisualizerPercent(tunePanel, "透明度", 10, 100, _settings.VisualizerOpacity, v => _settings.VisualizerOpacity = v);
-        VisualizerPercent(tunePanel, "平滑程度", 10, 95, _settings.VisualizerSmoothing, v => _settings.VisualizerSmoothing = v);
-        Row(tunePanel, "默认参数", ActionButton("恢复可视化默认", () =>
+        var tunePanel = Section(L10n.T("动效微调", "Fine-Tuning"));
+        VisualizerPercent(tunePanel, L10n.T("振幅", "Amplitude"), 20, 200, _settings.VisualizerAmplitude, v => _settings.VisualizerAmplitude = v);
+        VisualizerPercent(tunePanel, L10n.T("速度", "Speed"), 30, 200, _settings.VisualizerSpeed, v => _settings.VisualizerSpeed = v);
+        VisualizerPercent(tunePanel, L10n.T("透明度", "Opacity"), 10, 100, _settings.VisualizerOpacity, v => _settings.VisualizerOpacity = v);
+        VisualizerPercent(tunePanel, L10n.T("平滑程度", "Smoothing"), 10, 95, _settings.VisualizerSmoothing, v => _settings.VisualizerSmoothing = v);
+        Row(tunePanel, L10n.T("默认参数", "Defaults"), ActionButton(L10n.T("恢复可视化默认", "Reset Visualizer Defaults"), () =>
         {
             var d = new AppearanceSettings();
             _settings.VisualizerEnabled = d.VisualizerEnabled;
@@ -114,7 +117,7 @@ public partial class SettingsWindow
             Refresh();
         }, "Button.Ghost"));
 
-        BuildVisualizerDiagnosticsSection(Section("音频捕获诊断"));
+        BuildVisualizerDiagnosticsSection(Section(L10n.T("音频捕获诊断", "Audio Capture Diagnostics")));
 
         _previewStatusTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         _previewStatusTimer.Tick += (_, _) => UpdateVisualizerPreviewStatus();
@@ -177,7 +180,11 @@ public partial class SettingsWindow
         var bar = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
         var segments = new UniformGrid { Columns = 3, Width = 240, VerticalAlignment = VerticalAlignment.Center };
         foreach (var (name, surface) in new[]
-                 { ("主岛", VisualizerSurface.MainIsland), ("音乐面板", VisualizerSurface.MusicPanel), ("悬浮歌词", VisualizerSurface.FloatingLyrics) })
+                 {
+                     (L10n.T("主岛", "Island"), VisualizerSurface.MainIsland),
+                     (L10n.T("音乐面板", "Music"), VisualizerSurface.MusicPanel),
+                     (L10n.T("悬浮歌词", "Lyrics"), VisualizerSurface.FloatingLyrics)
+                 })
         {
             var radio = new RadioButton
             {
@@ -196,7 +203,7 @@ public partial class SettingsWindow
         DockPanel.SetDock(segments, Dock.Left);
         bar.Children.Add(segments);
 
-        _previewDemoButton = ActionButton(_previewDemoMode ? "停止演示" : "试看演示", () =>
+        _previewDemoButton = ActionButton(_previewDemoMode ? L10n.T("停止演示", "Stop Demo") : L10n.T("试看演示", "Try Demo"), () =>
         {
             _previewDemoMode = !_previewDemoMode;
             UpdateVisualizerPreview();
@@ -213,7 +220,7 @@ public partial class SettingsWindow
         bar.Children.Add(_previewStatus);
 
         panel.Children.Add(bar);
-        panel.Children.Add(Hint("有本机播放音频时自动实时响应；使用 Spotify Connect 等远程播放时保持静止，不会伪造频谱"));
+        panel.Children.Add(Hint(L10n.T("有本机播放音频时自动实时响应；使用 Spotify Connect 等远程播放时保持静止，不会伪造频谱", "Reacts live to local audio playback; stays still during remote playback (e.g. Spotify Connect) without faking bars")));
     }
 
     private void BuildVisualizerCustomColor(StackPanel panel)
@@ -242,10 +249,10 @@ public partial class SettingsWindow
             button.Content = swatch;
             button.Padding = new Thickness(0);
             button.Width = 28;
-            button.ToolTip = selected ? "当前颜色" : null;
+            button.ToolTip = selected ? L10n.T("当前颜色", "Current color") : null;
             colors.Children.Add(button);
         }
-        colors.Children.Add(ActionButton("自选颜色…", () =>
+        colors.Children.Add(ActionButton(L10n.T("自选颜色…", "Pick Color…"), () =>
         {
             using var picker = new System.Windows.Forms.ColorDialog { FullOpen = true };
             var col = (Color)ColorConverter.ConvertFromString(current);
@@ -256,7 +263,7 @@ public partial class SettingsWindow
             UpdateVisualizerPreview();
             Refresh();
         }));
-        Row(panel, "自定义颜色", colors);
+        Row(panel, L10n.T("自定义颜色", "Custom Color"), colors);
     }
 
     private void VisualizerPercent(StackPanel panel, string label, int min, int max, double initial, Action<double> update)
@@ -295,19 +302,19 @@ public partial class SettingsWindow
         {
             string surfaceName = _previewSurface switch
             {
-                VisualizerSurface.MainIsland => "主岛",
-                VisualizerSurface.FloatingLyrics => "悬浮歌词",
-                _ => "展开音乐面板"
+                VisualizerSurface.MainIsland => L10n.T("主岛", "Main Island"),
+                VisualizerSurface.FloatingLyrics => L10n.T("悬浮歌词", "Floating Lyrics"),
+                _ => L10n.T("展开音乐面板", "Music Panel")
             };
-            string themeLabel = VisualizerCatalog.ThemeLabels[VisualizerCatalog.ThemeIndex(theme.ToString())];
+            string themeLabel = VisualizerCatalog.LocalizedThemeLabels()[VisualizerCatalog.ThemeIndex(theme.ToString())];
             _previewCaption.Text = theme == VisualizerTheme.Off
-                ? $"{surfaceName} · 已关闭可视化"
+                ? L10n.T($"{surfaceName} · 已关闭可视化", $"{surfaceName} · Visualizer Off")
                 : $"{surfaceName} · {themeLabel}";
         }
 
         if (_previewDemoButton is not null)
         {
-            _previewDemoButton.Content = _previewDemoMode ? "停止演示" : "试看演示";
+            _previewDemoButton.Content = _previewDemoMode ? L10n.T("停止演示", "Stop Demo") : L10n.T("试看演示", "Try Demo");
             _previewDemoButton.Style = (Style)FindResource(_previewDemoMode ? "Button.Primary" : "Button.Glass");
         }
 
@@ -316,14 +323,14 @@ public partial class SettingsWindow
 
     private void BuildVisualizerDiagnosticsSection(StackPanel panel)
     {
-        _diagSummary = Label("正在读取 WASAPI 捕获状态…", "Brush.Ink2");
+        _diagSummary = Label(L10n.T("正在读取 WASAPI 捕获状态…", "Reading WASAPI capture status…"), "Brush.Ink2");
         _diagSummary.FontSize = 12;
         _diagSummary.TextWrapping = TextWrapping.Wrap;
         _diagSummary.Margin = new Thickness(0, 2, 0, 6);
         panel.Children.Add(_diagSummary);
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
-        var restartBtn = ActionButton("重新检测音频设备", () =>
+        var restartBtn = ActionButton(L10n.T("重新检测音频设备", "Re-detect Audio Device"), () =>
         {
             AudioVisualizerService.Shared.ForceRestartCapture();
             UpdateVisualizerPreviewStatus();
@@ -331,12 +338,12 @@ public partial class SettingsWindow
         restartBtn.Height = 28;
         actions.Children.Add(restartBtn);
 
-        var copyBtn = ActionButton("复制诊断信息", () =>
+        var copyBtn = ActionButton(L10n.T("复制诊断信息", "Copy Diagnostics"), () =>
         {
             try
             {
                 var d = AudioVisualizerService.Shared.GetDiagnostics();
-                string text = FormatDiagnosticsSummary(d) + "\r\n--- 日志 ---\r\n" + d.RecentLogs;
+                string text = FormatDiagnosticsSummary(d) + L10n.T("\r\n--- 日志 ---\r\n", "\r\n--- Logs ---\r\n") + d.RecentLogs;
                 System.Windows.Clipboard.SetText(text);
             }
             catch { }
@@ -355,18 +362,27 @@ public partial class SettingsWindow
 
     private static string FormatDiagnosticsSummary(VisualizerDiagnostics d)
     {
-        string state = d.IsCapturing ? (d.HasLocalAudio ? "运行中（检测到本机音频）" : "运行中（当前静音）") : "未运行";
-        string devTag = d.IsUsingDefaultDevice ? "默认" : $"自动切换 · 默认: {d.DefaultDeviceName}";
-        string cbAge = d.LastCallbackAgeMs < 0 ? "尚未收到" : $"{d.LastCallbackAgeMs} ms 前";
+        string state = d.IsCapturing
+            ? (d.HasLocalAudio ? L10n.T("运行中（检测到本机音频）", "Running (local audio detected)") : L10n.T("运行中（当前静音）", "Running (silent)"))
+            : L10n.T("未运行", "Stopped");
+        string devTag = d.IsUsingDefaultDevice
+            ? L10n.T("默认", "Default")
+            : L10n.T($"自动切换 · 默认: {d.DefaultDeviceName}", $"Auto-switched · Default: {d.DefaultDeviceName}");
+        string cbAge = d.LastCallbackAgeMs < 0 ? L10n.T("尚未收到", "None yet") : L10n.T($"{d.LastCallbackAgeMs} ms 前", $"{d.LastCallbackAgeMs} ms ago");
         double dbfs = d.LatestRms > 1e-6f ? 20.0 * Math.Log10(d.LatestRms) : -120.0;
-        string summary =
-            $"状态：{state} ｜ 活跃视图：{d.ActiveConsumerCount}\n" +
-            $"设备：{d.DeviceName}（{devTag}，共 {d.ActiveRenderDeviceCount} 个播放设备）\n" +
-            $"格式：{d.WaveFormatSummary}\n" +
-            $"回调：{d.DataCallbacks} 次（有声 {d.AudibleCallbacks}，{d.BytesReceived / 1024.0:F0} KB，最近 {cbAge}）\n" +
-            $"电平：RMS {d.LatestRms:F5}（{dbfs:F1} dBFS）｜ 峰值 {d.LatestPeak:F4} ｜ 设备表头 {d.DeviceMeterPeak:F4}";
+        string summary = L10n.IsEnglish
+            ? $"State: {state} | Active views: {d.ActiveConsumerCount}\n" +
+              $"Device: {d.DeviceName} ({devTag}, {d.ActiveRenderDeviceCount} render devices)\n" +
+              $"Format: {d.WaveFormatSummary}\n" +
+              $"Callbacks: {d.DataCallbacks} (audible {d.AudibleCallbacks}, {d.BytesReceived / 1024.0:F0} KB, last {cbAge})\n" +
+              $"Level: RMS {d.LatestRms:F5} ({dbfs:F1} dBFS) | Peak {d.LatestPeak:F4} | Meter {d.DeviceMeterPeak:F4}"
+            : $"状态：{state} ｜ 活跃视图：{d.ActiveConsumerCount}\n" +
+              $"设备：{d.DeviceName}（{devTag}，共 {d.ActiveRenderDeviceCount} 个播放设备）\n" +
+              $"格式：{d.WaveFormatSummary}\n" +
+              $"回调：{d.DataCallbacks} 次（有声 {d.AudibleCallbacks}，{d.BytesReceived / 1024.0:F0} KB，最近 {cbAge}）\n" +
+              $"电平：RMS {d.LatestRms:F5}（{dbfs:F1} dBFS）｜ 峰值 {d.LatestPeak:F4} ｜ 设备表头 {d.DeviceMeterPeak:F4}";
         if (!string.IsNullOrEmpty(d.LastError))
-            summary += $"\n最近异常：{d.LastError}";
+            summary += L10n.T($"\n最近异常：{d.LastError}", $"\nLast error: {d.LastError}");
         return summary;
     }
 
@@ -377,7 +393,7 @@ public partial class SettingsWindow
             bool mediaPlaying = (Application.Current as App)?.IsMediaPlaying == true;
             var theme = _settings.VisualizerThemeFor(_previewSurface);
             _previewStatus.Text = theme == VisualizerTheme.Off
-                ? "当前场景已关闭"
+                ? L10n.T("当前场景已关闭", "Off for this surface")
                 : AudioVisualizerService.Shared.DescribeStatus(mediaPlaying, _previewDemoMode);
         }
 
@@ -386,7 +402,7 @@ public partial class SettingsWindow
             var d = AudioVisualizerService.Shared.GetDiagnostics();
             _diagSummary.Text = FormatDiagnosticsSummary(d);
             if (_diagLogs is not null)
-                _diagLogs.Text = string.IsNullOrWhiteSpace(d.RecentLogs) ? "暂无采集日志" : d.RecentLogs;
+                _diagLogs.Text = string.IsNullOrWhiteSpace(d.RecentLogs) ? L10n.T("暂无采集日志", "No capture logs yet") : d.RecentLogs;
         }
     }
 }
