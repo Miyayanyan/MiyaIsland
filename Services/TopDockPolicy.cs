@@ -70,7 +70,8 @@ public static class TopDockPolicy
         bool altPressed,
         bool wasDocked,
         double pullDownDelta,
-        bool liquidDragEnabled)
+        bool liquidDragEnabled,
+        bool allowTopDockSnap = true)
     {
         if (altPressed)
             return new TopDockDragResult(rawCenterX, rawIslandTop, Docked: false, IsTethered: false, NearSnapZone: false, JustDetached: false, PullAmount: 0);
@@ -88,6 +89,9 @@ public static class TopDockPolicy
             // Crossed liquid tension threshold -> pop cleanly off the top edge.
             return new TopDockDragResult(rawCenterX, Math.Max(area.Top + 14, rawIslandTop), Docked: false, IsTethered: false, NearSnapZone: false, JustDetached: true, PullAmount: 0);
         }
+
+        if (!allowTopDockSnap)
+            return new TopDockDragResult(rawCenterX, rawIslandTop, Docked: false, IsTethered: false, NearSnapZone: false, JustDetached: false, PullAmount: 0);
 
         double horizontalBand = Math.Max(110, area.Width * 0.14);
         bool nearTop = rawIslandTop <= area.Top + SnapTopThreshold && Math.Abs(rawCenterX - area.Center) <= horizontalBand;

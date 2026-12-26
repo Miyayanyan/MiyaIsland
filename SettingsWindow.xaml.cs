@@ -161,7 +161,7 @@ public partial class SettingsWindow : Window
                 if (!_settings.QuietMode)
                 {
                     Toggle(panel, L10n.T("顶部居中吸附（刘海模式）", "Top Dock"), _settings.TopEdgeDock, v => { _settings.TopEdgeDock = v; Dispatcher.InvokeAsync(Refresh); },
-                        L10n.T("顶边紧贴屏幕最上方并带平滑倒圆角；也可直接拖到顶边吸附或往下拉脱离", "Snap to the top-center screen edge with curved shoulders. Drag to dock or pull down to detach."));
+                        L10n.T("顶边紧贴屏幕最上方并带平滑倒圆角；开启后往下拉可脱离，关闭后拖动不会自动吸附", "Snap to the top-center screen edge with curved shoulders. Pull down to detach; won't auto-dock when off."));
                     if (_settings.TopEdgeDock)
                     {
                         var presets = new StackPanel { Orientation = Orientation.Horizontal };
