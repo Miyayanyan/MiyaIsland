@@ -89,7 +89,7 @@ public sealed class MediaService
             return new MediaSnapshot
             {
                 Cover = _thumbnail,
-                Title = string.IsNullOrWhiteSpace(properties.Title) ? "未知歌曲" : properties.Title,
+                Title = string.IsNullOrWhiteSpace(properties.Title) ? L10n.T("未知歌曲", "Unknown Track") : properties.Title,
                 Artist = string.IsNullOrWhiteSpace(properties.Artist) ? session.SourceAppUserModelId : properties.Artist,
                 IsPlaying = isPlaying,
                 HasSession = true,

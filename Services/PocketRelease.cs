@@ -36,20 +36,20 @@ internal sealed class PocketRelease
         var tag = release.GetProperty("tag_name").GetString() ?? "";
         if (!Regex.IsMatch(tag, @"\Av[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\z") ||
             !System.Version.TryParse(tag.Substring(1), out var version) || "v" + version != tag)
-            throw new InvalidDataException("无法识别正式版版本号");
+            throw new InvalidDataException(L10n.T("无法识别正式版版本号", "Unrecognized release version."));
         if (version <= current) return null;
         var name = $"MiyaIsland-{version}-Pocket.zip";
         foreach (var file in release.GetProperty("assets").EnumerateArray())
         {
             if (file.GetProperty("name").GetString() != name || file.GetProperty("state").GetString() != "uploaded") continue;
             int size = file.GetProperty("size").GetInt32();
-            if (size < 1 || size > MaxBytes) throw new InvalidDataException("更新包大小异常");
+            if (size < 1 || size > MaxBytes) throw new InvalidDataException(L10n.T("更新包大小异常", "Unexpected update package size."));
             if (!file.TryGetProperty("digest", out var field) || field.GetString() is not string digest ||
                 !Regex.IsMatch(digest, @"\Asha256:[a-fA-F0-9]{64}\z"))
-                throw new InvalidDataException("发布包缺少 GitHub 校验值，请稍后再试");
+                throw new InvalidDataException(L10n.T("发布包缺少 GitHub 校验值，请稍后再试", "Release checksum missing on GitHub. Try again later."));
             return new PocketRelease(version, name, size, digest.Substring(7));
         }
-        throw new InvalidDataException("新版便携包尚未就绪");
+        throw new InvalidDataException(L10n.T("新版便携包尚未就绪", "Portable update package is not ready yet."));
     }
 
     internal void Verify(byte[] zip)
@@ -57,7 +57,7 @@ internal sealed class PocketRelease
         using var hash = SHA256.Create();
         if (zip.Length != Size || !string.Equals(BitConverter.ToString(hash.ComputeHash(zip)).Replace("-", ""),
             _digest, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("下载校验失败，请重试");
+            throw new InvalidDataException(L10n.T("下载校验失败，请重试", "Download checksum verification failed. Retry."));
     }
 
     internal const string ReleasesPage = "https://github.com/" + Repo + "/releases/latest";
@@ -329,7 +329,7 @@ internal static class PocketFiles
             using var stream = marker.Open();
             if (expected.All(c => stream.ReadByte() == c) && stream.ReadByte() == -1) return;
         }
-        throw new InvalidDataException("此版本不支持原地更新，已保留当前版本");
+        throw new InvalidDataException(L10n.T("此版本不支持原地更新，已保留当前版本", "This release does not support in-place updates. Current version kept."));
     }
 
     internal static void Extract(byte[] zip, string stage)
@@ -363,7 +363,7 @@ internal static class PocketFiles
             if (!names.Contains(required)) throw InvalidPackage();
     }
 
-    private static InvalidDataException InvalidPackage() => new("更新包结构不符合 Pocket 格式");
+    private static InvalidDataException InvalidPackage() => new(L10n.T("更新包结构不符合 Pocket 格式", "Update package does not match the portable format."));
 
     // Only replace shipped files. Never rename/delete the installation directory itself:
     // it may contain unrelated files, and can even be the user's Downloads folder.
@@ -406,7 +406,7 @@ internal static class PocketFiles
                 }
                 catch (Exception error) { errors.Add(error); }
             }
-            if (errors.Count > 1) throw new AggregateException("无法完全恢复旧版", errors);
+            if (errors.Count > 1) throw new AggregateException(L10n.T("无法完全恢复旧版", "Could not fully restore previous version."), errors);
             throw;
         }
     }
@@ -431,6 +431,6 @@ internal static class PocketFiles
     private static void RejectLink(string path)
     {
         if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
-            throw new IOException("更新路径包含链接，请改用普通文件夹");
+            throw new IOException(L10n.T("更新路径包含链接，请改用普通文件夹", "Update path contains a symbolic link. Move the app to a regular folder."));
     }
 }

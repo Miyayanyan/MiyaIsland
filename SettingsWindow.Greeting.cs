@@ -9,7 +9,7 @@ public partial class SettingsWindow
     {
         if (_settings.QuietMode) { panel.Children.Add(Hint(L10n.T("安静模式已暂停问候，原有设置会保留。", "Greetings are paused in Quiet Mode; your settings are kept."))); return; }
         Toggle(panel, L10n.T("显示问候", "Show Greetings"), _settings.GreetingEnabled, v => { _settings.GreetingEnabled = v; Dispatcher.InvokeAsync(Refresh); },
-            L10n.T("启动问候最多每 4 小时一次，填写称呼后展开时也会问好", "Startup greeting appears at most once every 4 hours"));
+            L10n.T("启动问候最多每 4 小时一次，填写称呼后展开时也会问好", "Shows at most once every 4 hours on startup, and greets you in the header when a nickname is set"));
         if (!_settings.GreetingEnabled) return;
         Text(panel, L10n.T("我的称呼", "Nickname"), _settings.Nickname, 12, v => _settings.Nickname = v);
         var editor = new StackPanel();
@@ -21,7 +21,7 @@ public partial class SettingsWindow
             [L10n.T("内置 + 自定义", "Built-in + Custom"), L10n.T("只用自定义", "Custom Only")],
             _settings.GreetingSource == GreetingSource.CustomOnly ? 1 : 0,
             i => _settings.GreetingSource = i == 1 ? GreetingSource.CustomOnly : GreetingSource.BuiltInAndCustom);
-        panel.Children.Add(Hint(L10n.T("还没有自定义问候时会使用内置文案。", "Built-in greetings are used when no custom lines are added.")));
+        panel.Children.Add(Hint(L10n.T("还没有自定义问候时会使用内置文案。", "Built-in greetings are used until you add custom ones.")));
         var input = new TextBox { MaxLength = 40, Margin = new Thickness(0, 8, 0, 0) }; panel.Children.Add(input);
         var placeholders = new WrapPanel(); panel.Children.Add(placeholders);
         foreach (var value in new[] { "{name}", "{count}", "{next}", "{nexttime}", "{weekday}" }) placeholders.Children.Add(ActionButton(value, () => { var text = input.Text.Insert(input.CaretIndex, value); if (text.Length <= 40) { var cursor = input.CaretIndex + value.Length; input.Text = text; input.Focus(); input.CaretIndex = cursor; } }, "Button.Ghost"));

@@ -224,19 +224,20 @@ public partial class FloatingLyricsWindow : Window
         _inRenderMusic = true;
         try
         {
-            var current = !state.HasSession ? MiyaIsland.Services.L10n.T("没有正在播放的音乐", "Nothing Playing") : state.CurrentLine switch
+            var current = !state.HasSession ? MiyaIsland.Services.L10n.T("没有正在播放的音乐", "Not Playing") : state.CurrentLine switch
             {
+                "纯音乐，请欣赏 ♪" => MiyaIsland.Services.L10n.T("纯音乐，请欣赏 ♪", "Instrumental ♪"),
                 "播放音乐后自动匹配歌词" => MiyaIsland.Services.L10n.T("播放音乐后显示歌词", "Lyrics appear when music plays"),
-                "正在匹配歌词…" => MiyaIsland.Services.L10n.T("正在匹配歌词…", "Matching lyrics…"),
-                "暂未找到同步歌词" or "暂未找到同步歌词，可导入 LRC" => MiyaIsland.Services.L10n.T("暂未找到同步歌词", "No synced lyrics found"),
-                "暂时无法载入歌词" or "歌词获取失败，可稍后重试或导入 LRC" => MiyaIsland.Services.L10n.T("歌词获取失败", "Couldn't load lyrics"),
+                "正在匹配歌词…" => MiyaIsland.Services.L10n.T("正在匹配歌词…", "Finding Lyrics…"),
+                "暂未找到同步歌词" or "暂未找到同步歌词，可导入 LRC" => MiyaIsland.Services.L10n.T("暂未找到同步歌词", "No Synced Lyrics"),
+                "暂时无法载入歌词" or "歌词获取失败，可稍后重试或导入 LRC" => MiyaIsland.Services.L10n.T("歌词获取失败", "Lyrics Unavailable"),
                 _ => state.CurrentLine
             };
-            var next = !state.HasSession ? MiyaIsland.Services.L10n.T("打开音乐软件后会自动显示歌词", "Lyrics will appear automatically when playing") : state.CurrentLine switch
+            var next = !state.HasSession ? MiyaIsland.Services.L10n.T("打开音乐软件后会自动显示歌词", "Lyrics appear when music plays") : state.CurrentLine switch
             {
                 "正在匹配歌词…" => state.Title,
-                "暂未找到同步歌词" or "暂未找到同步歌词，可导入 LRC" => MiyaIsland.Services.L10n.T("可以在小岛中导入 LRC", "Import an LRC file in the island"),
-                "暂时无法载入歌词" or "歌词获取失败，可稍后重试或导入 LRC" => MiyaIsland.Services.L10n.T("可稍后重试或导入 LRC", "Retry later or import an LRC file"),
+                "暂未找到同步歌词" or "暂未找到同步歌词，可导入 LRC" => MiyaIsland.Services.L10n.T("可以在小岛中导入 LRC", "Import an LRC file from the island"),
+                "暂时无法载入歌词" or "歌词获取失败，可稍后重试或导入 LRC" => MiyaIsland.Services.L10n.T("可稍后重试或导入 LRC", "Retry or import an LRC file"),
                 _ => state.NextLine
             };
             if (_hasTranslation != state.HasTranslation) { _hasTranslation = state.HasTranslation; ApplyPreferences(); }

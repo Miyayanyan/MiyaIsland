@@ -66,7 +66,7 @@ internal sealed class NearbySession : IAsyncDisposable
         Func<Task<LocalCheck>>? probe = null)
     {
         if (!IsPrivate(address) && !address.Equals(IPAddress.Loopback))
-            throw new ArgumentException("请选择家庭局域网地址。");
+            throw new ArgumentException(Services.L10n.T("请选择家庭局域网地址。", "Choose a local network address."));
         var session = new NearbySession(address, folder, clock ?? TimeProvider.System);
         try
         {
@@ -83,7 +83,7 @@ internal sealed class NearbySession : IAsyncDisposable
                 }
                 await Task.Delay(25).ConfigureAwait(false);
             }
-            throw new IOException("无法连接此网卡，请刷新网络后重试。");
+            throw new IOException(Services.L10n.T("无法连接此网卡，请刷新网络后重试。", "Could not bind to this network adapter. Refresh networks and retry."));
         }
         catch { await session.DisposeAsync(); throw; }
     }
@@ -272,13 +272,13 @@ internal sealed class NearbySession : IAsyncDisposable
 
     private void CheckRoom()
     {
-        if (Expired || !_paired) throw new InvalidOperationException("请重新扫码连接。");
-        if (_history.Count >= 100) throw new InvalidOperationException("已达到 100 条，请重新连接。");
+        if (Expired || !_paired) throw new InvalidOperationException(Services.L10n.T("请重新扫码连接。", "Scan the QR code again to reconnect."));
+        if (_history.Count >= 100) throw new InvalidOperationException(Services.L10n.T("已达到 100 条，请重新连接。", "Reached the 100-item limit. Start a new session."));
     }
 
     public void OfferText(string text, bool fromPhone = false)
     {
-        if (string.IsNullOrWhiteSpace(text) || text.Length > MaxText) throw new ArgumentException("请输入 1 至 10000 个字符。");
+        if (string.IsNullOrWhiteSpace(text) || text.Length > MaxText) throw new ArgumentException(Services.L10n.T("请输入 1 至 10000 个字符。", "Enter between 1 and 10,000 characters."));
         lock (_gate)
         {
             CheckRoom();
@@ -290,7 +290,7 @@ internal sealed class NearbySession : IAsyncDisposable
     public void OfferFile(string path)
     {
         var file = new FileInfo(path);
-        if (!file.Exists || file.Length > MaxFile) throw new IOException("文件不存在或超过 512 MB。");
+        if (!file.Exists || file.Length > MaxFile) throw new IOException(Services.L10n.T("文件不存在或超过 512 MB。", "File not found or exceeds 512 MB."));
         lock (_gate)
         {
             CheckRoom();

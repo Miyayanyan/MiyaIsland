@@ -92,6 +92,7 @@ public class L10nTests : IDisposable
         Assert.Equal("Off", enThemes[0]);
         Assert.Equal("Ocean", enThemes[1]);
         Assert.Equal("Theme Accent", enColors[0]);
+        Assert.Equal("Album Art", enColors[1]);
     }
 
     [Fact]
@@ -102,13 +103,33 @@ public class L10nTests : IDisposable
 
         L10n.Apply(L10n.ZhCn);
         Assert.Equal("已过期 · 昨天 21:00", TaskPresentation.Label(task, now));
+        Assert.Equal("已运行 2 天 3 小时", MiyaIsland.Transfer.VpsText.FormatUptime(2 * 86400 + 3 * 3600));
+        Assert.Equal("已过期", MiyaIsland.Transfer.VpsText.FormatExpiry(1, DateTimeOffset.FromUnixTimeSeconds(10)));
 
         L10n.Apply(L10n.EnUs);
         Assert.Equal("Overdue · Yesterday 21:00", TaskPresentation.Label(task, now));
+        Assert.Equal("Up 2d 3h", MiyaIsland.Transfer.VpsText.FormatUptime(2 * 86400 + 3 * 3600));
+        Assert.Equal("Expired", MiyaIsland.Transfer.VpsText.FormatExpiry(1, DateTimeOffset.FromUnixTimeSeconds(10)));
+        Assert.Equal("3h left", MiyaIsland.Transfer.VpsText.FormatExpiry(10800, DateTimeOffset.FromUnixTimeSeconds(0)));
 
-        var greeting = new GreetingService(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")), random: new Random(1))
-            .Pick(new GreetingContext { Now = now, Nickname = "Miya", Enabled = true });
+        var service = new GreetingService(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")), random: new Random(1));
+        var greeting = service.Pick(new GreetingContext { Now = now, Nickname = "Miya", Enabled = true });
         Assert.False(string.IsNullOrWhiteSpace(greeting.Title));
-        Assert.Equal("Nothing scheduled today", greeting.Subtitle);
+        Assert.Equal("All clear for today", greeting.Subtitle);
+
+        // Verify singular/plural English greeting templates never contain placeholder "task(s)".
+        for (int seed = 0; seed < 30; seed++)
+        {
+            var g1 = new GreetingService(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")), random: new Random(seed))
+                .Pick(new GreetingContext
+                {
+                    Now = now,
+                    Nickname = "Miya",
+                    Enabled = true,
+                    Summary = new GreetingSummary { OverdueCount = 1, TodayCount = 1 }
+                });
+            Assert.DoesNotContain("task(s)", g1.Title, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("1 overdue tasks", g1.Title, StringComparison.OrdinalIgnoreCase);
+        }
     }
 }

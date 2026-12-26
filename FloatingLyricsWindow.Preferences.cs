@@ -18,7 +18,7 @@ public partial class FloatingLyricsWindow
         Controls.IslandText.SetMode(this, Controls.IslandTextMode.Outline);
         Title = L10n.T("Miya Island 悬浮歌词", "Miya Island Floating Lyrics");
         MoreButton.ToolTip = L10n.T("更多", "More");
-        var resizeTip = L10n.T("拖动调整长度，双击恢复默认", "Drag to resize width, double-click to reset");
+        var resizeTip = L10n.T("拖动调整长度，双击恢复默认", "Drag to resize · Double-click to reset");
         LyricResizeLeft.ToolTip = LyricResizeRight.ToolTip = resizeTip;
         UpdateClock();
         ApplyLyricWidth(_preferences.FloatingLyricsWidth);
@@ -61,18 +61,18 @@ public partial class FloatingLyricsWindow
             check.Checked+=(_,_)=>{update(true);ApplyPreferences();PreferencesChanged?.Invoke();};check.Unchecked+=(_,_)=>{update(false);ApplyPreferences();PreferencesChanged?.Invoke();};panel.Children.Add(check);
         }
         Check(_isLocked?L10n.T("解锁位置","Unlock Position"):L10n.T("锁定位置","Lock Position"),_isLocked,v=>{_isLocked=v;UpdateLockVisual();LockChangedByUser?.Invoke(v);});
-        var center=new Button {Content=L10n.T("水平居中","Center Horizontally"),Style=(Style)FindResource("Button.Ghost"),IsEnabled=!_isLocked};center.Click+=(_,_)=>{_morePopup!.IsOpen=false;CenterHorizontally();};panel.Children.Add(center);
-        Check(L10n.T("显示下一句","Show Next Line"),_preferences.LyricShowNext,v=>_preferences.LyricShowNext=v);
-        Check(L10n.T("显示歌词译文","Show Translation"),_preferences.LyricShowTranslation,v=>_preferences.LyricShowTranslation=v);
+        var center=new Button {Content=L10n.T("水平居中","Center"),Style=(Style)FindResource("Button.Ghost"),IsEnabled=!_isLocked};center.Click+=(_,_)=>{_morePopup!.IsOpen=false;CenterHorizontally();};panel.Children.Add(center);
+        Check(L10n.T("显示下一句","Next Line"),_preferences.LyricShowNext,v=>_preferences.LyricShowNext=v);
+        Check(L10n.T("显示歌词译文","Translation"),_preferences.LyricShowTranslation,v=>_preferences.LyricShowTranslation=v);
         Label(L10n.T("字号","Font Size"));var sizes=new UniformGrid {Columns=3};panel.Children.Add(sizes);
         foreach(var (name,size) in new[]{(L10n.T("小","S"),16),(L10n.T("中","M"),18),(L10n.T("大","L"),22)})
         {var choice=new RadioButton {Content=name,Style=(Style)FindResource("TaskSegment"),GroupName="LyricSize",IsChecked=_preferences.LyricFontSize==size};choice.Checked+=(_,_)=>{_preferences.LyricFontSize=size;ApplyPreferences();PreferencesChanged?.Invoke();};sizes.Children.Add(choice);}
-        Label(L10n.T("对齐","Alignment"));var alignment=new UniformGrid {Columns=2};panel.Children.Add(alignment);
+        Label(L10n.T("对齐","Align"));var alignment=new UniformGrid {Columns=2};panel.Children.Add(alignment);
         foreach(var (label,key) in new[]{(L10n.T("居中","Center"),"Center"),(L10n.T("左对齐","Left"),"Left")})
         {var choice=new RadioButton {Content=label,Style=(Style)FindResource("TaskSegment"),GroupName="LyricAlign",IsChecked=_preferences.LyricAlignment==key};choice.Checked+=(_,_)=>{_preferences.LyricAlignment=key;ApplyPreferences();PreferencesChanged?.Invoke();};alignment.Children.Add(choice);}
-        Check(L10n.T("显示时钟","Show Clock"),_preferences.LyricShowClock,v=>_preferences.LyricShowClock=v);
-        Check(L10n.T("显示专辑封面","Show Album Cover"),_preferences.LyricShowCover,v=>_preferences.LyricShowCover=v);
-        panel.Children.Add(new Separator());var close=new Button {Content=L10n.T("关闭悬浮歌词","Close Floating Lyrics"),Style=(Style)FindResource("Button.Ghost")};close.Click+=(_,_)=>{_morePopup!.IsOpen=false;HideRequested?.Invoke();};panel.Children.Add(close);
+        Check(L10n.T("显示时钟","Clock"),_preferences.LyricShowClock,v=>_preferences.LyricShowClock=v);
+        Check(L10n.T("显示专辑封面","Album Art"),_preferences.LyricShowCover,v=>_preferences.LyricShowCover=v);
+        panel.Children.Add(new Separator());var close=new Button {Content=L10n.T("关闭悬浮歌词","Close Lyrics"),Style=(Style)FindResource("Button.Ghost")};close.Click+=(_,_)=>{_morePopup!.IsOpen=false;HideRequested?.Invoke();};panel.Children.Add(close);
         var shell=new Grid {Margin=new Thickness(12)};
         shell.Children.Add(MiyaIsland.Services.ThemeService.Dynamic(new Border {CornerRadius=new CornerRadius(14),Effect=new System.Windows.Media.Effects.DropShadowEffect {BlurRadius=34,ShadowDepth=10,Opacity=.32}},Border.BackgroundProperty,"Brush.PopupBase"));
         shell.Children.Add(MiyaIsland.Services.ThemeService.Dynamic(MiyaIsland.Services.ThemeService.Dynamic(new Border {CornerRadius=new CornerRadius(14),BorderThickness=new Thickness(1),Padding=new Thickness(6),Width=220,Child=panel},Border.BackgroundProperty,"Brush.GlassSheen"),Border.BorderBrushProperty,"Brush.Separator"));

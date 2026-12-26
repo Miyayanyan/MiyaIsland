@@ -24,7 +24,7 @@ internal static class PocketInstaller
     {
         FileName = Path.Combine(dir, PocketFiles.Exe), Arguments = args,
         UseShellExecute = false, WorkingDirectory = dir
-    }) ?? throw new IOException("未能启动小岛");
+    }) ?? throw new IOException(L10n.T("未能启动小岛", "Could not start Miya Island."));
 
     private static bool SameExe(Process process, string dir) => string.Equals(
         process.MainModule?.FileName, Path.Combine(dir, PocketFiles.Exe), StringComparison.OrdinalIgnoreCase);
@@ -45,7 +45,7 @@ internal static class PocketInstaller
         var work = Work(Root, id);
         var stage = Stage(Root, id);
         using var self = Process.GetCurrentProcess();
-        if (!SameExe(self, Root)) throw new IOException("请使用原名 MiyaIsland.exe 启动小岛");
+        if (!SameExe(self, Root)) throw new IOException(L10n.T("请使用原名 MiyaIsland.exe 启动小岛", "Launch the app using its original filename, MiyaIsland.exe."));
         using var ready = NewEvent(id, "ready");
         using var go = NewEvent(id, "go");
         Directory.CreateDirectory(work);
@@ -57,12 +57,12 @@ internal static class PocketInstaller
                 PocketFiles.Extract(zip, stage);
                 var assembly = AssemblyName.GetAssemblyName(Path.Combine(stage, PocketFiles.Exe));
                 if (assembly.Name != "MiyaIsland" || assembly.Version?.ToString(3) != release.Version.ToString())
-                    throw new InvalidDataException("安装包版本不匹配");
+                    throw new InvalidDataException(L10n.T("安装包版本不匹配", "Update package version mismatch."));
             });
             using var worker = Launch(stage, $"{Apply} {self.Id} {id}");
             if (!await Task.Run(() => WaitFor(ready, worker, 20)) || worker.HasExited)
-                throw new IOException("新版未能启动，当前版本已保留");
-            if (busy()) throw new IOException("请先结束互传，再重启更新");
+                throw new IOException(L10n.T("新版未能启动，当前版本已保留", "New version failed to start. Current version kept."));
+            if (busy()) throw new IOException(L10n.T("请先结束互传，再重启更新", "Finish any active transfer before restarting to update."));
             go.Set();
         }
         catch
@@ -75,6 +75,7 @@ internal static class PocketInstaller
     internal static void RunWorker(string[] args)
     {
         if (args.Length != 3 || !int.TryParse(args[1], out var pid) || !Guid.TryParseExact(args[2], "N", out _)) return;
+        try { L10n.Apply(new AppearanceSettingsService().Load().EffectiveLanguage); } catch { }
         string id = args[2];
         var root = new DirectoryInfo(Root).Parent?.Parent?.FullName;
         if (root == null) return;
@@ -92,7 +93,7 @@ internal static class PocketInstaller
             if (!go.WaitOne(30000)) return;
             if (!parent.WaitForExit(30000))
             {
-                MessageBox.Show("旧版仍在运行，未更改程序文件。", "Miya Island");
+                MessageBox.Show(L10n.T("旧版仍在运行，未更改程序文件。", "The previous version is still running. No files were changed."), "Miya Island");
                 return;
             }
         }
@@ -106,20 +107,20 @@ internal static class PocketInstaller
             {
                 using var next = Launch(root, $"{Restart} {self.Id} {id}");
                 confirmed = WaitFor(started, next, 40);
-                if (!confirmed && next.HasExited) throw new IOException("新版启动失败");
+                if (!confirmed && next.HasExited) throw new IOException(L10n.T("新版启动失败", "New version failed to start."));
             });
             // Never roll back over a live process. Keep its backup if startup was unusually slow.
             if (confirmed) TryDelete(backup);
-            else MessageBox.Show("新版启动时间较长，已保留旧版备份。\n" + backup, "Miya Island");
+            else MessageBox.Show(L10n.T("新版启动时间较长，已保留旧版备份。\n", "The new version took longer to start. A backup of the previous version was kept:\n") + backup, "Miya Island");
         }
         catch (AggregateException)
         {
-            MessageBox.Show("有文件被占用，旧版未能完全恢复。请保留备份并重新解压便携包。\n" + backup, "Miya Island");
+            MessageBox.Show(L10n.T("有文件被占用，旧版未能完全恢复。请保留备份并重新解压便携包。\n", "Some files are in use and could not be fully restored. Keep the backup and re-extract the portable package:\n") + backup, "Miya Island");
         }
         catch (Exception)
         {
-            MessageBox.Show("更新未完成，已恢复旧版。请检查文件夹权限和磁盘空间后重试。", "Miya Island");
-            try { Launch(root).Dispose(); } catch (Exception) { MessageBox.Show("请重新打开 MiyaIsland.exe。"); }
+            MessageBox.Show(L10n.T("更新未完成，已恢复旧版。请检查文件夹权限和磁盘空间后重试。", "Update did not complete and the previous version was restored. Check folder permissions and disk space, then retry."), "Miya Island");
+            try { Launch(root).Dispose(); } catch (Exception) { MessageBox.Show(L10n.T("请重新打开 MiyaIsland.exe。", "Reopen MiyaIsland.exe.")); }
         }
     }
 

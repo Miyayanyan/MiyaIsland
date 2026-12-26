@@ -120,7 +120,7 @@ public partial class MainWindow : Window
         TasksPanel.DefaultReminderTime = _appearance.DefaultReminderTime;
         TasksPanel.Attach(_tasks, _scheduler);
         TasksPanel.Changed += () => _taskStore.Save(_tasks);
-        if (startup.OverdueCount > 0) ShowCompact(L10n.T($"有 {startup.OverdueCount} 件过期任务", $"{startup.OverdueCount} overdue task{(startup.OverdueCount == 1 ? "" : "s")}"));
+        if (startup.OverdueCount > 0) ShowCompact(L10n.T($"有 {startup.OverdueCount} 件过期任务", startup.OverdueCount == 1 ? "1 overdue task" : $"{startup.OverdueCount} overdue tasks"));
 
         _reminderTimer.Tick += (_, _) => CheckReminders();
         if (startTimers) _reminderTimer.Start();
@@ -228,7 +228,7 @@ public partial class MainWindow : Window
         _appearance.IslandLocked = !_appearance.IslandLocked;
         UpdateIslandLockVisual();
         try { _appearanceService.Save(_appearance); ((App)Application.Current).SettingsChangedFromIsland(); } catch { }
-        ShowCompact(_appearance.IslandLocked ? L10n.T("灵动岛位置已锁定", "Island position locked") : L10n.T("灵动岛位置已解锁", "Island position unlocked"));
+        ShowCompact(_appearance.IslandLocked ? L10n.T("灵动岛位置已锁定", "Position Locked") : L10n.T("灵动岛位置已解锁", "Position Unlocked"));
     }
 
     private void UpdateIslandLockVisual()
@@ -236,7 +236,7 @@ public partial class MainWindow : Window
         if (IslandLockButton is null) return;
         IslandLockIcon.Data = IconGeometry(_appearance.IslandLocked ? "Icon.Lock" : "Icon.Unlock");
         RestLockIcon.Visibility = !_expanded && _appearance.IslandLocked ? Visibility.Visible : Visibility.Collapsed;
-        IslandLockButton.ToolTip = _appearance.IslandLocked ? L10n.T("解锁灵动岛位置", "Unlock island position") : L10n.T("锁定灵动岛位置", "Lock island position");
+        IslandLockButton.ToolTip = _appearance.IslandLocked ? L10n.T("解锁灵动岛位置", "Unlock Position") : L10n.T("锁定灵动岛位置", "Lock Position");
     }
 
     private void Expand()
@@ -477,14 +477,16 @@ public partial class MainWindow : Window
         _currentTrackKey = state.TrackKey; _currentTrackTitle = state.Title; _currentTrackArtist = state.Artist;
 
         bool canMicro = _appearance.CanAnimateMicroInteractions();
-        string displayTitle = !state.HasSession ? L10n.T("没有正在播放的音乐", "Nothing Playing") : state.Title;
-        string displayArtist = !state.HasSession ? L10n.T("打开音乐软件后会显示在这里", "Start playing music to see it here") : state.Artist;
-        string displayCurrentLine = state.HasLyrics ? state.CurrentLine : state.CurrentLine switch
+        string displayTitle = !state.HasSession ? L10n.T("没有正在播放的音乐", "Not Playing") : state.Title;
+        string displayArtist = !state.HasSession ? L10n.T("打开音乐软件后会显示在这里", "Play music in any app to see it here") : state.Artist;
+        string displayCurrentLine = state.CurrentLine switch
         {
-            "播放音乐后自动匹配歌词" => L10n.T("播放音乐后自动匹配歌词", "Lyrics will match automatically"),
-            "正在匹配歌词…" => L10n.T("正在匹配歌词…", "Matching lyrics…"),
-            "暂未找到同步歌词" => L10n.T("暂未找到同步歌词", "No synced lyrics found"),
-            "暂时无法载入歌词" => L10n.T("暂时无法载入歌词", "Couldn't load lyrics"),
+            "纯音乐，请欣赏 ♪" => L10n.T("纯音乐，请欣赏 ♪", "Instrumental ♪"),
+            _ when state.HasLyrics => state.CurrentLine,
+            "播放音乐后自动匹配歌词" => L10n.T("播放音乐后自动匹配歌词", "Lyrics appear when music plays"),
+            "正在匹配歌词…" => L10n.T("正在匹配歌词…", "Finding Lyrics…"),
+            "暂未找到同步歌词" => L10n.T("暂未找到同步歌词", "No Synced Lyrics"),
+            "暂时无法载入歌词" => L10n.T("暂时无法载入歌词", "Lyrics Unavailable"),
             _ => state.CurrentLine
         };
 
@@ -519,12 +521,12 @@ public partial class MainWindow : Window
         TranslationLyricText.Text = _appearance.LyricShowTranslation ? state.CurrentTranslation : "";
         TranslationLyricText.Visibility = TranslationLyricText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         var canRetry = _music.CanRetryLyrics;
-        if (canRetry) NextLyricText.Text = L10n.T("轻点重试", "Click to retry");
+        if (canRetry) NextLyricText.Text = L10n.T("轻点重试", "Retry");
         LyricWell.Cursor = canRetry ? Cursors.Hand : null;
-        LyricWell.ToolTip = canRetry ? L10n.T("重新查找歌词", "Retry lyric lookup") : null;
+        LyricWell.ToolTip = canRetry ? L10n.T("重新查找歌词", "Retry") : null;
         _floatingCurrentText = displayCurrentLine; _floatingNextText = state.NextLine;
         if (DateTime.Now >= _notificationUntil)
-            SetCompactMusicDisplay(!state.HasSession ? _appearance.Title : state.HasLyrics && state.CurrentLine != "♪" ? state.CurrentLine : $"♫  {state.Title}");
+            SetCompactMusicDisplay(!state.HasSession ? _appearance.Title : state.HasLyrics && displayCurrentLine != "♪" ? displayCurrentLine : $"♫  {state.Title}");
     }
 
     private void SetCompactMusicDisplay(string musicText)
@@ -603,15 +605,15 @@ public partial class MainWindow : Window
 
         var dialog = new OpenFileDialog
         {
-            Title = L10n.T("选择同步歌词文件", "Select Synced Lyrics File"),
-            Filter = L10n.T("LRC 同步歌词 (*.lrc)|*.lrc|文本文件 (*.txt)|*.txt|所有文件 (*.*)|*.*", "LRC Synced Lyrics (*.lrc)|*.lrc|Text Files (*.txt)|*.txt|All Files (*.*)|*.*")
+            Title = L10n.T("选择同步歌词文件", "Import Lyrics"),
+            Filter = L10n.T("LRC 同步歌词 (*.lrc)|*.lrc|文本文件 (*.txt)|*.txt|所有文件 (*.*)|*.*", "LRC Lyrics (*.lrc)|*.lrc|Text Files (*.txt)|*.txt|All Files (*.*)|*.*")
         };
         if (dialog.ShowDialog(this) != true) return;
 
         try
         {
             await _music.ImportLyricsAsync(dialog.FileName);
-            ShowCompact(L10n.T("歌词导入成功", "Lyrics imported"));
+            ShowCompact(L10n.T("歌词导入成功", "Lyrics Imported"));
         }
         catch (Exception ex)
         {
@@ -688,13 +690,13 @@ public partial class MainWindow : Window
         L10n.Apply(_appearance.EffectiveLanguage);
         NavMusic.ToolTip = L10n.T("音乐", "Music");
         System.Windows.Automation.AutomationProperties.SetName(NavMusic, L10n.T("音乐", "Music"));
-        NavTasks.ToolTip = L10n.T("任务提醒", "Tasks & Reminders");
+        NavTasks.ToolTip = L10n.T("任务提醒", "Tasks");
         System.Windows.Automation.AutomationProperties.SetName(NavTasks, L10n.T("任务", "Tasks"));
-        NavTransfer.ToolTip = L10n.T("手机互传", "Phone Transfer");
-        System.Windows.Automation.AutomationProperties.SetName(NavTransfer, L10n.T("手机互传", "Phone Transfer"));
-        NavScreenshot.ToolTip = L10n.T("截图   Win + Shift + S", "Screenshot   Win + Shift + S");
+        NavTransfer.ToolTip = L10n.T("手机互传", "Transfer");
+        System.Windows.Automation.AutomationProperties.SetName(NavTransfer, L10n.T("手机互传", "Transfer"));
+        NavScreenshot.ToolTip = L10n.T("截图   Win + Shift + S", "Screenshot (Win + Shift + S)");
         System.Windows.Automation.AutomationProperties.SetName(NavScreenshot, L10n.T("截图", "Screenshot"));
-        NavSettings.ToolTip = L10n.T("打开设置", "Open Settings");
+        NavSettings.ToolTip = L10n.T("打开设置", "Settings");
         System.Windows.Automation.AutomationProperties.SetName(NavSettings, L10n.T("设置", "Settings"));
         HeaderCollapseButton.ToolTip = L10n.T("收起", "Collapse");
         UpdateIslandLockVisual();
@@ -709,7 +711,7 @@ public partial class MainWindow : Window
         System.Windows.Automation.AutomationProperties.SetName(VolumeSlider, L10n.T("系统音量", "System Volume"));
         FloatingLyricsButton.ToolTip = L10n.T("开关桌面悬浮歌词", "Toggle Floating Lyrics");
         FloatingLyricsLabel.Text = _appearance.ShowLyrics ? L10n.T("关悬浮", "Hide") : L10n.T("悬浮词", "Lyrics");
-        ImportLyricsButton.ToolTip = L10n.T("导入本地 LRC 歌词", "Import Local LRC Lyrics");
+        ImportLyricsButton.ToolTip = L10n.T("导入本地 LRC 歌词", "Import LRC");
 
         ReminderDismissButton.Content = L10n.T("忽略", "Dismiss");
         ReminderSnoozeButton.Content = L10n.T("延后 ▾", "Snooze ▾");
@@ -907,7 +909,7 @@ public partial class MainWindow : Window
                      (L10n.T("10 分钟", "10 min"), TimeSpan.FromMinutes(10)),
                      (L10n.T("30 分钟", "30 min"), TimeSpan.FromMinutes(30)),
                      (L10n.T("1 小时", "1 hour"), TimeSpan.FromHours(1)),
-                     (L10n.T("明天同一时间", "Same time tomorrow"), TimeSpan.FromDays(1))
+                     (L10n.T("明天同一时间", "Same Time Tomorrow"), TimeSpan.FromDays(1))
                  })
         {
             var item = new System.Windows.Controls.MenuItem { Header = title };
@@ -926,7 +928,7 @@ public partial class MainWindow : Window
         catch
         {
             try { Process.Start(new ProcessStartInfo("snippingtool.exe", "/clip") { UseShellExecute = true }); }
-            catch { ShowCompact(L10n.T("无法打开系统截图工具", "Couldn't open system screenshot tool")); }
+            catch { ShowCompact(L10n.T("无法打开系统截图工具", "Unable to open Snipping Tool")); }
         }
     }
     private async void Screenshot_Click(object sender, RoutedEventArgs e) => await TakeScreenshotAsync();

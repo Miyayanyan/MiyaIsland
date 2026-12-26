@@ -106,7 +106,7 @@ public partial class App : Application
 
     private void AnnounceUpdate(Version version)
     {
-        if (!_appearance.QuietMode) NotifyUpdate(L10n.T($"v{version} 已就绪。点击打开设置，重启更新。", $"v{version} is ready. Click to open Settings and restart to update."));
+        if (!_appearance.QuietMode) NotifyUpdate(L10n.T($"v{version} 已就绪。点击打开设置，重启更新。", $"v{version} is ready. Open Settings to restart and update."));
     }
 
     private void NotifyUpdate(string message)
@@ -164,15 +164,15 @@ public partial class App : Application
             blur.Checked = _appearance.BackgroundBlur;
             blur.Enabled = BackdropCapture.IsSupported;
             blur.ToolTipText = BackdropCapture.IsSupported
-                ? L10n.T("持续刷新玻璃背景，减少动效可降低刷新频率", "Continuously refreshes backdrop glass; Reduce Motion lowers refresh rate")
+                ? L10n.T("持续刷新玻璃背景，减少动效可降低刷新频率", "Refreshes live glass backdrop; Reduce Motion lowers refresh rate")
                 : L10n.T("需要 Windows 10 2004 或更新版本", "Requires Windows 10 2004 or later");
-            hide.Text = L10n.T("截图/录屏时隐藏小岛", "Hide from Screenshots & Recording");
+            hide.Text = L10n.T("截图/录屏时隐藏小岛", "Hide from Capture");
             hide.Checked = _appearance.IsHiddenFromCapture();
             hide.Enabled = BackdropCapture.IsSupported;
-            transfer.Text = L10n.T("手机互传", "Phone Transfer");
-            update.Text = UpdateService.Shared.Ready ? L10n.T("新版已就绪 · 重启更新…", "Update Ready · Restart…") : L10n.T("软件更新", "Software Update");
+            transfer.Text = L10n.T("手机互传", "Transfer");
+            update.Text = UpdateService.Shared.Ready ? L10n.T("新版已就绪 · 重启更新…", "Update Ready · Restart…") : L10n.T("软件更新", "Updates");
             settings.Text = L10n.T("设置", "Settings");
-            center.Text = L10n.T("重新居中", "Center at Top");
+            center.Text = L10n.T("重新居中", "Recenter");
             exit.Text = L10n.T("退出", "Quit");
         };
         return menu;
