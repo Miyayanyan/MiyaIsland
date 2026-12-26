@@ -118,7 +118,7 @@ public sealed class MusicSession : IDisposable
         var state = State; var revision = ++_lyricRevision;
         var imported = await _lyrics.ImportAsync(state.Title, state.Artist, path);
         if (_disposed || State.TrackKey != state.TrackKey || revision != _lyricRevision) return;
-        if (imported.Count == 0) throw new InvalidDataException(L10n.T("文件里没有识别到时间标签", "No lyric timestamps found in this file"));
+        if (imported.Count == 0) throw new InvalidDataException(L10n.T("文件里没有识别到时间标签", "No Timestamps Found"));
         _lines = imported; UpdateCursor(); Publish();
     }
     public void Dispose() { _disposed = true; _timer.Stop(); _lyricRevision++; _lyricCancel?.Cancel(); }

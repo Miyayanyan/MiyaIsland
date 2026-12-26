@@ -31,11 +31,11 @@ public static class TaskPresentation
         reminder = null;
         error = string.Empty;
         if (!DateTime.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
-            error = L10n.T("日期请用 yyyy-MM-dd", "Use yyyy-MM-dd for date");
+            error = L10n.T("日期请用 yyyy-MM-dd", "Use yyyy-MM-dd");
         else if (!DateTime.TryParseExact(time, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
-            error = L10n.T("时间请用 HH:mm", "Use HH:mm for time");
+            error = L10n.T("时间请用 HH:mm", "Use HH:mm");
         var days = weekdays.Distinct().ToList();
-        if (error.Length == 0 && repeat == RepeatKind.Weekly && days.Count == 0) error = L10n.T("请选择至少一个星期", "Select at least one weekday");
+        if (error.Length == 0 && repeat == RepeatKind.Weekly && days.Count == 0) error = L10n.T("请选择至少一个星期", "Select a Day");
         if (error.Length > 0) return false;
         reminder = new TaskReminder { Date = date, Time = time, Repeat = repeat, Weekdays = days };
         return true;

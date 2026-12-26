@@ -136,18 +136,18 @@ public static class VpsText
     {
         if (double.IsNaN(seconds) || seconds < 0) seconds = 0;
         var span = TimeSpan.FromSeconds(seconds);
-        if (span.TotalDays >= 1) return $"已运行 {(int)span.TotalDays} 天 {span.Hours} 小时";
-        if (span.TotalHours >= 1) return $"已运行 {(int)span.TotalHours} 小时 {span.Minutes} 分";
-        return $"已运行 {Math.Max(0, span.Minutes)} 分钟";
+        if (span.TotalDays >= 1) return Services.L10n.T($"已运行 {(int)span.TotalDays} 天 {span.Hours} 小时", $"Up {(int)span.TotalDays}d {span.Hours}h");
+        if (span.TotalHours >= 1) return Services.L10n.T($"已运行 {(int)span.TotalHours} 小时 {span.Minutes} 分", $"Up {(int)span.TotalHours}h {span.Minutes}m");
+        return Services.L10n.T($"已运行 {Math.Max(0, span.Minutes)} 分钟", $"Up {Math.Max(0, span.Minutes)}m");
     }
 
     public static string FormatExpiry(long expiresUnix, DateTimeOffset now)
     {
         if (expiresUnix <= 0) return "";
         var left = DateTimeOffset.FromUnixTimeSeconds(expiresUnix) - now;
-        if (left <= TimeSpan.Zero) return "已过期";
-        if (left.TotalHours >= 1) return $"剩 {(int)left.TotalHours} 小时";
-        return $"剩 {Math.Max(1, (int)left.TotalMinutes)} 分钟";
+        if (left <= TimeSpan.Zero) return Services.L10n.T("已过期", "Expired");
+        if (left.TotalHours >= 1) return Services.L10n.T($"剩 {(int)left.TotalHours} 小时", $"{(int)left.TotalHours}h left");
+        return Services.L10n.T($"剩 {Math.Max(1, (int)left.TotalMinutes)} 分钟", $"{Math.Max(1, (int)left.TotalMinutes)}m left");
     }
 
     // 服务器给的文件名不能直接落盘：去掉路径和非法字符，空了就用兜底名。
@@ -259,7 +259,7 @@ public sealed class VpsClient
     public static HttpClient CreatePinnedHttpClient(string fingerprint)
     {
         var pinned = VpsText.NormalizeFingerprint(fingerprint)
-            ?? throw new VpsException("证书指纹看着不对。");
+            ?? throw new VpsException(Services.L10n.T("证书指纹看着不对。", "Invalid certificate fingerprint."));
         var handler = new HttpClientHandler
         {
             ServerCertificateCustomValidationCallback = (_, certificate, _, _) =>
@@ -292,25 +292,25 @@ public sealed class VpsClient
         }
         catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
         {
-            throw new VpsException("连不上服务器（等太久没回应）。检查地址、端口和服务器有没有在跑。");
+            throw new VpsException(Services.L10n.T("连不上服务器（等太久没回应）。检查地址、端口和服务器有没有在跑。", "Server timed out. Check the URL, port, and service status."));
         }
         catch (HttpRequestException)
         {
-            throw new VpsException("连不上服务器。检查地址、端口和服务器有没有在跑。");
+            throw new VpsException(Services.L10n.T("连不上服务器。检查地址、端口和服务器有没有在跑。", "Could not reach server. Check the URL, port, and service status."));
         }
     }
 
     private static VpsException Failure(HttpStatusCode status, string? server) =>
         new((int)status switch
         {
-            401 or 403 => "令牌不对。重新复制安装时打印的那串令牌试试。",
-            404 => "没找到这个文件，提取码可能写错了，或者已经过期。",
-            413 => "文件太大，中转最多收 200 MB。",
-            429 => "试错太多次了，服务器先歇一会儿，过几分钟再来。",
-            507 => "服务器硬盘空间不够了。",
+            401 or 403 => Services.L10n.T("令牌不对。重新复制安装时打印的那串令牌试试。", "Invalid token. Copy the token printed by the install script again."),
+            404 => Services.L10n.T("没找到这个文件，提取码可能写错了，或者已经过期。", "File not found. The pickup code may be wrong or expired."),
+            413 => Services.L10n.T("文件太大，中转最多收 200 MB。", "File is too large. Relay limit is 200 MB."),
+            429 => Services.L10n.T("试错太多次了，服务器先歇一会儿，过几分钟再来。", "Too many attempts. Try again in a few minutes."),
+            507 => Services.L10n.T("服务器硬盘空间不够了。", "Server is out of disk space."),
             // 其余的服务器自己说得更清楚（{"error": "中文"}），直接用它的话。
             _ => string.IsNullOrWhiteSpace(server)
-                ? $"服务器回了 {(int)status}，稍后再试试。" : server!
+                ? Services.L10n.T($"服务器回了 {(int)status}，稍后再试试。", $"Server returned {(int)status}. Try again later.") : server!
         }, (int)status);
 
     private static async Task EnsureOk(HttpResponseMessage response)
@@ -334,11 +334,11 @@ public sealed class VpsClient
         try
         {
             return JsonSerializer.Deserialize<T>(json)
-                ?? throw new VpsException("服务器回的内容看不懂，版本可能对不上。");
+                ?? throw new VpsException(Services.L10n.T("服务器回的内容看不懂，版本可能对不上。", "Unexpected server response. Server version may not match."));
         }
         catch (JsonException)
         {
-            throw new VpsException("服务器回的内容看不懂，地址可能指到了别的服务。");
+            throw new VpsException(Services.L10n.T("服务器回的内容看不懂，地址可能指到了别的服务。", "Unexpected server response. Check that the URL points to the relay server."));
         }
     }
 
@@ -387,9 +387,9 @@ public sealed class VpsClient
         CancellationToken cancel = default)
     {
         var info = new FileInfo(path);
-        if (!info.Exists) throw new VpsException("这个文件找不到了，可能刚被移动过。");
+        if (!info.Exists) throw new VpsException(Services.L10n.T("这个文件找不到了，可能刚被移动过。", "File not found. It may have been moved or deleted."));
         if (info.Length > VpsText.MaxUploadBytes)
-            throw new VpsException($"文件太大（{VpsText.FormatBytes(info.Length)}），中转最多收 200 MB。");
+            throw new VpsException(Services.L10n.T($"文件太大（{VpsText.FormatBytes(info.Length)}），中转最多收 200 MB。", $"File is too large ({VpsText.FormatBytes(info.Length)}). Relay limit is 200 MB."));
         // to=phone 必须带：小岛发出去的都是给手机的。不带方向服务器只能记成
         // 不明文件，小岛自己的自动接收又（故意）不碰不明文件，手机也认不出。
         using var request = Request(HttpMethod.Post,
@@ -440,7 +440,7 @@ public sealed class VpsClient
         {
             try { File.Delete(target); } catch (IOException) { }
             if (ex is OperationCanceledException || ex is VpsException) throw;
-            throw new VpsException("下载到一半断了，稍后再试试。");
+            throw new VpsException(Services.L10n.T("下载到一半断了，稍后再试试。", "Download interrupted. Try again later."));
         }
         progress?.Report(100);
         return target;
@@ -537,7 +537,7 @@ public sealed class VpsClient
         }
         catch (JsonException)
         {
-            throw new VpsException("服务器回的内容看不懂，版本可能对不上。");
+            throw new VpsException(Services.L10n.T("服务器回的内容看不懂，版本可能对不上。", "Unexpected server response. Server version may not match."));
         }
         return result;
     }

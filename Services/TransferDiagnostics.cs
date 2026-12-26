@@ -1,4 +1,5 @@
 using System.IO;
+using MiyaIsland.Services;
 
 namespace MiyaIsland.Transfer;
 
@@ -10,7 +11,7 @@ internal static class TransferDiagnostics
 
     internal static string Inspect(LocalNetwork local)
     {
-        string category = "网络类型未知";
+        string category = L10n.T("网络类型未知", "Unknown network profile");
         try
         {
             var type = Type.GetTypeFromCLSID(new Guid("DCB00C01-570F-4A9B-8D69-199FDBA5723B"));
@@ -20,7 +21,10 @@ internal static class TransferDiagnostics
                 if ((Guid)connection.GetAdapterId() != Guid.Parse(local.Id)) continue;
                 category = ((int)connection.GetNetwork().GetCategory()) switch
                 {
-                    0 => "公用网络（专用规则不适用）", 1 => "专用网络", 2 => "域网络", _ => category
+                    0 => L10n.T("公用网络（专用规则不适用）", "Public network (Private rules do not apply)"),
+                    1 => L10n.T("专用网络", "Private network"),
+                    2 => L10n.T("域网络", "Domain network"),
+                    _ => category
                 };
                 break;
             }
@@ -40,13 +44,13 @@ internal static class TransferDiagnostics
                         StringComparison.OrdinalIgnoreCase)) continue;
                 if (!(bool)rule.Enabled || (int)rule.Direction != 1 || ((int)rule.Profiles & 2) == 0 ||
                     (int)rule.Protocol is not (6 or 256)) continue;
-                if ((int)rule.Action == 0) return label + "发现当前程序的专用网络阻止规则。请核对防火墙权限。";
+                if ((int)rule.Action == 0) return label + L10n.T("发现当前程序的专用网络阻止规则。请核对防火墙权限。", "A Private network block rule exists for this app. Check firewall settings.");
                 if ((int)rule.Action == 1) allow = true;
             }
             return label + (allow
-                ? "找到当前程序的专用网络允许规则，仍需检查 VPN 和路由器的设备隔离。"
-                : "未找到当前程序的专用网络允许规则。升级后请核对程序路径。");
+                ? L10n.T("找到当前程序的专用网络允许规则，仍需检查 VPN 和路由器的设备隔离。", "Private network allow rule found. Check VPN settings and router client isolation.")
+                : L10n.T("未找到当前程序的专用网络允许规则。升级后请核对程序路径。", "No Private network allow rule found for this app. Verify the app path after updating."));
         }
-        catch (Exception) { return label + "无法读取防火墙规则，请在 Windows 中查看。"; }
+        catch (Exception) { return label + L10n.T("无法读取防火墙规则，请在 Windows 中查看。", "Unable to read firewall rules. Check Windows Security."); }
     }
 }

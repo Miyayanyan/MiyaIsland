@@ -182,8 +182,8 @@ public sealed class AudioVisualizerService : IDisposable
                 IsCapturing: _capturing,
                 HasLocalAudio: _analyzer.HasLocalAudio,
                 ActiveConsumerCount: _consumers.Count,
-                DeviceName: _deviceName,
-                DefaultDeviceName: _defaultDeviceName,
+                DeviceName: _deviceName == "未启动" ? L10n.T("未启动", "Not started") : _deviceName,
+                DefaultDeviceName: _defaultDeviceName == "未知" ? L10n.T("未知", "Unknown") : _defaultDeviceName,
                 IsUsingDefaultDevice: _isUsingDefaultDevice,
                 ActiveRenderDeviceCount: _activeRenderDeviceCount,
                 WaveFormatSummary: _waveFormatSummary,
@@ -287,7 +287,7 @@ public sealed class AudioVisualizerService : IDisposable
     public string DescribeStatus(bool mediaPlaying, bool demoActive)
     {
         if (demoActive) return L10n.T("演示预览", "Demo Preview");
-        if (HasLocalAudio) return L10n.T("实时本机音频", "Live Local Audio");
+        if (HasLocalAudio) return L10n.T("实时本机音频", "System Audio");
 
         bool capturing;
         int consumers;
@@ -299,8 +299,8 @@ public sealed class AudioVisualizerService : IDisposable
             error = _lastError;
         }
 
-        if (!capturing && !string.IsNullOrEmpty(error)) return L10n.T("音频捕获异常（见下方诊断）", "Capture Error (see diagnostics)");
-        if (!capturing && consumers > 0) return L10n.T("音频采集启动中…", "Starting Audio Capture…");
+        if (!capturing && !string.IsNullOrEmpty(error)) return L10n.T("音频捕获异常（见下方诊断）", "Capture Error (See Diagnostics)");
+        if (!capturing && consumers > 0) return L10n.T("音频采集启动中…", "Starting Capture…");
         if (mediaPlaying) return L10n.T("无本机音频输出（远程播放中）", "No Local Audio (Remote Playback)");
         return L10n.T("等待音频输出", "Waiting for Audio");
     }

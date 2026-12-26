@@ -22,7 +22,7 @@ public sealed class AutostartService
     {
         if (registry is not null) _registry = registry;
         else if (DesktopCompat.IsWindows) _registry = new CurrentUserRegistry();
-        else throw new PlatformNotSupportedException("开机自启动仅支持 Windows。");
+        else throw new PlatformNotSupportedException(L10n.T("开机自启动仅支持 Windows。", "Launch at Login is supported on Windows only."));
     }
 
     public bool IsEnabled() => GetRegisteredExePath() is not null;
@@ -32,10 +32,10 @@ public sealed class AutostartService
     public void Enable(string exePath)
     {
         ValidatePath(exePath);
-        Execute(() => _registry.Write($"\"{exePath}\" --autostart"), "启用开机自启动失败");
+        Execute(() => _registry.Write($"\"{exePath}\" --autostart"), L10n.T("启用开机自启动失败", "Failed to enable Launch at Login"));
     }
 
-    public void Disable() => Execute(_registry.Delete, "关闭开机自启动失败");
+    public void Disable() => Execute(_registry.Delete, L10n.T("关闭开机自启动失败", "Failed to disable Launch at Login"));
 
     public bool IsPathStale(string currentExePath)
     {
@@ -48,7 +48,7 @@ public sealed class AutostartService
     private string? Read()
     {
         string? command = null;
-        Execute(() => command = _registry.Read(), "读取开机自启动设置失败");
+        Execute(() => command = _registry.Read(), L10n.T("读取开机自启动设置失败", "Failed to read Launch at Login setting"));
         return command;
     }
 
@@ -73,7 +73,7 @@ public sealed class AutostartService
     {
         if (string.IsNullOrWhiteSpace(path) || !IsAbsoluteWindowsPath(path) ||
             path.IndexOfAny(['"', '\r', '\n', '\0']) >= 0)
-            throw new ArgumentException("请提供不含引号或换行的可执行文件完整路径。", nameof(path));
+            throw new ArgumentException(L10n.T("请提供不含引号或换行的可执行文件完整路径。", "Provide a full executable path without quotes or line breaks."), nameof(path));
     }
 
     private static void Execute(Action action, string message)
@@ -82,7 +82,7 @@ public sealed class AutostartService
         catch (Exception ex) when (ex is UnauthorizedAccessException or SecurityException or IOException
             or System.ComponentModel.Win32Exception or ObjectDisposedException)
         {
-            throw new InvalidOperationException($"{message}，请检查注册表访问权限。", ex);
+            throw new InvalidOperationException(L10n.T($"{message}，请检查注册表访问权限。", $"{message}. Check registry permissions."), ex);
         }
     }
 
@@ -100,7 +100,7 @@ public sealed class AutostartService
         public void Write(string command)
         {
             using var key = Registry.CurrentUser.CreateSubKey(RegistryPath, true)
-                ?? throw new IOException("无法打开自启动注册表项。");
+                ?? throw new IOException(L10n.T("无法打开自启动注册表项。", "Could not open the startup registry key."));
             key.SetValue(ValueName, command, RegistryValueKind.String);
         }
 

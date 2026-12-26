@@ -14,16 +14,16 @@ public sealed class AvatarService
     }
     public static BitmapImage LoadFile(string path)
     {
-        if(new FileInfo(path).Length>20*1024*1024)throw new InvalidOperationException("图片超过 20MB，请选择小一些的图片。");
-        if(!new[]{".png",".jpg",".jpeg",".bmp",".gif"}.Contains(Path.GetExtension(path).ToLowerInvariant()))throw new InvalidOperationException("请选择 PNG、JPG、BMP 或 GIF 图片。");
+        if(new FileInfo(path).Length>20*1024*1024)throw new InvalidOperationException(L10n.T("图片超过 20MB，请选择小一些的图片。","Image exceeds 20 MB. Choose a smaller file."));
+        if(!new[]{".png",".jpg",".jpeg",".bmp",".gif"}.Contains(Path.GetExtension(path).ToLowerInvariant()))throw new InvalidOperationException(L10n.T("请选择 PNG、JPG、BMP 或 GIF 图片。","Choose a PNG, JPG, BMP, or GIF image."));
         using var stream=File.OpenRead(path);
         var image=new BitmapImage();image.BeginInit();image.CacheOption=BitmapCacheOption.OnLoad;image.StreamSource=stream;image.EndInit();
-        if(image.PixelWidth>12000 || image.PixelHeight>12000)throw new InvalidOperationException("图片尺寸太大，请先缩小图片。");
+        if(image.PixelWidth>12000 || image.PixelHeight>12000)throw new InvalidOperationException(L10n.T("图片尺寸太大，请先缩小图片。","Image dimensions are too large. Resize it first."));
         image.Freeze();return image;
     }
     public void SaveCustom(BitmapSource bitmap,Int32Rect cropRect)
     {
-        if(cropRect.Width<=0 || cropRect.Height<=0 || cropRect.X<0 || cropRect.Y<0 || cropRect.X+cropRect.Width>bitmap.PixelWidth || cropRect.Y+cropRect.Height>bitmap.PixelHeight)throw new ArgumentException("裁剪范围超出图片。");
+        if(cropRect.Width<=0 || cropRect.Height<=0 || cropRect.X<0 || cropRect.Y<0 || cropRect.X+cropRect.Width>bitmap.PixelWidth || cropRect.Y+cropRect.Height>bitmap.PixelHeight)throw new ArgumentException(L10n.T("裁剪范围超出图片。","Crop area is outside the image bounds."));
         var cropped=new CroppedBitmap(bitmap,cropRect);
         var scaled=new TransformedBitmap(cropped,new ScaleTransform(256d/cropRect.Width,256d/cropRect.Height));
         var encoded=new PngBitmapEncoder();encoded.Frames.Add(BitmapFrame.Create(scaled));Directory.CreateDirectory(_directory);

@@ -178,7 +178,7 @@ public sealed class RelayService
             catch (Exception ex)
             {
                 State = RelayState.Offline;
-                Error = ex is VpsException ? ex.Message : "连不上服务器，正在自动重连。";
+                Error = ex is VpsException ? ex.Message : L10n.T("连不上服务器，正在自动重连。", "Server unreachable. Reconnecting…");
                 Notify();
                 if (!await WaitAsync(backoff, stop)) return;
                 backoff = Math.Min(30, backoff * 2);
@@ -306,7 +306,7 @@ public sealed class RelayService
             // 自然一个都不收；文件回落 http 和手动下载是同一个口径。
             if (tick % 2 == 0) StartPull(client, stop);
             if (attempted) failures = ok ? 0 : failures + 1;
-            if (failures >= 3) throw new VpsException("连不上服务器，正在自动重连。");
+            if (failures >= 3) throw new VpsException(L10n.T("连不上服务器，正在自动重连。", "Server unreachable. Reconnecting…"));
             Notify();
             if (!await WaitAsync(2, stop)) return;
             tick++;
@@ -375,7 +375,8 @@ public sealed class RelayService
         if (received.Count == 0) return;
         // 一轮一条提醒：手机连发五张照片，小岛不该闪五次。
         var words = received.Count == 1
-            ? $"收到文件 · {received[0]}" : $"收到 {received.Count} 个文件";
+            ? L10n.T($"收到文件 · {received[0]}", $"Received · {received[0]}")
+            : L10n.T($"收到 {received.Count} 个文件", $"Received {received.Count} files");
         _ui?.BeginInvoke(new Action(() => FilesReceived?.Invoke(words)));
         Notify();
     }

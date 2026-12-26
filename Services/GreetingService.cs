@@ -66,22 +66,22 @@ public sealed class GreetingService
 
     private static readonly Dictionary<string, string[]> EnglishGroups = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["dawn"] = ["Early start, {name}. Take it gently today.", "Quiet morning light — take your time."],
-        ["morning"] = ["Good morning, {name}. Ready for a calm {weekday}?", "Good morning — let's take today one step at a time."],
-        ["noon"] = ["Midday already — remember to pause and eat.", "Good afternoon, {name}. Hope your morning went smoothly."],
-        ["afternoon"] = ["Good afternoon, {name}. Keep a steady pace.", "Afternoon breeze — stay hydrated and take short breaks."],
-        ["dusk"] = ["Golden hour already — wrap up gently.", "Almost evening, {name}. You've done well today."],
-        ["evening"] = ["Good evening, {name}. Time to unwind.", "Quiet evening ahead — enjoy the rest of your day."],
-        ["night"] = ["Late night, {name}. Don't forget to rest.", "It's getting late — take care and get some sleep soon."],
-        ["overdue"] = ["{overdue} overdue task(s) waiting — let's clear one.", "A couple of overdue items are waiting when you're ready."],
-        ["todo"] = ["{count} task(s) on your list today.", "Next up at {nexttime}: {next}."],
-        ["done"] = ["Everything done for today — nice work, {name}.", "All clear for today. Enjoy your free time!"],
-        ["empty"] = ["A clear schedule today — enjoy the calm.", "Nothing scheduled today. Take it easy, {name}."],
-        ["first"] = ["Welcome to Miya Island — nice to meet you!", "Miya Island is ready whenever you need it."],
-        ["back"] = ["Welcome back, {name}!", "Good to see you again."],
-        ["monday"] = ["Happy Monday, {name}. Start soft and steady.", "Fresh week ahead — one thing at a time."],
-        ["friday"] = ["Happy Friday, {name}!", "Almost the weekend — finish strong."],
-        ["weekend"] = ["Happy {weekday}, {name}. Enjoy your weekend!", "Weekend mode — slow down and recharge."]
+        ["dawn"] = ["Early start, {name}.", "Quiet morning ahead."],
+        ["morning"] = ["Good morning, {name}.", "Good morning. Have a calm {weekday}."],
+        ["noon"] = ["Good afternoon, {name}.", "Halfway through {weekday}."],
+        ["afternoon"] = ["Good afternoon, {name}.", "Smooth {weekday} so far."],
+        ["dusk"] = ["Good evening, {name}.", "Wrapping up {weekday}."],
+        ["evening"] = ["Good evening, {name}.", "Quiet evening ahead."],
+        ["night"] = ["It's getting late, {name}.", "Quiet late hours ahead."],
+        ["overdue"] = ["{overdue} overdue {overdue_noun} waiting.", "You have {overdue} overdue {overdue_noun} to clear."],
+        ["todo"] = ["{count} {today_noun} on your list today.", "Next up at {nexttime}: {next}."],
+        ["done"] = ["All done. Nice work, {name}!", "All done. Nice work!"],
+        ["empty"] = ["All clear for today.", "Nothing on your list today, {name}."],
+        ["first"] = ["Welcome to Miya Island.", "Welcome to Miya Island. Glad you're here."],
+        ["back"] = ["Welcome back, {name}!", "Welcome back! Good to see you."],
+        ["monday"] = ["Happy Monday, {name}.", "Fresh week ahead."],
+        ["friday"] = ["Happy Friday, {name}!", "Almost the weekend."],
+        ["weekend"] = ["Happy {weekday}, {name}.", "Enjoy your weekend."]
     };
 
     public GreetingResult Pick(GreetingContext ctx)
@@ -118,7 +118,7 @@ public sealed class GreetingService
         }
         Add(custom, 2);
         if (candidates.Count == 0) Group(GetTimeGroup(now), 1);
-        if (candidates.Count == 0) candidates.Add((L10n.T(FallbackTemplate, "Take it gently today."), 1));
+        if (candidates.Count == 0) candidates.Add((L10n.T(FallbackTemplate, "Good to see you."), 1));
         var recent = ctx.RecentTemplates.TakeLast(8).ToHashSet(StringComparer.Ordinal);
         var fresh = candidates.Where(c => !recent.Contains(c.Template)).ToList();
         if (fresh.Count > 0) candidates = fresh;
@@ -164,6 +164,8 @@ public sealed class GreetingService
         {
             ["count"] = ctx.Summary.TodayCount.ToString(CultureInfo.InvariantCulture),
             ["overdue"] = ctx.Summary.OverdueCount.ToString(CultureInfo.InvariantCulture),
+            ["today_noun"] = ctx.Summary.TodayCount == 1 ? "task" : "tasks",
+            ["overdue_noun"] = ctx.Summary.OverdueCount == 1 ? "task" : "tasks",
             ["weekday"] = weekdays[(int)now.DayOfWeek]
         };
         if (!string.IsNullOrWhiteSpace(ctx.Nickname)) values["name"] = ctx.Nickname!.Trim();
@@ -186,7 +188,7 @@ public sealed class GreetingService
             (summary.NextTime is { } time && !string.IsNullOrWhiteSpace(summary.NextTitle)
                 ? L10n.T($" · 下一件 {TaskTime.Local(time).ToString("HH:mm", CultureInfo.InvariantCulture)} {summary.NextTitle}", $" · Next {TaskTime.Local(time).ToString("HH:mm", CultureInfo.InvariantCulture)} {summary.NextTitle}") : ""),
         "done" => L10n.T($"今天完成了 {summary.DoneTodayCount} 件", $"{summary.DoneTodayCount} completed today"),
-        _ => L10n.T("今天没有安排", "Nothing scheduled today")
+        _ => L10n.T("今天没有安排", "All clear for today")
     };
 
     private sealed class GreetingDocument

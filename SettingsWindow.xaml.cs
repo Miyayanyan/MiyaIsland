@@ -28,14 +28,14 @@ public partial class SettingsWindow : Window
     private readonly System.Windows.Threading.DispatcherTimer _changes = new() { Interval = TimeSpan.FromMilliseconds(120) };
     private static (string Group, int Index, string Name, string Icon, string Hint)[] GetPages() =>
     [
-        (L10n.T("日常", "General"), 0, L10n.T("小岛与启动", "Island & Startup"), "\uE713", L10n.T("语言、收起样式、大小与启动方式", "Language, collapse style, size, and startup")),
+        (L10n.T("日常", "General"), 0, L10n.T("小岛与启动", "Island & Startup"), "\uE713", L10n.T("语言、收起样式、大小与启动方式", "Language, layout, size, and startup")),
         ("", 3, L10n.T("悬浮歌词", "Floating Lyrics"), "\uE8D6", L10n.T("显示与排版", "Display and layout")),
-        ("", 4, L10n.T("任务提醒", "Tasks & Reminders"), "\uE823", L10n.T("提醒时间和已完成任务", "Reminder schedule and completed history")),
+        ("", 4, L10n.T("任务提醒", "Tasks"), "\uE823", L10n.T("提醒时间和已完成任务", "Reminders and completed tasks")),
         ("", 7, L10n.T("VPS 中转", "VPS Relay"), "\uE774", L10n.T("服务器状态、文件中转与剪贴板同步", "Server status, file relay, and clipboard sync")),
-        (L10n.T("个性化", "Personalization"), 1, L10n.T("玻璃与动效", "Glass & Motion"), "\uE790", L10n.T("调节颜色、模糊与折射", "Tint, frost, refraction, and micro-interactions")),
-        ("", 8, L10n.T("音乐可视化", "Music Visualizer"), "\uE7F6", L10n.T("实时频谱动效、配色与参数调节", "Live liquid-glass spectrum themes and tuning")),
-        ("", 6, L10n.T("文字与问候", "Title & Greetings"), "\uE8BD", L10n.T("待机标题、字体与问候语", "Standby title, font, and greetings")),
-        ("", 2, L10n.T("头像与状态灯", "Avatar & Indicator"), "\uE77B", L10n.T("设置头像和指示灯", "Avatar and breathing indicator")),
+        (L10n.T("个性化", "Personalization"), 1, L10n.T("玻璃与动效", "Glass & Motion"), "\uE790", L10n.T("调节颜色、模糊与折射", "Tint, blur, refraction, and interactions")),
+        ("", 8, L10n.T("音乐可视化", "Visualizer"), "\uE7F6", L10n.T("实时频谱动效、配色与参数调节", "Audio-reactive glass themes and tuning")),
+        ("", 6, L10n.T("文字与问候", "Text & Greetings"), "\uE8BD", L10n.T("待机标题、字体与问候语", "Standby title, font, and greetings")),
+        ("", 2, L10n.T("头像与状态灯", "Avatar & Indicator"), "\uE77B", L10n.T("设置头像和指示灯", "Avatar and status indicator")),
         (L10n.T("管理", "Manage"), 5, L10n.T("数据与关于", "Data & About"), "\uE8B7", L10n.T("本地文件、版本与恢复选项", "Local files, updates, and reset options"))
     ];
 
@@ -153,15 +153,15 @@ public partial class SettingsWindow : Window
                     _apply();
                     Dispatcher.InvokeAsync(Refresh);
                 });
-                panel = Section(L10n.T("收起与位置", "Collapse & Position"));
+                panel = Section(L10n.T("收起与位置", "Layout & Position"));
                 Toggle(panel, L10n.T("自动收起", "Auto-Collapse"), _settings.AutoCollapse, v => _settings.AutoCollapse = v,
-                    L10n.T("鼠标移开后收起小岛", "Collapse the island when the pointer leaves"));
+                    L10n.T("鼠标移开后收起小岛", "Collapse when pointer leaves"));
                 Toggle(panel, L10n.T("安静模式", "Quiet Mode"), _settings.QuietMode, v => { _settings.QuietMode = v; Dispatcher.InvokeAsync(Refresh); },
-                    L10n.T("收起为小圆，暂停问候、呼吸和玻璃律动", "Shrink into a minimal orb and pause greetings, breathing, and glass motion"));
+                    L10n.T("收起为小圆，暂停问候、呼吸和玻璃律动", "Shrink to an orb and pause greetings, breathing, and glass motion"));
                 if (!_settings.QuietMode)
                 {
-                    Toggle(panel, L10n.T("顶部居中吸附（刘海模式）", "Top-Center Notch Dock"), _settings.TopEdgeDock, v => { _settings.TopEdgeDock = v; Dispatcher.InvokeAsync(Refresh); },
-                        L10n.T("顶边紧贴屏幕最上方并带平滑倒圆角；也可直接拖到顶边吸附或往下拉脱离", "Fuse cleanly to the top-center bezel with concave shoulders; drag to snap or pull down to detach"));
+                    Toggle(panel, L10n.T("顶部居中吸附（刘海模式）", "Top Dock"), _settings.TopEdgeDock, v => { _settings.TopEdgeDock = v; Dispatcher.InvokeAsync(Refresh); },
+                        L10n.T("顶边紧贴屏幕最上方并带平滑倒圆角；也可直接拖到顶边吸附或往下拉脱离", "Snap to the top-center screen edge with curved shoulders. Drag to dock or pull down to detach."));
                     if (_settings.TopEdgeDock)
                     {
                         var presets = new StackPanel { Orientation = Orientation.Horizontal };
@@ -172,26 +172,26 @@ public partial class SettingsWindow : Window
                         var wideBtn = ActionButton(L10n.T("加长流光", "Wide"), () => { _settings.TopDockWidth = 348; _settings.TopDockHeight = 34; Changed(); Refresh(); });
                         wideBtn.Margin = new Thickness(6, 6, 0, 0);
                         presets.Children.Add(wideBtn);
-                        Row(panel, L10n.T("刘海长度预设", "Notch Length Preset"), presets,
-                            L10n.T("短款只留状态与微光波，加长后自动露出时间", "Compact shows status & bars; Wide reveals the clock automatically"));
-                        Pixels(panel, L10n.T("收起宽度", "Collapsed Width"), (int)TopDockPolicy.MinDockWidth, (int)TopDockPolicy.MaxDockWidth, TopDockPolicy.ClampWidth(_settings.TopDockWidth), v => _settings.TopDockWidth = v);
-                        Pixels(panel, L10n.T("收起高度", "Collapsed Height"), (int)TopDockPolicy.MinDockHeight, (int)TopDockPolicy.MaxDockHeight, TopDockPolicy.ClampHeight(_settings.TopDockHeight), v => _settings.TopDockHeight = v);
-                        Pixels(panel, L10n.T("顶角倒圆角", "Top Shoulder Curve"), (int)TopDockPolicy.MinShoulderRadius, (int)TopDockPolicy.MaxShoulderRadius, TopDockPolicy.ClampShoulder(_settings.TopDockShoulderRadius), v => _settings.TopDockShoulderRadius = v);
+                        Row(panel, L10n.T("刘海长度预设", "Notch Size"), presets,
+                            L10n.T("短款只留状态与微光波，加长后自动露出时间", "Compact shows status and bars; Wide also shows the clock"));
+                        Pixels(panel, L10n.T("收起宽度", "Width"), (int)TopDockPolicy.MinDockWidth, (int)TopDockPolicy.MaxDockWidth, TopDockPolicy.ClampWidth(_settings.TopDockWidth), v => _settings.TopDockWidth = v);
+                        Pixels(panel, L10n.T("收起高度", "Height"), (int)TopDockPolicy.MinDockHeight, (int)TopDockPolicy.MaxDockHeight, TopDockPolicy.ClampHeight(_settings.TopDockHeight), v => _settings.TopDockHeight = v);
+                        Pixels(panel, L10n.T("顶角倒圆角", "Corner Radius"), (int)TopDockPolicy.MinShoulderRadius, (int)TopDockPolicy.MaxShoulderRadius, TopDockPolicy.ClampShoulder(_settings.TopDockShoulderRadius), v => _settings.TopDockShoulderRadius = v);
                     }
                     else
                     {
-                        Choice(panel, L10n.T("收起样式", "Collapsed Style"),
+                        Choice(panel, L10n.T("收起样式", "Collapse Style"),
                             [L10n.T("普通条", "Bar"), L10n.T("小胶囊", "Pill"), L10n.T("小圆", "Orb")],
                             _settings.RestStyle switch { "Pill" => 1, "Orb" => 2, _ => 0 },
                             i => _settings.RestStyle = new[] { "Normal", "Pill", "Orb" }[i]);
                     }
                 }
-                Percent(panel, L10n.T("小岛大小", "Island Scale"), 70, 160, _settings.ScalePercent, v => _settings.ScalePercent = v);
-                Row(panel, L10n.T("屏幕位置", "Screen Position"), ActionButton(L10n.T("重新居中", "Center"), () => ((App)Application.Current).CenterIsland()));
+                Percent(panel, L10n.T("小岛大小", "Island Size"), 70, 160, _settings.ScalePercent, v => _settings.ScalePercent = v);
+                Row(panel, L10n.T("屏幕位置", "Screen Position"), ActionButton(L10n.T("重新居中", "Recenter"), () => ((App)Application.Current).CenterIsland()));
                 panel = Section(L10n.T("启动", "Startup"));
                 BuildAutostart(panel);
                 Toggle(panel, L10n.T("启动时显示小岛", "Show Island on Startup"), _settings.ShowIslandOnStartup, v => _settings.ShowIslandOnStartup = v,
-                    L10n.T("手动打开且未显示歌词时，仍会显示小岛", "Always shown when launched manually without floating lyrics"));
+                    L10n.T("手动打开且未显示歌词时，仍会显示小岛", "Still shown when launched manually without floating lyrics"));
                 break;
             case 1:
                 BuildGlass(Section(L10n.T("玻璃颜色", "Glass Tint")));
@@ -203,7 +203,7 @@ public partial class SettingsWindow : Window
                 panel = Section(L10n.T("状态灯", "Status Indicator"));
                 BuildIndicatorColor(panel);
                 if (_settings.AvatarEnabled && !_settings.QuietMode && _settings.RestStyle != "Orb")
-                    Choice(panel, L10n.T("头像上的样式", "Avatar Indicator Style"),
+                    Choice(panel, L10n.T("头像上的样式", "Indicator Style"),
                         [L10n.T("光环", "Ring"), L10n.T("角标", "Badge")],
                         _settings.BreathingStyle == "Badge" ? 1 : 0,
                         i => _settings.BreathingStyle = i == 1 ? "Badge" : "Ring");
@@ -232,7 +232,7 @@ public partial class SettingsWindow : Window
             case 4:
                 panel = Section(L10n.T("提醒与记录", "Reminders & History"));
                 var time = new TextBox { Text = _settings.DefaultReminderTime, MaxLength = 5, Width = 90 };
-                var warning = Label(L10n.T("请输入有效时间，例如 09:30。已保留上次有效时间。", "Enter a valid time such as 09:30. Previous valid time kept."), "Brush.Ink2");
+                var warning = Label(L10n.T("请输入有效时间，例如 09:30。已保留上次有效时间。", "Enter a valid time (e.g., 09:30). Previous time kept."), "Brush.Ink2");
                 warning.Visibility = Visibility.Collapsed;
                 time.TextChanged += (_, _) =>
                 {
@@ -241,9 +241,9 @@ public partial class SettingsWindow : Window
                     warning.Visibility = ok ? Visibility.Collapsed : Visibility.Visible;
                     if (ok) { _settings.DefaultReminderTime = time.Text; Changed(); }
                 };
-                Row(panel, L10n.T("默认提醒时间", "Default Reminder Time"), time, L10n.T("24 小时制 · HH:mm", "24-hour format · HH:mm"));
+                Row(panel, L10n.T("默认提醒时间", "Default Reminder"), time, L10n.T("24 小时制 · HH:mm", "24-hour format · HH:mm"));
                 panel.Children.Add(warning);
-                Choice(panel, L10n.T("已完成保留天数", "Keep Completed Tasks"),
+                Choice(panel, L10n.T("已完成保留天数", "Keep Completed"),
                     [L10n.T("7 天", "7 Days"), L10n.T("30 天", "30 Days"), L10n.T("90 天", "90 Days"), L10n.T("永久", "Forever")],
                     _settings.CompletedRetentionDays switch { 7 => 0, 90 => 2, 0 => 3, _ => 1 },
                     i => _settings.CompletedRetentionDays = new[] { 7, 30, 90, 0 }[i]);
@@ -251,14 +251,14 @@ public partial class SettingsWindow : Window
             case 5:
                 BuildUpdater(Section($"Miya Island · {UpdateService.Current} Pocket"));
                 panel = Section(L10n.T("本机", "Local"));
-                Row(panel, L10n.T("本地数据", "Local Data"), ActionButton(L10n.T("打开文件夹", "Open Folder"), () => OpenDirectory(System.IO.Path.Combine(
+                Row(panel, L10n.T("本地数据", "Local Data"), ActionButton(L10n.T("打开文件夹", "Open"), () => OpenDirectory(System.IO.Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MiyaIsland"))));
-                Row(panel, L10n.T("手机接收文件", "Received Files"), ActionButton(L10n.T("打开文件夹", "Open Folder"), () => OpenDirectory(TransferView.Inbox)));
-                Row(panel, L10n.T("应用", "Application"), ActionButton(L10n.T("退出程序", "Quit App"), () => ((App)Application.Current).ExitApplication()));
+                Row(panel, L10n.T("手机接收文件", "Received Files"), ActionButton(L10n.T("打开文件夹", "Open"), () => OpenDirectory(TransferView.Inbox)));
+                Row(panel, L10n.T("应用", "Application"), ActionButton(L10n.T("退出程序", "Quit"), () => ((App)Application.Current).ExitApplication()));
                 panel = Section(L10n.T("重置与卸载", "Reset & Uninstall"));
                 Row(panel, L10n.T("恢复所有默认", "Reset All Settings"), ActionButton(L10n.T("重置…", "Reset…"), ResetAll),
-                    L10n.T("包括头像、问候与开机自启动", "Includes avatar, greetings, and autostart"));
-                Row(panel, L10n.T("卸载此副本", "Uninstall This Copy"), ActionButton(L10n.T("卸载小岛…", "Uninstall…"), UninstallPocket, "Button.Danger"),
+                    L10n.T("包括头像、问候与开机自启动", "Includes avatar, greetings, and Launch at Login"));
+                Row(panel, L10n.T("卸载此副本", "Uninstall This Copy"), ActionButton(L10n.T("卸载小岛…", "Uninstall"), UninstallPocket, "Button.Danger"),
                     L10n.T("保留个人设置、任务、VPS 配置和接收文件", "Keeps your settings, tasks, VPS config, and received files"));
                 break;
             case 6:
@@ -289,20 +289,20 @@ public partial class SettingsWindow : Window
         var updater = UpdateService.Shared;
         _updateAction = ActionButton(updater.ButtonText, () => _ = updater.ActAsync((App)Application.Current), "Button.Primary");
         _updateAction.MinWidth = 96;
-        var releasePage = ActionButton(L10n.T("下载页", "Release Page"), () =>
+        var releasePage = ActionButton(L10n.T("下载页", "Releases"), () =>
         {
             try { Process.Start(new ProcessStartInfo(PocketRelease.ReleasesPage) { UseShellExecute = true }); }
             catch { }
         }, "Button.Ghost");
         releasePage.Margin = new Thickness(6, 0, 0, 0);
-        releasePage.ToolTip = L10n.T("在浏览器打开 GitHub 正式版下载页", "Open GitHub Releases page in browser");
+        releasePage.ToolTip = L10n.T("在浏览器打开 GitHub 正式版下载页", "Open GitHub Releases in browser");
         var controls = new StackPanel { Orientation = Orientation.Horizontal };
         controls.Children.Add(_updateAction);
         controls.Children.Add(releasePage);
-        Row(panel, L10n.T("软件更新", "Software Update"), controls);
+        Row(panel, L10n.T("软件更新", "Updates"), controls);
         _updateStatus = Hint("");
         panel.Children.Add(_updateStatus);
-        Toggle(panel, L10n.T("自动检查并下载", "Auto Check & Download"), _settings.AutoUpdate, enabled =>
+        Toggle(panel, L10n.T("自动检查并下载", "Auto-Download Updates"), _settings.AutoUpdate, enabled =>
         {
             _settings.AutoUpdate = enabled;
             if (enabled) updater.Schedule(true);
@@ -399,8 +399,8 @@ public partial class SettingsWindow : Window
         if (app.TransferInUse || UpdateService.Shared.Busy)
         {
             MessageBox.Show(this,
-                L10n.T("请先结束互传或等待更新任务完成。", "Please finish any active file transfer or update first."),
-                L10n.T("暂时无法卸载", "Cannot Uninstall Yet"));
+                L10n.T("请先结束互传或等待更新任务完成。", "Finish any active transfer or update first."),
+                L10n.T("暂时无法卸载", "Cannot Uninstall"));
             return;
         }
         var folder = AppDomain.CurrentDomain.BaseDirectory;
@@ -408,8 +408,8 @@ public partial class SettingsWindow : Window
             L10n.T(
                 "将退出小岛，移除以下目录中与清单一致的程序文件，并取消指向此副本的开机启动项。\n\n" + folder +
                 "\n\n个人设置、头像、任务、VPS 配置和收到的文件都会保留。程序文件优先移入回收站，系统不支持时可能永久删除。\n\n确认卸载？",
-                "Miya Island will exit, remove the app files in this folder matching its manifest, and disable autostart for this copy.\n\n" + folder +
-                "\n\nYour settings, avatar, tasks, VPS config, and received files will be kept. App files are sent to Recycle Bin when supported.\n\nUninstall now?"),
+                "Miya Island will quit, remove its app files from this folder, and disable Launch at Login for this copy.\n\n" + folder +
+                "\n\nYour settings, avatar, tasks, VPS config, and received files will be kept. Removed files go to the Recycle Bin when supported.\n\nUninstall now?"),
             L10n.T("卸载 Miya Island", "Uninstall Miya Island"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
 
         app.PreparingRemoval = true;
@@ -434,8 +434,8 @@ public partial class SettingsWindow : Window
     {
         if (MessageBox.Show(this,
             L10n.T("恢复默认头像、问候和所有偏好，并关闭开机自启动？任务和收到的文件会保留。",
-                   "Reset avatar, greetings, and all preferences to defaults, and disable autostart? Tasks and received files will be kept."),
-            L10n.T("恢复默认设置", "Reset Settings"), MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+                   "Reset avatar, greetings, and all settings to defaults, and disable Launch at Login? Tasks and received files will be kept."),
+            L10n.T("恢复默认设置", "Reset All Settings"), MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
         try
         {
             new AutostartService().Disable();new AvatarService().ResetToDefault();

@@ -19,7 +19,7 @@ internal sealed class UpdateService
     internal bool Busy { get; private set; }
     internal bool Ready => _release != null && _zip != null;
     internal bool Installing { get; private set; }
-    internal string ButtonText => Installing ? L10n.T("准备重启…", "Restarting…") : Busy ? L10n.T("取消", "Cancel") : Ready ? L10n.T("重启更新", "Restart to Update") : L10n.T("检查更新", "Check Updates");
+    internal string ButtonText => Installing ? L10n.T("准备重启…", "Restarting…") : Busy ? L10n.T("取消", "Cancel") : Ready ? L10n.T("重启更新", "Restart to Update") : L10n.T("检查更新", "Check for Updates");
     private PocketRelease? _release;
     private byte[]? _zip;
     private CancellationTokenSource? _cancel;
@@ -64,11 +64,11 @@ internal sealed class UpdateService
         if (Installing || app.PreparingRemoval) return;
         if (Busy) { _userCanceled = true; _cancel?.Cancel(); return; }
         if (_release == null || _zip == null) { await CheckAsync(false); return; }
-        if (app.TransferInUse) { Report(() => L10n.T("新版已就绪，请结束互传后再更新", "Update ready — finish active transfer first")); return; }
+        if (app.TransferInUse) { Report(() => L10n.T("新版已就绪，请结束互传后再更新", "Update ready. Finish any active transfer first.")); return; }
 
         Busy = Installing = true;
         var ver = _release.Version;
-        Report(() => L10n.T($"正在准备 v{ver}，小岛将自动重启…", $"Preparing v{ver} — Miya Island will restart…"));
+        Report(() => L10n.T($"正在准备 v{ver}，小岛将自动重启…", $"Preparing v{ver}. Miya Island will restart…"));
         try
         {
             await PocketInstaller.BeginAsync(_release, _zip, () => app.TransferInUse || app.IsExiting);
@@ -78,8 +78,8 @@ internal sealed class UpdateService
             Busy = Installing = false;
             if (ex is InvalidDataException) { _release = null; _zip = null; }
             Report(ex is InvalidDataException ? () => ex.Message : ex is UnauthorizedAccessException ?
-                () => L10n.T("没有写入权限，请把小岛放到可写文件夹", "No write permission — move Miya Island to a writable folder") :
-                () => L10n.T("暂时无法更新，请检查互传、文件夹权限和磁盘空间", "Unable to update right now. Check transfers, folder permissions, and disk space."));
+                () => L10n.T("没有写入权限，请把小岛放到可写文件夹", "No write permission. Move Miya Island to a writable folder.") :
+                () => L10n.T("暂时无法更新，请检查互传、文件夹权限和磁盘空间", "Unable to update right now. Check active transfers, folder permissions, and disk space."));
             return;
         }
         app.SaveSettings();
@@ -97,12 +97,12 @@ internal sealed class UpdateService
         var dispatcher = System.Windows.Application.Current?.Dispatcher;
         int lastPercent = 0;
         bool downloadingAsset = false;
-        Report(() => L10n.T("正在检查 GitHub 正式版…", "Checking GitHub releases…"));
+        Report(() => L10n.T("正在检查 GitHub 正式版…", "Checking…"));
         try
         {
             var bytes = await PocketRelease.ReadAsync(PocketRelease.Latest, 1024 * 1024, cancel.Token);
             var next = PocketRelease.Parse(Encoding.UTF8.GetString(bytes), Current);
-            if (next == null) { var time = DateTime.Now.ToString("HH:mm"); _status = () => L10n.T($"已是最新版本 · {time} 检查", $"Up to date · checked {time}"); return; }
+            if (next == null) { var time = DateTime.Now.ToString("HH:mm"); _status = () => L10n.T($"已是最新版本 · {time} 检查", $"Up to Date · Checked {time}"); return; }
             downloadingAsset = true;
             var totalMb = next.Size / 1048576.0;
             Report(() => L10n.T($"正在下载 v{next.Version} · 0.0 / {totalMb:0.0} MB", $"Downloading v{next.Version} · 0.0 / {totalMb:0.0} MB"));
@@ -120,9 +120,9 @@ internal sealed class UpdateService
                 {
                     if (!Busy) return;
                     if (progress.Resuming)
-                        Report(() => L10n.T($"网络波动，正在断点续传 v{next.Version} ({pct}%)…", $"Connection paused, resuming v{next.Version} ({pct}%)…"));
+                        Report(() => L10n.T($"网络波动，正在断点续传 v{next.Version} ({pct}%)…", $"Connection Interrupted · Resuming v{next.Version} ({pct}%)…"));
                     else if (progress.Attempt > 1 && progress.Received == 0)
-                        Report(() => L10n.T($"正在重试下载 v{next.Version}（第 {progress.Attempt} 次）…", $"Retrying v{next.Version} (attempt {progress.Attempt})…"));
+                        Report(() => L10n.T($"正在重试下载 v{next.Version}（第 {progress.Attempt} 次）…", $"Retrying v{next.Version} (Attempt {progress.Attempt})…"));
                     else
                     {
                         var tail = speed.Length > 0 ? $" · {speed}" : "";
@@ -140,7 +140,7 @@ internal sealed class UpdateService
             cancel.Token.ThrowIfCancellationRequested();
             _release = next;
             _zip = zip;
-            _status = () => L10n.T($"v{next.Version} 已校验 · 重启后生效", $"v{next.Version} verified · restart to apply");
+            _status = () => L10n.T($"v{next.Version} 已校验 · 重启后生效", $"v{next.Version} verified · Restart to apply");
         }
         catch (OperationCanceledException)
         {
@@ -149,17 +149,17 @@ internal sealed class UpdateService
             else
                 _status = () => L10n.T(
                     downloadingAsset && lastPercent > 0 ? $"下载超时（已完成 {lastPercent}%），可重试或点右侧打开下载页" : "连接 GitHub 超时，可重试或点右侧打开下载页",
-                    downloadingAsset && lastPercent > 0 ? $"Download timed out ({lastPercent}%) — retry or open release page" : "Timed out connecting to GitHub — retry or open release page");
+                    downloadingAsset && lastPercent > 0 ? $"Download timed out ({lastPercent}%). Retry or open Releases." : "Timed out connecting to GitHub. Retry or open Releases.");
         }
         catch (TimeoutException)
         {
             _status = () => L10n.T(
                 downloadingAsset && lastPercent > 0 ? $"下载长时间无响应（已完成 {lastPercent}%），可重试或点右侧打开下载页" : "连接 GitHub 超时，可重试或点右侧打开下载页",
-                downloadingAsset && lastPercent > 0 ? $"Download stalled ({lastPercent}%) — retry or open release page" : "Timed out connecting to GitHub — retry or open release page");
+                downloadingAsset && lastPercent > 0 ? $"Download stalled ({lastPercent}%). Retry or open Releases." : "Timed out connecting to GitHub. Retry or open Releases.");
         }
         catch (InvalidDataException ex) { _status = () => ex.Message; }
-        catch (HttpRequestException) { _status = () => L10n.T("无法获取正式版，请检查 GitHub 连接或点右侧打开下载页", "Couldn't reach GitHub — check connection or open release page"); }
-        catch (Exception) { _status = () => L10n.T("暂时无法检查更新，当前版本可继续使用", "Couldn't check for updates right now"); }
+        catch (HttpRequestException) { _status = () => L10n.T("无法获取正式版，请检查 GitHub 连接或点右侧打开下载页", "Couldn't reach GitHub. Check your connection or open Releases."); }
+        catch (Exception) { _status = () => L10n.T("暂时无法检查更新，当前版本可继续使用", "Couldn't check for updates right now."); }
         finally
         {
             _cancel = null;
