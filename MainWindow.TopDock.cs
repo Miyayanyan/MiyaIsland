@@ -19,6 +19,7 @@ public partial class MainWindow
     private bool _windowSliding;
     private bool _islandDragMoved;
     private bool _dragWasDocked;
+    private bool _dragStartedDocked;
     private bool _dragNearTopSnap;
     private bool _dragStartedFromExpanded;
     private Point _dragScreenOrigin;
@@ -262,7 +263,7 @@ public partial class MainWindow
         _windowSliding = false;
         _islandDragging = true;
         _islandDragMoved = false;
-        _dragWasDocked = IsTopDocked;
+        _dragStartedDocked = _dragWasDocked = IsTopDocked;
         _dragNearTopSnap = false;
         _dragStartedFromExpanded = fromExpanded;
         _liquidPullY = 0;
@@ -308,9 +309,10 @@ public partial class MainWindow
 
         bool alt = Keyboard.Modifiers.HasFlag(ModifierKeys.Alt);
         bool liquid = _appearance.LiquidDragEnabled && _appearance.CanAnimateMicroInteractions();
+        bool allowTopDockSnap = _dragStartedDocked && !_appearance.QuietMode;
 
         var result = TopDockPolicy.EvaluateDrag(
-            rawCenter, rawIslandTop, area, alt, _dragWasDocked, delta.Y, liquid);
+            rawCenter, rawIslandTop, area, alt, _dragWasDocked, delta.Y, liquid, allowTopDockSnap);
 
         if (result.JustDetached)
         {
@@ -323,7 +325,7 @@ public partial class MainWindow
         }
 
         _liquidPullY = result.IsTethered ? result.PullAmount : 0;
-        _dragNearTopSnap = result.NearSnapZone && result.Docked;
+        _dragNearTopSnap = allowTopDockSnap && result.NearSnapZone && result.Docked;
 
         _horizontalCenter = result.CenterX;
         double targetLeft = _horizontalCenter - Width / 2;
@@ -371,10 +373,12 @@ public partial class MainWindow
         bool wasMoved = _islandDragMoved;
         bool wasTethered = _liquidPullY > 0;
         bool snapToTop = _dragNearTopSnap;
+        bool startedDocked = _dragStartedDocked;
         bool fromExpanded = _dragStartedFromExpanded;
         _islandDragMoved = false;
         _liquidPullY = 0;
         _dragNearTopSnap = false;
+        _dragStartedDocked = false;
 
         if (!wasMoved)
         {
@@ -395,7 +399,7 @@ public partial class MainWindow
             return;
         }
 
-        if (wasTethered || snapToTop)
+        if ((wasTethered || snapToTop) && startedDocked && !_appearance.QuietMode)
         {
             bool newlyDocked = !_appearance.TopEdgeDock;
             _appearance.TopEdgeDock = true;
@@ -431,7 +435,7 @@ public partial class MainWindow
         }
         else
         {
-            bool wasDockedBefore = _appearance.TopEdgeDock;
+            bool wasDockedBefore = startedDocked || _appearance.TopEdgeDock;
             _appearance.TopEdgeDock = false;
             if (wasDockedBefore)
             {

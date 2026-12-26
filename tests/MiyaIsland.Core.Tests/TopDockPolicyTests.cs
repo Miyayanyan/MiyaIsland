@@ -59,13 +59,23 @@ public sealed class TopDockPolicyTests
         Assert.False(popped.IsTethered);
         Assert.True(popped.JustDetached);
 
-        // Dragging free near top-center enters magnetic capture zone.
+        // Dragging free near top-center enters magnetic capture zone only when top-dock snap is allowed.
         var snapped = TopDockPolicy.EvaluateDrag(
             rawCenterX: area.Center + 45, rawIslandTop: 18, area,
-            altPressed: false, wasDocked: false, pullDownDelta: 0, liquidDragEnabled: true);
+            altPressed: false, wasDocked: false, pullDownDelta: 0, liquidDragEnabled: true, allowTopDockSnap: true);
         Assert.True(snapped.Docked);
         Assert.True(snapped.NearSnapZone);
         Assert.True(Math.Abs(snapped.CenterX - area.Center) < 30);
+
+        // When Top Dock is turned off (allowTopDockSnap: false), dragging to top-center stays floating.
+        var floatingAtTop = TopDockPolicy.EvaluateDrag(
+            rawCenterX: area.Center, rawIslandTop: 8, area,
+            altPressed: false, wasDocked: false, pullDownDelta: 0, liquidDragEnabled: true, allowTopDockSnap: false);
+        Assert.False(floatingAtTop.Docked);
+        Assert.False(floatingAtTop.IsTethered);
+        Assert.False(floatingAtTop.NearSnapZone);
+        Assert.Equal(area.Center, floatingAtTop.CenterX);
+        Assert.Equal(8, floatingAtTop.IslandTop);
 
         // Holding Alt bypasses both liquid tether and top-center magnetic snap.
         var bypassed = TopDockPolicy.EvaluateDrag(
