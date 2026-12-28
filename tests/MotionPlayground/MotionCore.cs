@@ -38,7 +38,7 @@ internal sealed class Axis
     public void Release(double strength, double seconds)
     {
         Aim(0);
-        V = Math.Max(-30 / seconds, Math.Min(0, V) - 22 * strength / seconds);
+        V = Math.Max(-30 / seconds, Math.Min(0, V) - 19.5 * strength / seconds);
     }
 
     public void Step(double dt, double ms, double damping)

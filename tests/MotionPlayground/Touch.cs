@@ -33,7 +33,7 @@ public partial class Stage
         void Paint()
         {
             if (classic || rim == null) return;
-            double p = silent ? 0 : Math.Max(-.92, Math.Min(1, pressure.X)) * tune.Strain;
+            double p = silent ? 0 : Math.Max(-.82, Math.Min(1, pressure.X)) * tune.Strain;
             double glow = silent ? .055 * light.Target : Unit(light.X) * tune.Light;
             double load = silent ? pressure.Target : Unit(after.X) * tune.Light;
             // The outline widens at the shoulders while shortening vertically.

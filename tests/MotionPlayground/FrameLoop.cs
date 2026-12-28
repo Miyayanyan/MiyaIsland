@@ -10,6 +10,11 @@ internal sealed class FrameLoop
     readonly Stopwatch clock = Stopwatch.StartNew();
     readonly Action<string> report;
     bool running;
+    public bool Running => running;
+    public int Samples { get; private set; }
+    public double SumMs { get; private set; }
+    public double PeakMs { get; private set; }
+    public void ResetCounters() { Samples = 0; SumMs = PeakMs = 0; }
     double last, total, peak;
     int count;
     public FrameLoop(Action<string> report) => this.report = report;
@@ -40,6 +45,9 @@ internal sealed class FrameLoop
         foreach (var update in channels) active |= update(dt);
         double cost = (clock.Elapsed.TotalSeconds - now) * 1000;
         peak = Math.Max(peak, cost);
+        Samples++;
+        SumMs += cost;
+        PeakMs = Math.Max(PeakMs, cost);
         total += cost;
         count++;
         if (!active) Stop();

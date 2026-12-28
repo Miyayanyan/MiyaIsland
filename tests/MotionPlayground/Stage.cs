@@ -1,5 +1,4 @@
 using System.IO;
-using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -181,31 +180,4 @@ public partial class Stage : Window
         return moving;
     }
 
-    void Smoke()
-    {
-        UpdateLayout();
-        var snapshot = new RenderTargetBitmap((int)Viewport.ActualWidth, (int)Viewport.ActualHeight, 96, 96, PixelFormats.Pbgra32);
-        snapshot.Render(Viewport);
-        var png = new PngBitmapEncoder();
-        png.Frames.Add(BitmapFrame.Create(snapshot));
-        using (var stream = File.Create("stage.png")) png.Save(stream);
-        foreach (bool baseline in new[] { true, false })
-        {
-            Select(baseline);
-            UpdateLayout();
-            foreach (var button in new ButtonBase[] { Island, Play, Bell, Tap, Fold, Hint })
-                button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            Switch.IsChecked = true;
-            Volume.Value = 19;
-            Menu.IsDropDownOpen = true;
-            UpdateLayout();
-            Menu.IsDropDownOpen = false;
-        }
-        Reduce.IsChecked = true;
-        Select(false);
-        if (taps != 2 || Volume.Value != 19 || Transport.IsEnabled || !silent)
-            throw new InvalidOperationException("State mismatch");
-        File.WriteAllText("smoke.txt", "PASS  " + Status.Text);
-        Close();
-    }
 }

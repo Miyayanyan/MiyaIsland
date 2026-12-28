@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <!-- Keep generated XAML outside the main WPF project recursive Page glob. -->
+    <PreviewMarkup>../../obj/MiyaMotion/$(Configuration)/</PreviewMarkup>
     <TargetFramework>net48</TargetFramework>
     <UseWPF>true</UseWPF>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
@@ -12,10 +14,11 @@
     <ApplicationManifest>../../app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="Probe/**/*.cs" />
     <Compile Include="../../Controls/IslandText.cs;../../Controls/IslandContent.cs;../../Controls/IconView.cs;../../Controls/InputModality.cs;../../Controls/SpringEase.cs;../../Services/DesktopCompat.cs;../../Services/LiquidGlassEffect.cs;../../Services/LucentProfile.cs;../../Services/GlassPalette.cs;../../Services/Motion.cs" />
     <Original Include="../../Themes/Controls/Buttons.xaml;../../Themes/Controls/Slider.xaml;../../Themes/Controls/Toggle.xaml;../../Themes/Controls/ComboBox.xaml" />
-    <Page Include="@(Original->'$(IntermediateOutputPath)Live%(Filename).xaml')" Link="Theme/%(Filename)%(Extension)" />
-    <Page Include="$(IntermediateOutputPath)Stage.xaml" Link="Stage.xaml" />
+    <Page Include="@(Original->'$(PreviewMarkup)Live%(Filename).xaml')" Link="Theme/%(Filename)%(Extension)" />
+    <Page Include="$(PreviewMarkup)Stage.xaml" Link="Stage.xaml" />
     <Page Include="../../Themes/Tokens.xaml;../../Themes/Icons.xaml;../../Themes/Controls/Focus.xaml;../../Themes/Controls/Buttons.xaml;../../Themes/Controls/Slider.xaml;../../Themes/Controls/Toggle.xaml;../../Themes/Controls/TaskSegment.xaml;../../Themes/Controls/ComboBox.xaml">
       <Link>Theme/%(Filename)%(Extension)</Link>
     </Page>
@@ -23,8 +26,8 @@
     <EmbeddedResource Include="../../Shaders/LiquidGlass.hlsl" LogicalName="MiyaIsland.Shaders.LiquidGlass.hlsl"/>
   </ItemGroup>
   <Target Name="PrepareStage" BeforeTargets="PrepareForBuild">
-    <Copy SourceFiles="Stage.view" DestinationFiles="$(IntermediateOutputPath)Stage.xaml" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="Stage.view" DestinationFiles="$(PreviewMarkup)Stage.xaml" SkipUnchangedFiles="true" />
     <XslTransformation XmlInputPaths="@(Original)" XslInputPath="Live.xslt"
-      OutputPaths="@(Original->'$(IntermediateOutputPath)Live%(Filename).xaml')" />
+      OutputPaths="@(Original->'$(PreviewMarkup)Live%(Filename).xaml')" />
   </Target>
 </Project>

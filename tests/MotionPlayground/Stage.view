@@ -62,7 +62,7 @@
    </DrawingBrush.Drawing>
   </DrawingBrush>
  </Window.Resources>
- <ScrollViewer x:Name="Viewport" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Focusable="False">
+ <ScrollViewer Background="{StaticResource Brush.SettingsBase}" x:Name="Viewport" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Focusable="False">
   <StackPanel Width="900" Margin="26,22">
    <Grid Height="44" Margin="0,0,0,19">
     <StackPanel Orientation="Horizontal">
