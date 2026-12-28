@@ -266,7 +266,7 @@ public partial class MainWindow : Window
     private bool _morphing;
     private void MorphTo(IslandShape target, bool expanding)
     {
-        if (_appearance.ReduceMotion) { SnapIslandShape(); return; }
+        if (_appearance.ReduceMotion || _appearance.QuietMode) { SnapIslandShape(); return; }
         if(expanding)FlashDispersion();
         _shapeFrom = _currentShape;
         _shapeTo = target;
@@ -284,6 +284,8 @@ public partial class MainWindow : Window
         // Start from the currently displayed geometry, including when direction reverses.
         _morphing=true;
         UpdateInteractionPerformancePause();
+        if (TryMotion02(target, expanding)) return;
+        StopMotion02();
         var morphAnim = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(_morphMilliseconds));
         Timeline.SetDesiredFrameRate(morphAnim, 120);
         BeginAnimation(MorphProgressProperty, morphAnim);
@@ -442,6 +444,7 @@ public partial class MainWindow : Window
 
     private void SnapIslandShape()
     {
+        StopMotion02();
         _morphing=false;
         _morphUseSilkScroll = false;
         BeginAnimation(MorphProgressProperty, null);
@@ -642,7 +645,7 @@ public partial class MainWindow : Window
         var changed = panel.Visibility != Visibility.Visible;
         foreach (var tab in new UIElement[] { MusicPanel, ReminderPanel, TransferPanel })
             tab.Visibility = tab == panel ? Visibility.Visible : Visibility.Collapsed;
-        if (changed) Motion.Reveal(panel, _appearance.ReduceMotion);
+        if (changed) Motion.Reveal(panel, _appearance.ReduceMotion || _appearance.QuietMode);
         UpdateNavigation(panel);
         if (panel == TransferPanel) TransferSurface.Visit();
         UpdateVisualizers();
@@ -941,6 +944,8 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        StopMotion02();
+        _navMotion?.Dispose();
         TransferSurface.CloseTransfer();
         _music.StateChanged -= RenderMusic;
         _reminderTimer.Stop();

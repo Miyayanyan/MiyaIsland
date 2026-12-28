@@ -138,9 +138,9 @@ public partial class SettingsWindow : Window
             row.Button.SetResourceReference(Control.ForegroundProperty, selected ? "Brush.Lyric" : "Brush.Ink2");
             row.Plate.BeginAnimation(OpacityProperty, null);
             row.Plate.Opacity = selected ? 1 : 0;
-            if (selected && switching && IsLoaded && !_settings.ReduceMotion) Motion.Reveal(row.Plate, false);
+            if (selected && switching && IsLoaded && !_settings.ReduceMotion && !_settings.QuietMode) Motion.Reveal(row.Plate, false);
         }
-        if (switching && IsLoaded) Motion.Reveal(Page, _settings.ReduceMotion);
+        if (switching && IsLoaded) Motion.Reveal(Page, _settings.ReduceMotion || _settings.QuietMode);
         StackPanel panel;
         switch(index)
         {

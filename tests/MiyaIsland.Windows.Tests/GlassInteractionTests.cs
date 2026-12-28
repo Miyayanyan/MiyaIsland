@@ -30,10 +30,11 @@ public class GlassInteractionTests
             {
                 app=new TestApp();foreach(var name in new[]{"Tokens","Icons","Controls"})app.Resources.MergedDictionaries.Add(new ResourceDictionary {Source=new Uri("/MiyaIsland;component/Themes/"+name+".xaml",UriKind.Relative)});
                 using var music=new MusicSession();var prefs=new AppearanceSettings {Title="Home",Nickname="Miya",AutoCollapse=false,BreathingEnabled=false};
-                SetApp(app,"_appearance",prefs);SetApp(app,"_settings",new AppearanceSettingsService(data));
+                MiyaMotion.Host.Settings=prefs;SetApp(app,"_appearance",prefs);SetApp(app,"_settings",new AppearanceSettingsService(data));
                 island=new MainWindow(music,prefs,data,false);SetApp(app,"_island",island);island.Show();island.Left=island.Top=-20000;
                 lyrics=new FloatingLyricsWindow(null,null,false,music,null,prefs);SetApp(app,"_lyrics",lyrics);lyrics.Show();lyrics.Left=lyrics.Top=-20000;
                 Step("windows shown");
+                CheckMotion02(island,prefs);
                 // IslandText visual-tree tests need this Application thread:
                 // template StaticResources resolve through Application.Resources.
                 new IslandControlTextTests().ButtonStringsAreIslandTextInEveryStyleAndIconsAreUntouched();
@@ -350,5 +351,46 @@ public class GlassInteractionTests
     private static object? Field(object target,string name)=>target.GetType().GetField(name,BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(target);
     private static void SetApp(App app,string name,object value)=>typeof(App).GetField(name,BindingFlags.Instance|BindingFlags.NonPublic)!.SetValue(app,value);
     private static void Call(object target,string name,params object[] args)=>target.GetType().GetMethod(name,BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(target,args);
+    private sealed class ProbeButton : Button
+    {
+        public void Press(bool down) => IsPressed = down;
+    }
+
+    private static void CheckMotion02(MainWindow island,AppearanceSettings prefs)
+    {
+        var stage=new Window {Width=320,Height=220,ShowInTaskbar=false,Left=-20000,Top=-20000};
+        var button=new ProbeButton {Content="Glass",Style=(Style)island.FindResource("Button.Glass")};
+        var toggle=new CheckBox {Style=(Style)island.FindResource("ToggleSwitch")};
+        var slider=new Slider {Maximum=100};
+        var menu=new ComboBox {ItemsSource=new[]{"One","Two","Three"}};
+        stage.Content=new StackPanel {Children={button,toggle,slider,menu}};
+        try
+        {
+            stage.Show();Pump(70);
+            var root=(Grid)button.Template.FindName("Root",button);
+            var glass=Assert.Single(root.Children.OfType<MiyaMotion.LiquidSurface>());
+            var thumb=(System.Windows.Controls.Primitives.Thumb)slider.Template.FindName("SliderThumb",slider);
+            thumb.RaiseEvent(new System.Windows.Controls.Primitives.DragStartedEventArgs(0,0));
+            for(int i=0;i<12;i++)
+            {
+                button.Press(i%2==0);toggle.IsChecked=i%2==0;
+                slider.Value=i%2==0?90:10;
+                Assert.Equal(i%2==0?90d:10d,slider.Value);
+                stage.Width=320+i;Pump(18);
+            }
+            thumb.RaiseEvent(new System.Windows.Controls.Primitives.DragCompletedEventArgs(0,0,true));
+            menu.IsDropDownOpen=true;Pump(40);menu.IsDropDownOpen=false;
+            prefs.ReduceMotion=true;toggle.IsChecked=true;Pump(100);
+            Assert.Equal(1d,((Border)toggle.Template.FindName("OnTrack",toggle)).Opacity);
+            Assert.Equal(0d,glass.Shape.Top);
+            prefs.ReduceMotion=false;
+            Call(island,"Expand");Pump(75);Call(island,"Collapse");Pump(35);
+            Call(island,"Expand");Pump(75);Call(island,"Collapse");Pump(950);
+            Assert.Equal(210d,((Grid)island.FindName("IslandHost")).Width);
+            Assert.False((bool)Field(island,"_morphing")!);
+        }
+        finally {stage.Close();prefs.ReduceMotion=false;}
+    }
+
     private static void Pump(int ms){var frame=new DispatcherFrame();var timer=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(ms)};timer.Tick+=(_,_)=>{timer.Stop();frame.Continue=false;};timer.Start();Dispatcher.PushFrame(frame);}
 }

@@ -16,7 +16,7 @@ public partial class MainWindow
         double hostWidth = IsTopDocked ? notchGeo.TotalWidth : _currentShape.Width;
         var x = (CanvasWidth - hostWidth) / 2;
         var interactive = _appearance.LiquidRefraction && !_appearance.ReduceMotion && !_appearance.QuietMode;
-        var motion = interactive && _morphing ? Math.Sin(Math.PI * DesktopCompat.Clamp(MorphProgress, 0, 1)) : 0;
+        var motion = interactive && _bodyClock?.Running == true ? _bodyOptics.X : interactive && _morphing ? Math.Sin(Math.PI * DesktopCompat.Clamp(MorphProgress, 0, 1)) : 0;
         var lucent = ConfigureLucent(_backdrop.Enabled && _appearance.LiquidRefraction && _appearance.LucentGlass,
             interactive, motion);
         _backdrop.SetLucentBlur(_appearance.BlurStrength, lucent, _appearance.GlassQuality);
