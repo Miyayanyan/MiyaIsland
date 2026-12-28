@@ -76,3 +76,4 @@ for (int pass = 0; pass < 6; pass++)
     timer.Stop();
     if (pass > 0) Console.WriteLine($"40 axes, us/frame {timer.Elapsed.TotalMilliseconds / 100:F3}, allocated {allocated} B");
 }
+LiquidChecks.Run();

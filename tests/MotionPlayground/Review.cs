@@ -60,7 +60,8 @@ public partial class Stage
                     {
                         void Place(FrameworkElement item, Rect crop, Rect target)
                         {
-                            var brush = new VisualBrush(item) { ViewboxUnits = BrushMappingMode.Absolute,
+                            crop.Offset((Vector)item.TranslatePoint(new Point(), Viewport));
+                            var brush = new VisualBrush(Viewport) { ViewboxUnits = BrushMappingMode.Absolute,
                                 Viewbox = crop, Stretch = System.Windows.Media.Stretch.Fill };
                             draw.DrawRectangle(brush, null, target);
                         }

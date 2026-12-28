@@ -12,19 +12,14 @@ internal static class ContourDrawing
     const double K = .552284749831;
     public static void Write(this StreamGeometry path, in Outline s, bool roundEnds = false)
     {
+        if (roundEnds) { Drop(path, s); return; }
         double xl = s.LeftTop, xr = s.RightTop, bl = s.LeftBottom, br = s.RightBottom;
         double tl = s.TopLeft, tr = s.TopRight, dl = s.BottomLeft, dr = s.BottomRight;
         double l = s.RadiusLeft, r = s.RadiusRight;
-        double lt = roundEnds ? (dl - tl) * .5 : s.RoundTop;
-        double rt = roundEnds ? (dr - tr) * .5 : s.RoundTop;
-        double lb = roundEnds ? lt : s.RoundBottom;
-        double rb = roundEnds ? rt : s.RoundBottom;
-        double topSpan = (xr - r - xl - l) / 3;
-        double bottomSpan = (br - r - bl - l) / 3;
+        double lt = s.RoundTop, rt = s.RoundTop, lb = s.RoundBottom, rb = s.RoundBottom;
         using var line = path.Open();
         line.BeginFigure(new Point(xl + l, tl), true, true);
-        line.BezierTo(new Point(xl + l + topSpan, tl + s.BowTop),
-            new Point(xr - r - topSpan, tr + s.BowTop), new Point(xr - r, tr), true, true);
+        Edge(line, xl + l, tl, xr - r, tr, s.BowTop);
         line.BezierTo(new Point(xr - r * (1 - K), tr), new Point(xr, tr + rt * (1 - K)),
             new Point(xr, tr + rt), true, true);
         double rightSpan = (dr - rb - tr - rt) / 3;
@@ -32,8 +27,7 @@ internal static class ContourDrawing
             new Point(br, dr - rb), true, true);
         line.BezierTo(new Point(br, dr - rb * (1 - K)), new Point(br - r * (1 - K), dr),
             new Point(br - r, dr), true, true);
-        line.BezierTo(new Point(br - r - bottomSpan, dr + s.BowBottom),
-            new Point(bl + l + bottomSpan, dl + s.BowBottom), new Point(bl + l, dl), true, true);
+        Edge(line, br - r, dr, bl + l, dl, s.BowBottom);
         line.BezierTo(new Point(bl + l * (1 - K), dl), new Point(bl, dl - lb * (1 - K)),
             new Point(bl, dl - lb), true, true);
         double leftSpan = (dl - lb - tl - lt) / 3;
@@ -41,6 +35,36 @@ internal static class ContourDrawing
             new Point(xl, tl + lt), true, true);
         line.BezierTo(new Point(xl, tl + lt * (1 - K)), new Point(xl + l * (1 - K), tl),
             new Point(xl + l, tl), true, true);
+    }
+
+    static void Edge(StreamGeometryContext line, double x0, double y0, double x1, double y1, double bow)
+    {
+        // Horizontal tangents at both end caps. The midpoint keeps the local
+        // slope of the tapered edge, even while its centre bends under load.
+        double h = (x1 - x0) / 6;
+        double m = (x0 + x1) / 2, y = (y0 + y1) / 2 + .75 * bow;
+        double slope = (y1 - y0) / 4;
+        line.BezierTo(new Point(x0 + h, y0), new Point(m - h, y - slope), new Point(m, y), true, true);
+        line.BezierTo(new Point(m + h, y + slope), new Point(x1 - h, y1), new Point(x1, y1), true, true);
+    }
+
+    static void Drop(StreamGeometry path, in Outline s)
+    {
+        // Use one summit for the small knob, rather than trying to squeeze a
+        // straight rail between two touching circular caps.
+        double a = s.Left, b = s.Right;
+        double t = (s.TopLeft + s.TopRight) / 2, d = (s.BottomLeft + s.BottomRight) / 2;
+        double y = (t + d) / 2;
+        double bias = Dynamics.Signed((s.TopLeft - s.TopRight) / (d - t) * 4.2);
+        double x = (a + b) / 2 + (b - a) * .16 * bias;
+        double l = K * (x - a), r = K * (b - x);
+        double yl = K * (y - t) * (1 - .37 * bias), yr = K * (y - t) * (1 + .37 * bias);
+        using var line = path.Open();
+        line.BeginFigure(new Point(x,t), true, true);
+        line.BezierTo(new Point(x+r,t), new Point(b,y-yr), new Point(b,y), true, true);
+        line.BezierTo(new Point(b,y+yr), new Point(x+r,d), new Point(x,d), true, true);
+        line.BezierTo(new Point(x-l,d), new Point(a,y+yl), new Point(a,y), true, true);
+        line.BezierTo(new Point(a,y-yl), new Point(x-l,t), new Point(x,t), true, true);
     }
 }
 

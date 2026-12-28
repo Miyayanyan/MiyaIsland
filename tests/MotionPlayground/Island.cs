@@ -123,6 +123,14 @@ public partial class Stage
         Arrow.Data = (Geometry)FindResource(!Kinetic && opening ? "Icon.ChevronUp" : "Icon.ChevronDown");
         Island.Template = (ControlTemplate)FindResource(Kinetic ? "GlassHit" : "Bare");
         LensClip.Clip = Kinetic ? liquidContour : contour;
+        // Mask only the painted row as the glass passes it. Its actual buttons
+        // and keyboard focus are live immediately, even on a rapid reversal.
+        Transport.OpacityMask = Kinetic ? new DrawingBrush(new GeometryDrawing(Brushes.White, null, liquidContour))
+        {
+            ViewboxUnits = BrushMappingMode.Absolute,
+            Viewbox = new Rect(Transport.TranslatePoint(new Point(), Scene), Transport.RenderSize),
+            Stretch = System.Windows.Media.Stretch.Fill
+        } : null;
         Rim.Visibility = Kinetic ? Visibility.Hidden : Visibility.Visible;
         shade!.Visibility = lip!.Visibility = Kinetic ? Visibility.Visible : Visibility.Hidden;
         reflection.Opacity = 0;

@@ -22,6 +22,14 @@ internal readonly struct Outline
             double tilt = 0, double taper = 0, double flare = 0, double lean = 0,
             double bowT = 0, double bowB = 0)
     {
+        // In a capsule the top and bottom corners meet. As the seam opens,
+        // ease the lateral difference in quadratically so the side tangent
+        // cannot turn into a horizontal spike when the vertical span is tiny.
+        double seam = Math.Max(0, b - t - 2 * Math.Abs(taper) - ryT - ryB);
+        double span = 3.8 * (Math.Abs(flare) + Math.Abs(lean)) + 2;
+        double weight = seam * seam / (seam * seam + span * span);
+        flare *= weight;
+        lean *= weight;
         LeftTop = l + flare + lean;
         LeftBottom = l - flare - lean;
         RightTop = r - flare + lean;
