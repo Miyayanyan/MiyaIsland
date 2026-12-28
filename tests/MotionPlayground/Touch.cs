@@ -27,11 +27,38 @@ public partial class Stage
         var squeeze = new ScaleTransform();
         var shadowShift = new TranslateTransform();
         var shine = new RadialGradientBrush(Colors.White, Colors.Transparent) { RadiusX = .68, RadiusY = .94 };
-        Border? rim = null;
+        Border? rim = null, shadow = null;
+        var contact = new Contact();
+        var glyph = new TranslateTransform();
+        LiquidSurface? surface = null;
         bool dirty = false;
+        refresh.Add(() => dirty = true);
+
+        void PaintContact()
+        {
+            if (surface == null) return;
+            double u = 2 * x.X - 1, v = 2 * y.X - 1;
+            var shell = Outline.Button(button.ActualWidth, button.ActualHeight, u, v, contact, icon, tune);
+            var flow = contact.Flow;
+            double gain = tune.Material;
+            double depth = Unit(contact.Depth);
+            double hover = Unit(light.X);
+            double reaction = gain * (.58 * depth + .42 * flow.Energy);
+            surface.Paint(shell, .5 + .42 * u, .32 + .28 * v + .22 * reaction,
+                .13 * hover * tune.Light + .21 * reaction,
+                (icon ? .068 : .16) + .23 * hover * tune.Light + .31 * reaction,
+                -u * gain * (.47 * hover + .73 * depth),
+                2.25 - 1.83 * Unit(depth * gain) - .48 * flow.Tail * gain,
+                icon || button == Fold ? .085 * hover : .2 - .09 * Unit(depth * gain));
+            if (!icon) return;
+            // Icon art has its own translation only. Text has no transform.
+            glyph.X = tune.Flex * u * (.58 * hover + .52 * depth);
+            glyph.Y = tune.Flex * (.48 * v * hover + .94 * contact.Pressure - .67 * flow.Tail);
+        }
 
         void Paint()
         {
+            if (Kinetic) { PaintContact(); return; }
             if (classic || rim == null) return;
             double p = silent ? 0 : Math.Max(-.82, Math.Min(1, pressure.X)) * tune.Strain;
             double glow = silent ? .055 * light.Target : Unit(light.X) * tune.Light;
@@ -49,11 +76,29 @@ public partial class Stage
         setup.Add(() =>
         {
             Apply(button, icon ? "Button.Icon" : button == Fold ? "Button.Ghost" : "Button.Glass");
+            dirty = false;
+            surface = null;
+            contact.Reset(button.IsPressed);
             pressure.Snap(0);
             after.Snap(0);
+            x.Snap(.5);
+            y.Snap(.5);
             light.Snap(button.IsMouseOver ? 1 : 0);
             if (classic) { rim = null; return; }
             var layer = Part<Border>(button, "BackgroundLayer");
+            if (shadow != null) shadow.Opacity = Kinetic ? 0 : .16;
+            if (Kinetic)
+            {
+                surface = new LiquidSurface(button.Background);
+                Overlay(Part<Grid>(button, "Root"), layer, surface);
+                if (icon && button.Content is FrameworkElement graphic)
+                {
+                    graphic.RenderTransform = glyph;
+                    detach.Add(() => graphic.ClearValue(RenderTransformProperty));
+                }
+                PaintContact();
+                return;
+            }
             if (layer.RenderTransform != squeeze)
             {
                 layer.RenderTransform = squeeze;
@@ -63,7 +108,7 @@ public partial class Stage
                     CornerRadius = layer.CornerRadius, IsHitTestVisible = false };
                 stack.Children.Add(rim);
                 if (!icon && button != Fold)
-                    Part<Grid>(button, "Root").Children.Insert(0, new Border { CornerRadius = layer.CornerRadius,
+                    Part<Grid>(button, "Root").Children.Insert(0, shadow = new Border { CornerRadius = layer.CornerRadius,
                         Background = Brushes.Black, Opacity = .16, RenderTransform = shadowShift, IsHitTestVisible = false });
             }
             Paint();
@@ -77,13 +122,25 @@ public partial class Stage
             .AddValueChanged(button, (_, _) =>
             {
                 if (classic) return;
+                if (Kinetic)
+                {
+                    contact.Set(button.IsPressed);
+                    Refresh();
+                    return;
+                }
                 if (button.IsPressed) pressure.Aim(1);
                 else pressure.Release(tune.Rebound, Release * tune.Time / 1000);
                 after.Aim(button.IsPressed ? 1 : 0);
                 Refresh();
             });
+        button.SizeChanged += (_, _) => { if (Kinetic) PaintContact(); };
         button.MouseEnter += (_, _) => { light.Aim(1); Refresh(); };
-        button.MouseLeave += (_, _) => { light.Aim(0); Refresh(); };
+        button.MouseLeave += (_, _) =>
+        {
+            light.Aim(0);
+            if (Kinetic) { x.Aim(.5); y.Aim(.5); }
+            Refresh();
+        };
         button.MouseMove += (_, e) =>
         {
             if (!Live) return;
@@ -95,12 +152,34 @@ public partial class Stage
         frames.Add(dt =>
         {
             if (!Live || !dirty) return false;
+            if (Kinetic)
+            {
+                contact.Step(dt, tune, icon);
+                dirty = contact.Active | Advance(light, dt, Glyph, 1)
+                    | Advance(x, dt, 104, 1) | Advance(y, dt, 104, 1);
+                PaintContact();
+                return dirty;
+            }
             int duration = button.IsPressed ? Press : icon ? Glyph : Release;
             dirty = Advance(pressure, dt, duration, button.IsPressed ? 1 : tune.Damping)
                 | Advance(light, dt, Glyph, 1) | Advance(after, dt, duration + Follow, 1)
                 | Advance(x, dt, 112, 1) | Advance(y, dt, 112, 1);
             Paint();
             return dirty;
+        });
+    }
+
+    // Keep the native visual arranged for pointer capture, tab order and focus
+    // adorners. The overlay is never a hit target, including outside its bounds.
+    void Overlay(Panel parent, FrameworkElement native, FrameworkElement art)
+    {
+        var opacity = native.Opacity;
+        native.Opacity = 0;
+        parent.Children.Insert(parent.Children.IndexOf(native), art);
+        detach.Add(() =>
+        {
+            parent.Children.Remove(art);
+            native.Opacity = opacity;
         });
     }
 
@@ -112,113 +191,4 @@ public partial class Stage
         return group;
     }
 
-    void ConnectSelectors()
-    {
-        var position = new Axis();
-        var pigment = new Axis();
-        var segment = new Axis();
-        var drag = new Axis();
-        var rail = new TranslateTransform();
-        var travel = new TranslateTransform();
-        var thumb = new ScaleTransform();
-        var knob = new ScaleTransform();
-        var pill = new ScaleTransform();
-        Stretch(Pill, pill, travel);
-        Border? fill = null;
-        var tabs = Segments.Children.Cast<ToggleButton>().ToArray();
-        void Paint()
-        {
-            if (classic || fill == null) return;
-            double stretch = Unit(Math.Abs(position.V) * tune.Time / 14) * tune.Strain;
-            rail.X = position.X * 16;
-            thumb.ScaleX = 1 + .19 * stretch;
-            thumb.ScaleY = 1 - .083 * stretch;
-            fill.Opacity = Unit(pigment.X);
-            travel.X = segment.X * 80;
-            double speed = Unit(Math.Abs(segment.V) * tune.Time / 14) * tune.Strain;
-            pill.ScaleX = 1 + .145 * speed;
-            pill.ScaleY = 1 - .048 * speed;
-            knob.ScaleX = 1 + .135 * drag.X * tune.Strain;
-            knob.ScaleY = 1 - .066 * drag.X * tune.Strain;
-        }
-        void Changed()
-        {
-            if (Live) frames.Wake();
-            else if (silent)
-            {
-                position.Snap(position.Target);
-                pigment.Snap(pigment.Target);
-                segment.Snap(segment.Target);
-                drag.Snap(0);
-                Paint();
-            }
-        }
-        void ToggleChanged(object? sender, RoutedEventArgs e)
-        {
-            position.Aim(Switch.IsChecked == true ? 1 : 0);
-            pigment.Aim(position.Target);
-            Changed();
-        }
-        Switch.Checked += ToggleChanged;
-        Switch.Unchecked += ToggleChanged;
-        void Choose(int index)
-        {
-            for (int i = 0; i < tabs.Length; i++) tabs[i].IsChecked = i == index;
-            segment.Aim(index);
-            Changed();
-        }
-        for (int i = 0; i < tabs.Length; i++)
-        {
-            int index = i;
-            tabs[i].Click += (_, _) => Choose(index);
-            tabs[i].KeyDown += (_, e) =>
-            {
-                if (e.Key != Key.Left && e.Key != Key.Right) return;
-                int next = (index + (e.Key == Key.Left ? 2 : 1)) % 3;
-                Choose(next);
-                tabs[next].Focus();
-                e.Handled = true;
-            };
-        }
-        VolumeReadout.Text = $"{Volume.Value:0} %";
-        Volume.ValueChanged += (_, _) => VolumeReadout.Text = $"{Volume.Value:0} %";
-        // Track.Value and the native Thumb keep full control of pointer capture.
-        Volume.AddHandler(Thumb.DragStartedEvent, new DragStartedEventHandler((_, _) =>
-        {
-            if (Live) { drag.Aim(1); frames.Wake(); }
-        }), true);
-        Volume.AddHandler(Thumb.DragCompletedEvent, new DragCompletedEventHandler((_, _) =>
-        {
-            if (Live) { drag.Release(.57 * tune.Rebound, Release * tune.Time / 1000); frames.Wake(); }
-        }), true);
-        setup.Add(() =>
-        {
-            Apply(Switch, "ToggleSwitch");
-            Apply(Volume, typeof(Slider));
-            Pill.Visibility = classic ? Visibility.Hidden : Visibility.Visible;
-            foreach (var tab in tabs)
-                if (classic) tab.ClearValue(TemplateProperty);
-                else tab.Template = (ControlTemplate)FindResource("Bare");
-            if (classic) return;
-            fill = Part<Border>(Switch, "OnTrack");
-            Stretch(Part<Grid>(Switch, "SwitchThumb"), thumb, rail);
-            var inner = Part<Thumb>(Volume, "SliderThumb");
-            inner.ApplyTemplate();
-            Part<Grid>(inner, "Knob").RenderTransform = knob;
-            position.Snap(Switch.IsChecked == true ? 1 : 0);
-            pigment.Snap(position.X);
-            segment.Snap(segment.Target);
-            drag.Snap(0);
-            Paint();
-        });
-        frames.Add(dt =>
-        {
-            if (!Live) return false;
-            double damping = Math.Max(.78, tune.Damping + .1 * (1 - tune.Rebound));
-            bool active = Advance(position, dt, Toggle, damping) | Advance(pigment, dt, Toggle + Follow, 1)
-                | Advance(segment, dt, Segment, damping) | Advance(drag, dt, drag.Target == 1 ? Drag : Release);
-            Paint();
-            return active;
-        });
-    }
 }

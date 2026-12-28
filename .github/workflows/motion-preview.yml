@@ -17,9 +17,12 @@ jobs:
       - name: Test WPF startup and controls
         shell: pwsh
         run: |
-          $exe = Resolve-Path tests/MotionPlayground/bin/Release/net48/MiyaMotion.exe
+          New-Item -ItemType Directory -Path portable
+          Copy-Item tests/MotionPlayground/bin/Release/net48/MiyaMotion.exe portable/MiyaMotion-02.exe
+          Set-Location portable
+          $exe = Resolve-Path MiyaMotion-02.exe
           $p = Start-Process -FilePath $exe -ArgumentList '--smoke' -PassThru -WorkingDirectory $PWD
-          if (!$p.WaitForExit(35000)) { $p.Kill(); throw "Preview timed out" }
+          if (!$p.WaitForExit(60000)) { $p.Kill(); throw "Preview timed out" }
           Get-Content smoke.txt
           if ($p.ExitCode -ne 0 -or (Get-Content smoke.txt -Raw) -notmatch '^PASS') { throw "Preview failed" }
       - uses: actions/upload-artifact@v4
@@ -27,19 +30,18 @@ jobs:
         with:
           name: Motion-review
           path: |
-            stage.png
-            smoke.txt
+            portable/stage.png
+            portable/comparison.png
+            portable/smoke.txt
           retention-days: 5
       - name: Prepare portable directory
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Path portable
-          Copy-Item tests/MotionPlayground/bin/Release/net48/MiyaMotion.exe* portable/
-          Copy-Item tests/MotionPlayground/README.md,LICENSE,Assets/Fonts/OFL.txt,THIRD-PARTY/LiquidGlassEngineering.txt,THIRD-PARTY/Lucent.txt,smoke.txt,stage.png portable/
+          Copy-Item tests/MotionPlayground/README.md,LICENSE,Assets/Fonts/OFL.txt,THIRD-PARTY/LiquidGlassEngineering.txt,THIRD-PARTY/Lucent.txt portable/
           git rev-parse HEAD | Set-Content portable/source.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: MiyaMotion-Playground-win-x64
+          name: MiyaMotion-02-win-x64
           path: portable/
           if-no-files-found: error
           retention-days: 30

@@ -14,7 +14,14 @@ internal sealed class FrameLoop
     public int Samples { get; private set; }
     public double SumMs { get; private set; }
     public double PeakMs { get; private set; }
-    public void ResetCounters() { Samples = 0; SumMs = PeakMs = 0; }
+    // Only the opt-in Windows check records individual samples.
+    public List<double>? Timing { get; private set; }
+    public void ResetCounters()
+    {
+        Samples = 0;
+        SumMs = PeakMs = 0;
+        Timing = new List<double>(512);
+    }
     double last, total, peak;
     int count;
     public FrameLoop(Action<string> report) => this.report = report;
@@ -35,15 +42,22 @@ internal sealed class FrameLoop
         running = false;
     }
 
+    public bool Update(double dt)
+    {
+        bool active = false;
+        foreach (var update in channels) active |= update(dt);
+        return active;
+    }
+
     void Render(object? sender, EventArgs args)
     {
         double now = clock.Elapsed.TotalSeconds;
         double dt = now - last;
         if (dt < .001) return;
         last = now;
-        bool active = false;
-        foreach (var update in channels) active |= update(dt);
+        bool active = Update(dt);
         double cost = (clock.Elapsed.TotalSeconds - now) * 1000;
+        Timing?.Add(cost);
         peak = Math.Max(peak, cost);
         Samples++;
         SumMs += cost;

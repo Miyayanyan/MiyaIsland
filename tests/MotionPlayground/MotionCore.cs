@@ -3,6 +3,10 @@ namespace MiyaMotion;
 internal sealed class Tokens
 {
     public double Time = 1, Damping = .88, Strain = 1, Rebound = 1, Stagger = 40, Light = 1;
+    // Motion 02 controls are independent from the six shared Motion 01 controls.
+    public double Dynamic = 1, Sensitivity = 1, Inertia = 1, Coupling = 1;
+    public double Flex => Math.Min(1.65, Dynamic * Strain);
+    public double Material => Math.Min(1.85, Coupling * Light);
     public const int Press = 84, Release = 178, Glyph = 144, Toggle = 205, Segment = 238,
         Drag = 77, MenuTime = 254, Row = 254, Card = 266, Exit = 155, Expand = 445, Fold = 362,
         Follow = 38, MaxDelay = 150, Travel = 7;
