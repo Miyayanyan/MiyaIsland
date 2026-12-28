@@ -20,17 +20,17 @@ public partial class MainWindow
     // Keep the host, mouse capture and snap coordinates fixed until release.
     private void PressHeader02()
     {
-        if (!IslandHost.IsMouseCaptured || IsTopDocked || _morphing || _currentShape != CollapsedShape ||
+        if (!IslandHost.IsMouseCaptured || IsTopDocked || _morphing || _barResizing || _currentShape != NormalBarShape ||
             !_appearance.CanAnimateMicroInteractions()) return;
         _restClip = IslandBorder.Clip;
-        _bodyBias.Aim(Dynamics.Signed(2 * System.Windows.Input.Mouse.GetPosition(IslandHost).X / CollapsedWidth - 1));
+        _bodyBias.Aim(Dynamics.Signed(2 * System.Windows.Input.Mouse.GetPosition(IslandHost).X / NormalBarWidth - 1));
         _bodyContact.Set(true);
         _pressClock.Wake();
     }
 
     private bool AdvanceHeader02(double dt)
     {
-        if (!IslandHost.IsMouseCaptured || _islandDragMoved || IsTopDocked || !_appearance.CanAnimateMicroInteractions())
+        if (!IslandHost.IsMouseCaptured || _islandDragMoved || _barResizing || IsTopDocked || !_appearance.CanAnimateMicroInteractions())
         {
             ReleaseHeader02();
             return false;
@@ -38,9 +38,9 @@ public partial class MainWindow
         _bodyContact.Step(dt, Host.tune);
         _bodyBias.Step(dt, 92, 1);
         var shape = Outline.Island(0, default, _bodyBias.X, _bodyContact, Host.tune,
-            CollapsedWidth, CollapsedHeight, CollapsedShape.Radius);
+            NormalBarWidth, CollapsedHeight, NormalBarShape.Radius);
         _bodyClip.Write(shape);
-        _bodyOffset.X = CollapsedWidth / 2 - 288;
+        _bodyOffset.X = NormalBarWidth / 2 - 288;
         _bodyOffset.Y = -20;
         _bodyClip.Transform = _bodyOffset;
         IslandBorder.Clip = _bodyClip;
@@ -71,10 +71,10 @@ public partial class MainWindow
     {
         // Silk scroll, reminders, greetings and compact shapes own their geometry.
         if (IsTopDocked || _morphUseSilkScroll || _activeReminder != null || _greetingVisible ||
-            target != (expanding ? ExpandedShape : CollapsedShape)) return false;
+            target != (expanding ? ExpandedShape : NormalBarShape)) return false;
         if (_bodyClock?.Running != true)
         {
-            if (_currentShape != (expanding ? CollapsedShape : ExpandedShape)) return false;
+            if (_currentShape != (expanding ? NormalBarShape : ExpandedShape)) return false;
             _bodyMotion.Snap(expanding ? 0 : 1);
             _bodyReveal.Snap(ExpandedContent.Opacity);
             var point = System.Windows.Input.Mouse.GetPosition(IslandHost);
@@ -113,11 +113,11 @@ public partial class MainWindow
         bool active = _bodyBias.Active || _bodyContact.Active || _bodyMotion.Active || _bodyFlow.Active || _bodyReveal.Active || _bodyOptics.Active;
         double x = _bodyMotion.X;
         var shell = Outline.Island(x,_bodyFlow.State,_bodyBias.X,_bodyContact,tune,
-            CollapsedWidth,CollapsedHeight,CollapsedShape.Radius,ExpandedWidth,ExpandedHeight,ExpandedRadius);
+            NormalBarWidth,CollapsedHeight,NormalBarShape.Radius,ExpandedWidth,ExpandedHeight,ExpandedRadius);
         _morphing = active;
         if (!active) _cachedClipW = -1;
         SetIslandShape(active ? new IslandShape(shell.Right-shell.Left,shell.Bottom-shell.Top,
-            Lerp(CollapsedShape.Radius,ExpandedRadius,x)) : _shapeTo);
+            Lerp(NormalBarShape.Radius,ExpandedRadius,x)) : _shapeTo);
         if (active)
         {
             _bodyClip.Write(shell);

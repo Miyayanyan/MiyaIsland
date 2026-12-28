@@ -97,6 +97,8 @@ public sealed class AppearanceSettings
     public double? FloatingLyricsTop { get; set; }
     // 悬浮歌词胶囊宽度（拖两端改变，高度不变）；560 是原来的固定宽度。
     public double FloatingLyricsWidth { get; set; } = 560;
+    // 普通条形态的收起宽度（拖左右边缘改变，高度与圆角不变）；210 与现有版本默认宽度一致。
+    public double NormalBarWidth { get; set; } = Services.NormalBarWidthPolicy.DefaultWidth;
 
     // 顶部居中吸附（刘海模式）：顶边贴齐屏幕最上方并带外倒圆角，收起宽度/高度可自由调节。
     public bool TopEdgeDock { get; set; }

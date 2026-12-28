@@ -174,7 +174,8 @@ public class GlassInteractionTests
                 surface.Source = null;
                 Step("idle Lucent");prefs.QuietMode=true;island.RefreshAppearance();Pump(400);Assert.Equal("Normal",prefs.RestStyle);Assert.True(prefs.GreetingEnabled);Assert.Equal(32,((Grid)island.FindName("IslandHost")).Width);
                 prefs.QuietMode=false;island.RefreshAppearance();Pump(400);Assert.Equal(210,((Grid)island.FindName("IslandHost")).Width);
-                Step("quiet mode");foreach(var next in new[]{false,true})foreach(var cover in new[]{false,true})
+                CheckNormalBarResize(island, prefs);
+                Step("quiet mode and bar resize");foreach(var next in new[]{false,true})foreach(var cover in new[]{false,true})
                 {prefs.LyricShowNext=next;prefs.LyricShowCover=cover;lyrics.ApplyPreferences();Pump(300);var area=(StackPanel)lyrics.FindName("LyricTextArea");Assert.InRange(area.TranslatePoint(new Point(area.ActualWidth/2,0),(Grid)lyrics.FindName("LyricHost")).X,279.5,280.5);}
                 Step("lyric layouts");Call(island,"Expand");Pump(400);Assert.Contains("Miya",((IslandText)island.FindName("CompactText")).Text);Pump(3300);Assert.Equal("Home",((IslandText)island.FindName("CompactText")).Text);
                 Step("header greeting");foreach(var name in new[]{"Music","Tasks","Transfer"})
@@ -509,6 +510,79 @@ public class GlassInteractionTests
         {
             MiyaMotion.Host.Settings = prevSettings;
         }
+    }
+
+    private static void CheckNormalBarResize(MainWindow island, AppearanceSettings prefs)
+    {
+        var host = (Grid)island.FindName("IslandHost");
+        var border = (Border)island.FindName("IslandBorder");
+        var header = (Grid)island.FindName("HeaderContent");
+        var title = (IslandText)island.FindName("CompactText");
+        var leftHandle = (Border)island.FindName("BarResizeLeft");
+        var rightHandle = (Border)island.FindName("BarResizeRight");
+
+        Assert.Equal(210d, host.Width);
+        Assert.Equal(42d, host.Height);
+        Assert.Equal(new CornerRadius(21), border.CornerRadius);
+        Assert.Equal(Visibility.Visible, leftHandle.Visibility);
+        Assert.Equal(Visibility.Visible, rightHandle.Visibility);
+        Assert.True(leftHandle.IsHitTestVisible);
+        Assert.True(rightHandle.IsHitTestVisible);
+        Assert.Equal(System.Windows.Input.Cursors.SizeWE, leftHandle.Cursor);
+        Assert.Equal(System.Windows.Input.Cursors.SizeWE, rightHandle.Cursor);
+
+        double fontBefore = title.FontSize;
+        double centerBefore = island.Left + island.Width / 2;
+        island.ApplyLiveNormalBarResize(320, centerBefore, moveFast: false);
+        Assert.Equal(320d, host.Width);
+        Assert.Equal(320d, header.Width);
+        Assert.Equal(42d, host.Height);
+        Assert.Equal(new CornerRadius(21), border.CornerRadius);
+        Assert.Equal(fontBefore, title.FontSize);
+        Assert.Same(title, island.FindName("CompactText"));
+
+        // Switching to Pill / Orb disables resize handles and preserves NormalBarWidth.
+        prefs.RestStyle = "Pill";
+        island.RefreshAppearance();
+        Pump(350);
+        Assert.Equal(Visibility.Collapsed, leftHandle.Visibility);
+        Assert.False(leftHandle.IsHitTestVisible);
+        Assert.Equal(320d, prefs.NormalBarWidth);
+
+        prefs.RestStyle = "Orb";
+        island.RefreshAppearance();
+        Pump(350);
+        Assert.Equal(Visibility.Collapsed, rightHandle.Visibility);
+        Assert.False(rightHandle.IsHitTestVisible);
+
+        // Switching back to Normal Bar restores saved width and re-enables handles.
+        prefs.RestStyle = "Normal";
+        island.RefreshAppearance();
+        Pump(350);
+        Assert.Equal(320d, host.Width);
+        Assert.Equal(Visibility.Visible, leftHandle.Visibility);
+        Assert.True(leftHandle.IsHitTestVisible);
+
+        // Locked or Expanded disables handles cleanly.
+        prefs.IslandLocked = true;
+        Call(island, "UpdateIslandLockVisual");
+        Assert.Equal(Visibility.Collapsed, leftHandle.Visibility);
+        Assert.False(leftHandle.IsHitTestVisible);
+        prefs.IslandLocked = false;
+        Call(island, "UpdateIslandLockVisual");
+        Assert.Equal(Visibility.Visible, leftHandle.Visibility);
+
+        Call(island, "Expand");
+        Pump(400);
+        Assert.Equal(Visibility.Collapsed, leftHandle.Visibility);
+        Call(island, "Collapse");
+        Pump(850);
+        Assert.InRange(host.Width, 319.5, 320.5);
+        Assert.Equal(Visibility.Visible, leftHandle.Visibility);
+
+        // Reset to default 210 DIP for remaining test steps.
+        island.ApplyLiveNormalBarResize(NormalBarWidthPolicy.DefaultWidth, centerBefore, moveFast: false);
+        Assert.Equal(210d, host.Width);
     }
 
     private static IEnumerable<T> FindAll<T>(DependencyObject root) where T : DependencyObject
