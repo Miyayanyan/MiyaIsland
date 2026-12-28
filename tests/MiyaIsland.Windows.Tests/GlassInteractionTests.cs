@@ -384,10 +384,20 @@ public class GlassInteractionTests
             Assert.Equal(1d,((Border)toggle.Template.FindName("OnTrack",toggle)).Opacity);
             Assert.Equal(0d,glass.Shape.Top);
             prefs.ReduceMotion=false;
-            Call(island,"Expand");Pump(75);Call(island,"Collapse");Pump(35);
+            prefs.QuietMode=true;
+            toggle.IsChecked=false;
+            Assert.Equal(0d,((Border)toggle.Template.FindName("OnTrack",toggle)).Opacity);
+            button.Background=System.Windows.Media.Brushes.Coral;
+            Pump(30);
+            Assert.Same(button.Background,glass.GetValue(MiyaMotion.LiquidSurface.FillProperty));
+            prefs.QuietMode=false;
+            Call(island,"Expand");Pump(75);
+            Assert.True(((MiyaMotion.FrameLoop)Field(island,"_bodyClock")!).Running);
+            Call(island,"Collapse");Pump(35);
             Call(island,"Expand");Pump(75);Call(island,"Collapse");Pump(950);
             Assert.Equal(210d,((Grid)island.FindName("IslandHost")).Width);
             Assert.False((bool)Field(island,"_morphing")!);
+            Assert.False(((MiyaMotion.FrameLoop)Field(island,"_bodyClock")!).Running);
         }
         finally {stage.Close();prefs.ReduceMotion=false;}
     }

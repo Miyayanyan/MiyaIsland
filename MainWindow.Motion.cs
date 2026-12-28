@@ -10,11 +10,56 @@ public partial class MainWindow
     private readonly Flow _bodyFlow = new();
     private readonly Contact _bodyContact = new();
     private readonly StreamGeometry _bodyClip = new();
+    private readonly TranslateTransform _bodyOffset = new();
     private FrameLoop? _bodyClock;
     private double _bodyBias;
 
+    private readonly FrameLoop _pressClock = new();
+    private Geometry? _restClip;
+
+    // Keep the host, mouse capture and snap coordinates fixed until release.
+    private void PressHeader02()
+    {
+        if (!IslandHost.IsMouseCaptured || IsTopDocked || _morphing || _currentShape != CollapsedShape ||
+            !_appearance.CanAnimateMicroInteractions()) return;
+        _restClip = IslandBorder.Clip;
+        _bodyBias = Dynamics.Signed(2 * System.Windows.Input.Mouse.GetPosition(IslandHost).X / CollapsedWidth - 1);
+        _bodyContact.Set(true);
+        _pressClock.Wake();
+    }
+
+    private bool AdvanceHeader02(double dt)
+    {
+        if (!IslandHost.IsMouseCaptured || _islandDragMoved || IsTopDocked || !_appearance.CanAnimateMicroInteractions())
+        {
+            ReleaseHeader02();
+            return false;
+        }
+        _bodyContact.Step(dt, Host.tune);
+        var shape = Outline.Island(0, default, _bodyBias, _bodyContact, Host.tune,
+            CollapsedWidth, CollapsedHeight, CollapsedShape.Radius);
+        _bodyClip.Write(shape);
+        _bodyOffset.X = CollapsedWidth / 2 - 288;
+        _bodyOffset.Y = -20;
+        _bodyClip.Transform = _bodyOffset;
+        IslandBorder.Clip = _bodyClip;
+        return _bodyContact.Active;
+    }
+
+    private void ReleaseHeader02(bool carry = false)
+    {
+        if (!_bodyContact.Held) return;
+        _pressClock.Stop();
+        if (IslandBorder.Clip == _bodyClip) IslandBorder.Clip = _restClip;
+        _restClip = null;
+        if (carry) _bodyContact.Set(false);
+        else _bodyContact.Reset();
+    }
+
     private void StopMotion02()
     {
+        ReleaseHeader02();
+        _bodyContact.Reset();
         _bodyClock?.Stop();
         _bodyFlow.Reset();
         _bodyOptics.Snap(0);
@@ -35,10 +80,11 @@ public partial class MainWindow
             _bodyBias = IslandHost.IsMouseOver ? Dynamics.Signed(2*point.X/_currentShape.Width-1) : 0;
             if (_bodyClock == null)
             {
-                _bodyClock = new FrameLoop(null);
+                _bodyClock = new FrameLoop();
                 _bodyClock.Add(AdvanceMotion02);
             }
         }
+        ReleaseHeader02(true);
         _bodyMotion.Aim(expanding ? 1 : 0);
         _bodyReveal.Aim(_bodyMotion.Target);
         ExpandedContent.IsHitTestVisible = expanding;
@@ -55,13 +101,14 @@ public partial class MainWindow
             return false;
         }
         var tune = Host.tune;
+        _bodyContact.Step(dt, tune);
         bool open = _bodyMotion.Target == 1;
         _bodyFlow.Follow(_bodyMotion, dt, open ? Tokens.Expand : Tokens.Fold,
             Math.Max(.75,tune.Damping + .18*(1-tune.Rebound)-.065),1,Dynamics.IslandSpeed,tune);
         _bodyReveal.Step(dt,open ? 234 : 100,1);
         _bodyOptics.Aim(Tokens.Unit(_bodyFlow.State.Energy));
         _bodyOptics.Step(dt,92+48*tune.Inertia,1);
-        bool active = _bodyMotion.Active || _bodyFlow.Active || _bodyReveal.Active || _bodyOptics.Active;
+        bool active = _bodyContact.Active || _bodyMotion.Active || _bodyFlow.Active || _bodyReveal.Active || _bodyOptics.Active;
         double x = _bodyMotion.X;
         var shell = Outline.Island(x,_bodyFlow.State,_bodyBias,_bodyContact,tune,
             CollapsedWidth,CollapsedHeight,CollapsedShape.Radius,ExpandedWidth,ExpandedHeight,ExpandedRadius);
@@ -72,7 +119,9 @@ public partial class MainWindow
         if (active)
         {
             _bodyClip.Write(shell);
-            _bodyClip.Transform = new TranslateTransform(-shell.Left,-shell.Top);
+            _bodyOffset.X = -shell.Left;
+            _bodyOffset.Y = -shell.Top;
+            _bodyClip.Transform = _bodyOffset;
             IslandBorder.Clip = _bodyClip;
         }
         ExpandedContent.Opacity = Tokens.Unit(_bodyReveal.X);

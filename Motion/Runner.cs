@@ -89,7 +89,7 @@ public partial class Host
             Step(dt, tune);
         }
 
-        public void Paint(double position, double length, FlowState f, Tokens tune)
+        public void Paint(double position, double length, FlowState f, Tokens tune, double? width = null)
         {
             if (Art == null) return;
             bool volume = kind == SurfaceKind.Volume;
@@ -99,7 +99,7 @@ public partial class Host
             double x = position < 0 ? -Dynamics.Reach(-position, .52) :
                 position > length ? length + Dynamics.Reach(position - length, .52) : position;
             offset.X = volume ? 0 : x;
-            var shape = Outline.Moving(kind, Art.Width, Art.Height, f, load.Pressure, pull.X,
+            var shape = Outline.Moving(kind, width ?? Art.Width, Art.Height, f, load.Pressure, pull.X,
                 volume ? 12 : x + inset, volume ? 12 : length - x + inset, tune);
             double light = tune.Material;
             double push = Unit(load.Depth);

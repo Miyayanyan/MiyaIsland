@@ -153,9 +153,12 @@ public partial class MainWindow
                 IslandBorder.CornerRadius = radius;
                 ShadowPlate.CornerRadius = radius;
                 Dispersion.CornerRadius = radius;
-                var rectClip = new RectangleGeometry(new Rect(0, 0, shape.Width, shape.Height), shape.Radius, shape.Radius);
-                rectClip.Freeze();
-                IslandBorder.Clip = rectClip;
+                if (!_morphing || _bodyClock?.Running != true)
+                {
+                    var rectClip = new RectangleGeometry(new Rect(0, 0, shape.Width, shape.Height), shape.Radius, shape.Radius);
+                    rectClip.Freeze();
+                    IslandBorder.Clip = rectClip;
+                }
             }
 
             NotchShadowPlate.Visibility = Visibility.Collapsed;
@@ -292,6 +295,7 @@ public partial class MainWindow
             return;
         }
 
+        ReleaseHeader02();
         double scale = GetScale();
         double rawLeft = _dragWindowOrigin.X + delta.X;
         double rawTop = _dragWindowOrigin.Y + delta.Y;
@@ -364,6 +368,7 @@ public partial class MainWindow
     private void HandleUnifiedDragEnd(MouseButtonEventArgs e)
     {
         if (!_islandDragging) return;
+        ReleaseHeader02(carry: !_islandDragMoved);
         _islandDragging = false;
         IslandHost.ReleaseMouseCapture();
         HideTopSnapGuides();

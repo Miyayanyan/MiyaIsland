@@ -88,6 +88,8 @@ public partial class MainWindow : Window
     public MainWindow(MusicSession music, AppearanceSettings appearance, string? dataDirectory = null, bool startTimers = true)
     {
         InitializeComponent();
+        _pressClock.Add(AdvanceHeader02);
+        IslandHost.LostMouseCapture += (_, _) => ReleaseHeader02();
         SourceInitialized += (_, _) => UpdateBlur();
         _appearanceService = new AppearanceSettingsService(dataDirectory);
         _taskStore = new TaskStore(dataDirectory);
@@ -177,7 +179,7 @@ public partial class MainWindow : Window
 
         if (e.ClickCount == 1)
         {
-            if (!_expanded) BeginUnifiedDrag(e, fromExpanded: false);
+            if (!_expanded) { BeginUnifiedDrag(e, fromExpanded: false); PressHeader02(); }
             else DragExpandedIsland(e);
         }
     }

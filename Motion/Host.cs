@@ -13,7 +13,7 @@ public partial class Host
     internal static AppearanceSettings? Settings;
     internal static readonly Tokens tune = new();
     static bool Kinetic => Settings?.CanAnimateMicroInteractions() ?? true;
-    readonly FrameLoop frames = new(null);
+    readonly FrameLoop frames = new();
     readonly List<Action> cleanup = new();
     public static readonly DependencyProperty KindProperty = DependencyProperty.RegisterAttached(
         "Kind", typeof(string), typeof(Host), new PropertyMetadata(null, Attached));
@@ -26,7 +26,14 @@ public partial class Host
         Host? host = null;
         root.Loaded += (_,_) =>
         {
-            if (host != null || root.TemplatedParent is not Control control) return;
+            if (host != null) return;
+            if (GetKind(root) == "Segments")
+            {
+                host = new Host();
+                host.Segments(root);
+                return;
+            }
+            if (root.TemplatedParent is not Control control) return;
             host = new Host();
             host.Connect(root,control,GetKind(root));
         };
@@ -62,6 +69,7 @@ public partial class Host
         {
             var layer = Part<Border>("BackgroundLayer");
             var art = new LiquidSurface(button.Background);
+            art.SetBinding(LiquidSurface.FillProperty, new System.Windows.Data.Binding("Background") { Source = button });
             Overlay(root,layer,art);
             bool icon = kind=="Icon";
             var pointer = new Axis(.5);

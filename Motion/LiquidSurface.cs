@@ -73,7 +73,9 @@ internal static class ContourDrawing
 internal sealed class LiquidSurface : FrameworkElement
 {
     readonly StreamGeometry outline = new();
-    readonly Brush fill;
+    internal static readonly DependencyProperty FillProperty = DependencyProperty.Register(
+        "Fill", typeof(Brush), typeof(LiquidSurface),
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
     readonly SolidColorBrush shade = new(Colors.Black);
     readonly TranslateTransform cast = new();
     readonly RadialGradientBrush glint = new(Colors.White, Color.FromArgb(0, 255, 255, 255));
@@ -85,7 +87,7 @@ internal sealed class LiquidSurface : FrameworkElement
 
     public LiquidSurface(Brush fill, bool roundEnds = false)
     {
-        this.fill = fill;
+        SetValue(FillProperty, fill);
         this.roundEnds = roundEnds;
         IsHitTestVisible = false;
         glint.RadiusX = roundEnds ? .52 : .63;
@@ -98,7 +100,7 @@ internal sealed class LiquidSurface : FrameworkElement
         dc.PushTransform(cast);
         dc.DrawGeometry(shade, null, outline);
         dc.Pop();
-        dc.DrawGeometry(fill, null, outline);
+        dc.DrawGeometry((Brush)GetValue(FillProperty), null, outline);
         dc.DrawGeometry(glint, stroke, outline);
     }
 
@@ -115,54 +117,5 @@ internal sealed class LiquidSurface : FrameworkElement
         cast.X = offsetX;
         cast.Y = offsetY;
         shade.Opacity = Unit(shadeOpacity);
-    }
-}
-
-// The island shares one contour across clipping, shadow, specular rim and hit
-// testing for pointer light. The shader continues sampling the local artwork.
-internal sealed class IslandPaint : FrameworkElement
-{
-    readonly StreamGeometry outline;
-    readonly bool shadow;
-    readonly TranslateTransform cast = new();
-    readonly SolidColorBrush ink = new(Color.FromRgb(17, 9, 37));
-    readonly LinearGradientBrush edge = new();
-    readonly Pen pen;
-    public IslandPaint(StreamGeometry outline, bool shadow)
-    {
-        this.outline = outline;
-        this.shadow = shadow;
-        IsHitTestVisible = false;
-        edge.GradientStops.Add(new GradientStop(Color.FromArgb(238, 255, 255, 255), 0));
-        edge.GradientStops.Add(new GradientStop(Color.FromArgb(47, 255, 255, 255), .46));
-        edge.GradientStops.Add(new GradientStop(Color.FromArgb(166, 244, 220, 255), 1));
-        pen = new Pen(edge, 1.18) { LineJoin = PenLineJoin.Round };
-    }
-
-    protected override void OnRender(DrawingContext dc)
-    {
-        if (shadow)
-        {
-            dc.PushTransform(cast);
-            dc.DrawGeometry(ink, null, outline);
-            dc.Pop();
-        }
-        else dc.DrawGeometry(null, pen, outline);
-    }
-
-    public void Follow(double x, double y, double intensity)
-    {
-        if (shadow)
-        {
-            cast.X = x;
-            cast.Y = y;
-            ink.Opacity = Unit(intensity);
-        }
-        else
-        {
-            edge.StartPoint = new Point(.18 + x, y);
-            edge.EndPoint = new Point(.82 - x, 1 - y);
-            edge.Opacity = Unit(intensity);
-        }
     }
 }
