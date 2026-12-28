@@ -81,7 +81,7 @@ internal readonly struct Outline
     }
 
     public static Outline Button(double w, double h, double u, double v, Contact contact,
-                                 bool icon, Tokens tune)
+                                 bool icon, Tokens tune, bool lens = false)
     {
         var f = contact.Flow;
         double load = contact.Pressure;
@@ -92,7 +92,7 @@ internal readonly struct Outline
         double shear = u * down * .68;
         double across = .57 * k * u * (load + .32 * f.Acceleration);
         double top = depth * (.64 - .16 * v), bottom = depth * (.36 + .16 * v);
-        double round = 8 + .85 * down;
+        double round = (lens ? Math.Min(w,h)/2 : 8) + .85 * down;
         return new Outline(-spread + shear, top, w + spread + shear, h - bottom,
             round + across, round - across, round, round,
             tilt: across * .44, taper: -across * .63, flare: k * .48 * f.Tail, lean: across,

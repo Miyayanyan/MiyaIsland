@@ -12,7 +12,7 @@ public partial class MainWindow
     private readonly StreamGeometry _bodyClip = new();
     private readonly TranslateTransform _bodyOffset = new();
     private FrameLoop? _bodyClock;
-    private double _bodyBias;
+    private readonly Axis _bodyBias = new();
 
     private readonly FrameLoop _pressClock = new();
     private Geometry? _restClip;
@@ -23,7 +23,7 @@ public partial class MainWindow
         if (!IslandHost.IsMouseCaptured || IsTopDocked || _morphing || _currentShape != CollapsedShape ||
             !_appearance.CanAnimateMicroInteractions()) return;
         _restClip = IslandBorder.Clip;
-        _bodyBias = Dynamics.Signed(2 * System.Windows.Input.Mouse.GetPosition(IslandHost).X / CollapsedWidth - 1);
+        _bodyBias.Aim(Dynamics.Signed(2 * System.Windows.Input.Mouse.GetPosition(IslandHost).X / CollapsedWidth - 1));
         _bodyContact.Set(true);
         _pressClock.Wake();
     }
@@ -36,14 +36,15 @@ public partial class MainWindow
             return false;
         }
         _bodyContact.Step(dt, Host.tune);
-        var shape = Outline.Island(0, default, _bodyBias, _bodyContact, Host.tune,
+        _bodyBias.Step(dt, 92, 1);
+        var shape = Outline.Island(0, default, _bodyBias.X, _bodyContact, Host.tune,
             CollapsedWidth, CollapsedHeight, CollapsedShape.Radius);
         _bodyClip.Write(shape);
         _bodyOffset.X = CollapsedWidth / 2 - 288;
         _bodyOffset.Y = -20;
         _bodyClip.Transform = _bodyOffset;
         IslandBorder.Clip = _bodyClip;
-        return _bodyContact.Active;
+        return _bodyContact.Active || _bodyBias.Active;
     }
 
     private void ReleaseHeader02(bool carry = false)
@@ -77,7 +78,7 @@ public partial class MainWindow
             _bodyMotion.Snap(expanding ? 0 : 1);
             _bodyReveal.Snap(ExpandedContent.Opacity);
             var point = System.Windows.Input.Mouse.GetPosition(IslandHost);
-            _bodyBias = IslandHost.IsMouseOver ? Dynamics.Signed(2*point.X/_currentShape.Width-1) : 0;
+            if (!_bodyContact.Active) _bodyBias.Aim(IslandHost.IsMouseOver ? Dynamics.Signed(2*point.X/_currentShape.Width-1) : 0);
             if (_bodyClock == null)
             {
                 _bodyClock = new FrameLoop();
@@ -102,15 +103,16 @@ public partial class MainWindow
         }
         var tune = Host.tune;
         _bodyContact.Step(dt, tune);
+        _bodyBias.Step(dt, 92, 1);
         bool open = _bodyMotion.Target == 1;
         _bodyFlow.Follow(_bodyMotion, dt, open ? Tokens.Expand : Tokens.Fold,
             Math.Max(.75,tune.Damping + .18*(1-tune.Rebound)-.065),1,Dynamics.IslandSpeed,tune);
         _bodyReveal.Step(dt,open ? 234 : 100,1);
-        _bodyOptics.Aim(Tokens.Unit(_bodyFlow.State.Energy));
+        _bodyOptics.Aim(Tokens.Unit(_bodyFlow.State.Energy + .65 * _bodyContact.Depth));
         _bodyOptics.Step(dt,92+48*tune.Inertia,1);
-        bool active = _bodyContact.Active || _bodyMotion.Active || _bodyFlow.Active || _bodyReveal.Active || _bodyOptics.Active;
+        bool active = _bodyBias.Active || _bodyContact.Active || _bodyMotion.Active || _bodyFlow.Active || _bodyReveal.Active || _bodyOptics.Active;
         double x = _bodyMotion.X;
-        var shell = Outline.Island(x,_bodyFlow.State,_bodyBias,_bodyContact,tune,
+        var shell = Outline.Island(x,_bodyFlow.State,_bodyBias.X,_bodyContact,tune,
             CollapsedWidth,CollapsedHeight,CollapsedShape.Radius,ExpandedWidth,ExpandedHeight,ExpandedRadius);
         _morphing = active;
         if (!active) _cachedClipW = -1;

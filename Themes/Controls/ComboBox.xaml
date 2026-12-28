@@ -66,16 +66,17 @@
           </c:IconView>
           <Popup x:Name="PART_Popup" Placement="Bottom" VerticalOffset="2" AllowsTransparency="True" Focusable="False" StaysOpen="False" IsOpen="{TemplateBinding IsDropDownOpen}" PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}">
             <!-- 12 DIP 外边距只承载阴影，内容区保留完整的列表宽度。 -->
-            <Grid x:Name="PopupRoot" Margin="12" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"><Grid.RenderTransform><TranslateTransform x:Name="PopupOffset"/></Grid.RenderTransform><w:Grid xmlns:w="http://schemas.microsoft.com/winfx/2006/xaml/presentation" x:Name="PopupGlass" IsHitTestVisible="False" RenderTransformOrigin=".5,0"><Border Background="{DynamicResource Brush.PopupBase}" CornerRadius="{StaticResource Radius.M}" IsHitTestVisible="False">
+            <Grid x:Name="PopupRoot" Margin="12" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"><Grid.RenderTransform><TranslateTransform x:Name="PopupOffset"/></Grid.RenderTransform><Grid x:Name="PopupGlass" IsHitTestVisible="False" RenderTransformOrigin=".5,0"><Border Background="{DynamicResource Brush.PopupBase}" CornerRadius="{StaticResource Radius.M}" IsHitTestVisible="False">
                 <Border.Effect><DropShadowEffect Color="{DynamicResource Color.ControlShadow}" Direction="270" ShadowDepth="24" BlurRadius="60" Opacity=".14"/></Border.Effect>
               </Border><Border Background="{DynamicResource Brush.PopupBase}" CornerRadius="{StaticResource Radius.M}" IsHitTestVisible="False">
                 <Border.Effect><DropShadowEffect Color="{DynamicResource Color.ControlShadow}" Direction="270" ShadowDepth="10" BlurRadius="28" Opacity=".32"/></Border.Effect>
-              </Border><w:Border Background="{DynamicResource Brush.PopupBase}" CornerRadius="{StaticResource Radius.M}"><w:Grid><Border Background="{DynamicResource Brush.Control}" CornerRadius="{StaticResource Radius.M}"/><Border BorderBrush="{DynamicResource Brush.ControlWhite}" BorderThickness="1" CornerRadius="{StaticResource Radius.M}" Opacity=".1" IsHitTestVisible="False"/></w:Grid></w:Border></w:Grid><w:Grid xmlns:w="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Background="Transparent"><ScrollViewer Style="{DynamicResource ScrollViewer.Controls}" Margin="6" MaxHeight="{TemplateBinding MaxDropDownHeight}" CanContentScroll="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Focusable="False" KeyboardNavigation.DirectionalNavigation="Contained">
+              </Border><Border Background="{DynamicResource Brush.PopupBase}" CornerRadius="{StaticResource Radius.M}"><Grid><Border Background="{DynamicResource Brush.Control}" CornerRadius="{StaticResource Radius.M}"/><Border BorderBrush="{DynamicResource Brush.ControlWhite}" BorderThickness="1" CornerRadius="{StaticResource Radius.M}" Opacity=".1" IsHitTestVisible="False"/></Grid></Border></Grid><Grid Background="Transparent"><ScrollViewer Style="{DynamicResource ScrollViewer.Controls}" Margin="6" MaxHeight="{TemplateBinding MaxDropDownHeight}" CanContentScroll="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Focusable="False" KeyboardNavigation.DirectionalNavigation="Contained">
                     <ItemsPresenter x:Name="ItemsPresenter" KeyboardNavigation.DirectionalNavigation="Contained"/>
-                  </ScrollViewer></w:Grid></Grid>
+                  </ScrollViewer></Grid></Grid>
           </Popup>
         </Grid>
         <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="HoverSurface" Property="Opacity" Value="1"/></Trigger>
           <Trigger Property="IsEditable" Value="True">
             <Setter TargetName="SelectionPresenter" Property="Visibility" Value="Collapsed"/>
             <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible"/>
@@ -118,7 +119,7 @@
         </Grid>
         <ControlTemplate.Triggers>
           <Trigger Property="IsSelected" Value="True"><Setter TargetName="SelectedCheck" Property="Visibility" Value="Visible"/></Trigger>
-          <w:Trigger xmlns:w="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Property="IsHighlighted" Value="True"><w:Setter TargetName="HoverSurface" Property="Opacity" Value="1"/></w:Trigger>
+          <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="HoverSurface" Property="Opacity" Value="1"/></Trigger>
 
 
 

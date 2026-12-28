@@ -71,7 +71,7 @@ public partial class Host
             var art = new LiquidSurface(button.Background);
             art.SetBinding(LiquidSurface.FillProperty, new System.Windows.Data.Binding("Background") { Source = button });
             Overlay(root,layer,art);
-            bool icon = kind=="Icon";
+            bool icon = kind=="Icon" || kind=="Lens";
             var pointer = new Axis(.5);
             var y = new Axis(.5);
             var light = new Axis();
@@ -86,7 +86,7 @@ public partial class Host
             {
                 if(root.ActualWidth < 1 || root.ActualHeight < 1) return;
                 double u=2*pointer.X-1,v=2*y.X-1;
-                var shape=Outline.Button(root.ActualWidth,root.ActualHeight,u,v,contact,icon,tune);
+                var shape=Outline.Button(root.ActualWidth,root.ActualHeight,u,v,contact,icon,tune,kind=="Lens");
                 var f=contact.Flow;
                 double load=Unit(contact.Depth),hover=Unit(light.X);
                 double reaction=.58*load+.42*f.Energy;
