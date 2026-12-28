@@ -72,6 +72,10 @@ public class GlassInteractionTests
                     Assert.NotNull(island.FindName("BackdropImage"));
                     Assert.NotNull(lyrics.FindName("BackdropImage"));
                     var names = new HashSet<string>();
+                    var navHost = (Grid)pages.FindName("NavigationHost");
+                    var navIndicator = (Border)pages.FindName("NavigationIndicator");
+                    var navOffset = (TranslateTransform)pages.FindName("NavigationIndicatorOffset");
+                    Assert.Equal(new Thickness(0), navIndicator.BorderThickness);
                     foreach (var index in Enumerable.Range(0, 9))
                     {
                         pages.ShowPage(index);
@@ -80,24 +84,29 @@ public class GlassInteractionTests
                         Assert.True(names.Add(((IslandText)pages.FindName("PageName")).Text));
                         Assert.Equal(FontWeights.Normal, ((IslandText)pages.FindName("PageName")).FontWeight);
                         var menu = (StackPanel)pages.FindName("Navigation");
-                        var rows = menu.Children.OfType<Grid>().ToArray();
-                        Assert.Equal(9, rows.Length);
-                        var selected = Assert.Single(rows, r => ((Border)r.Children[0]).Opacity > 0);
-                        var button = (Button)selected.Children[1];
-                        Assert.Equal(((IslandText)pages.FindName("PageName")).Text, System.Windows.Automation.AutomationProperties.GetName(button));
-                        Assert.Equal(FontWeights.Normal, button.FontWeight);
-                        Assert.Same(selected, ((Border)selected.Children[0]).Parent);
+                        var buttons = menu.Children.OfType<Button>().ToArray();
+                        Assert.Equal(9, buttons.Length);
+                        Assert.All(buttons, b =>
+                        {
+                            Assert.Equal(new Thickness(0), b.BorderThickness);
+                            Assert.Equal(FontWeights.Normal, b.FontWeight);
+                        });
+                        var activeBtn = Assert.Single(buttons, b => System.Windows.Automation.AutomationProperties.GetName(b) == ((IslandText)pages.FindName("PageName")).Text);
+                        Assert.Equal(1d, navIndicator.Opacity);
+                        Assert.Same(navHost, navIndicator.Parent);
+                        Assert.NotNull(activeBtn);
                     }
-                    Pump(330);
+                    Pump(350);
                     pages.ShowPage(0);
                     pages.ShowPage(6);
                     pages.ShowPage(4);
-                    Pump(250);
-                    var rowsNow = ((StackPanel)pages.FindName("Navigation")).Children.OfType<Grid>();
-                    var active = Assert.Single(rowsNow, row => ((Border)row.Children[0]).Opacity > 0);
-                    Assert.Equal("任务提醒",System.Windows.Automation.AutomationProperties.GetName((Button)active.Children[1]));
+                    Pump(480);
+                    var navButtonsNow = ((StackPanel)pages.FindName("Navigation")).Children.OfType<Button>().ToArray();
+                    var tasksBtn = Assert.Single(navButtonsNow, b => System.Windows.Automation.AutomationProperties.GetName(b) == "任务提醒");
+                    Assert.InRange(navOffset.Y, tasksBtn.TranslatePoint(default, navHost).Y - 1.5, tasksBtn.TranslatePoint(default, navHost).Y + 1.5);
                     Assert.Equal(1d, ((StackPanel)pages.FindName("Page")).Opacity);
                     Assert.DoesNotContain("手机互传", names);
+                    CheckExpandableSettingsToggles(pages, pagePrefs);
                     Assert.Null(island.FindName("NavDownload"));
                     Assert.NotNull(island.FindName("NavTransfer"));
                     Assert.NotNull(island.FindName("NavSettings"));
@@ -400,6 +409,95 @@ public class GlassInteractionTests
             Assert.False(((MiyaMotion.FrameLoop)Field(island,"_bodyClock")!).Running);
         }
         finally {stage.Close();prefs.ReduceMotion=false;}
+    }
+
+    private static void CheckExpandableSettingsToggles(SettingsWindow pages, AppearanceSettings prefs)
+    {
+        var prevSettings = MiyaMotion.Host.Settings;
+        MiyaMotion.Host.Settings = prefs;
+        try
+        {
+            var pageRoot = (StackPanel)pages.FindName("Page");
+
+            // Page 0: Top Dock toggle must remain mounted and keep its Motion 0.2 surface alive while expanding child options.
+            pages.ShowPage(0);
+            Pump(40);
+            var topDock = FindByAutomationName<CheckBox>(pageRoot, "顶部居中吸附（刘海模式）");
+            Assert.NotNull(topDock);
+            var navBefore = ((StackPanel)pages.FindName("Navigation")).Children[0];
+            bool unloaded = false;
+            topDock!.Unloaded += (_, _) => unloaded = true;
+            topDock.IsChecked = true;
+            Pump(45);
+            Assert.False(unloaded);
+            Assert.True(topDock.IsLoaded);
+            Assert.Same(topDock, FindByAutomationName<CheckBox>(pageRoot, "顶部居中吸附（刘海模式）"));
+            Assert.Same(navBefore, ((StackPanel)pages.FindName("Navigation")).Children[0]);
+            var widthSlider = FindByAutomationName<Slider>(pageRoot, "收起宽度");
+            Assert.NotNull(widthSlider);
+            Assert.True(widthSlider!.IsVisible);
+            topDock.IsChecked = false;
+            Pump(45);
+            Assert.False(unloaded);
+            Assert.False(widthSlider.IsVisible);
+
+            // Page 2: Show Avatar & Breathing Animation toggles keep identity and toggle subordinate controls in-place.
+            pages.ShowPage(2);
+            Pump(40);
+            var avatarToggle = FindByAutomationName<CheckBox>(pageRoot, "显示头像");
+            var breathToggle = FindByAutomationName<CheckBox>(pageRoot, "呼吸动画");
+            Assert.NotNull(avatarToggle);
+            Assert.NotNull(breathToggle);
+            avatarToggle!.IsChecked = !avatarToggle.IsChecked;
+            breathToggle!.IsChecked = !breathToggle.IsChecked;
+            Pump(45);
+            Assert.True(avatarToggle.IsLoaded);
+            Assert.True(breathToggle.IsLoaded);
+            Assert.Same(avatarToggle, FindByAutomationName<CheckBox>(pageRoot, "显示头像"));
+            Assert.Same(breathToggle, FindByAutomationName<CheckBox>(pageRoot, "呼吸动画"));
+            avatarToggle.IsChecked = !avatarToggle.IsChecked;
+            breathToggle.IsChecked = !breathToggle.IsChecked;
+
+            // Page 6: Show Greetings toggle keeps identity.
+            pages.ShowPage(6);
+            Pump(40);
+            var greetToggle = FindByAutomationName<CheckBox>(pageRoot, "显示问候");
+            Assert.NotNull(greetToggle);
+            greetToggle!.IsChecked = !greetToggle.IsChecked;
+            Pump(45);
+            Assert.True(greetToggle.IsLoaded);
+            Assert.Same(greetToggle, FindByAutomationName<CheckBox>(pageRoot, "显示问候"));
+            greetToggle.IsChecked = !greetToggle.IsChecked;
+
+            // Page 8: Enable Visualizer toggle keeps identity without rebuilding the page.
+            pages.ShowPage(8);
+            Pump(40);
+            var visToggle = FindByAutomationName<CheckBox>(pageRoot, "启用音乐可视化");
+            Assert.NotNull(visToggle);
+            visToggle!.IsChecked = !visToggle.IsChecked;
+            Pump(45);
+            Assert.True(visToggle.IsLoaded);
+            Assert.Same(visToggle, FindByAutomationName<CheckBox>(pageRoot, "启用音乐可视化"));
+            visToggle.IsChecked = !visToggle.IsChecked;
+            pages.ShowPage(4);
+        }
+        finally
+        {
+            MiyaMotion.Host.Settings = prevSettings;
+        }
+    }
+
+    private static T? FindByAutomationName<T>(DependencyObject root, string name) where T : DependencyObject
+    {
+        if (root is T match && System.Windows.Automation.AutomationProperties.GetName(match) == name)
+            return match;
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var found = FindByAutomationName<T>(VisualTreeHelper.GetChild(root, i), name);
+            if (found is not null) return found;
+        }
+        return null;
     }
 
     private static void Pump(int ms){var frame=new DispatcherFrame();var timer=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(ms)};timer.Tick+=(_,_)=>{timer.Stop();frame.Continue=false;};timer.Start();Dispatcher.PushFrame(frame);}

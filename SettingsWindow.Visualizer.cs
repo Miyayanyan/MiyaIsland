@@ -55,7 +55,6 @@ public partial class SettingsWindow
         {
             _settings.VisualizerEnabled = v;
             UpdateVisualizerPreview();
-            Dispatcher.InvokeAsync(Refresh);
         }, L10n.T("仅捕获系统播放音频，不使用麦克风，不上传任何音频数据", "Captures system playback audio only. Never uses your microphone or uploads audio."));
 
         if (_settings.QuietMode || _settings.ReduceMotion)
@@ -84,16 +83,18 @@ public partial class SettingsWindow
         });
 
         var colorPanel = Section(L10n.T("色彩", "Color"));
+        StackPanel? customColorGroup = null;
         Choice(colorPanel, L10n.T("颜色来源", "Color Source"), VisualizerCatalog.LocalizedColorModeLabels(), VisualizerCatalog.ColorModeIndex(_settings.VisualizerColorMode), i =>
         {
             _settings.VisualizerColorMode = VisualizerCatalog.ColorModeKeys[i];
             UpdateVisualizerPreview();
-            Dispatcher.InvokeAsync(Refresh);
+            if (customColorGroup is not null)
+                SetGroupVisible(customColorGroup, VisualizerCatalog.ParseColorMode(_settings.VisualizerColorMode) == VisualizerColorMode.Custom);
         });
         colorPanel.Children.Add(Hint(L10n.T("专辑封面取色会自动适配当前液态玻璃明暗；无封面时自动回落至主题色", "Album art colors adapt to light and dark glass, falling back to theme accent when unavailable.")));
 
-        if (VisualizerCatalog.ParseColorMode(_settings.VisualizerColorMode) == VisualizerColorMode.Custom)
-            BuildVisualizerCustomColor(colorPanel);
+        customColorGroup = ConditionalGroup(colorPanel, VisualizerCatalog.ParseColorMode(_settings.VisualizerColorMode) == VisualizerColorMode.Custom);
+        BuildVisualizerCustomColor(customColorGroup);
 
         var tunePanel = Section(L10n.T("动效微调", "Fine-Tuning"));
         VisualizerPercent(tunePanel, L10n.T("振幅", "Amplitude"), 20, 200, _settings.VisualizerAmplitude, v => _settings.VisualizerAmplitude = v);
