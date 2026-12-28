@@ -95,7 +95,8 @@ public partial class Stage
             DrawContour();
             return legacyMoving = t < 1;
         }
-        if (!Live) return false;
+        if (!Live || !(body.Active || optics.Active || reveal.Active ||
+                       pointerX.Active || pointerY.Active || focus.Active)) return false;
         double damping = Math.Max(.75, tune.Damping + .18 * (1 - tune.Rebound) - .065);
         bool moving = Advance(body, dt, opening ? Expand : Tokens.Fold, damping);
         optics.Aim(Unit(Math.Abs(body.V) * tune.Time / 7));

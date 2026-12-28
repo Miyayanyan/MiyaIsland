@@ -18,8 +18,13 @@
  <xsl:template match="w:Grid[@x:Name='PopupRoot']">
   <xsl:copy><xsl:apply-templates select="@*"/>
    <xsl:apply-templates select="w:Grid.RenderTransform"/>
-   <w:Grid x:Name="PopupGlass" RenderTransformOrigin=".5,0"><xsl:apply-templates select="w:Border[not(w:Grid)]"/></w:Grid>
-   <xsl:apply-templates select="w:Border[w:Grid]"/>
+   <w:Grid x:Name="PopupGlass" IsHitTestVisible="False" RenderTransformOrigin=".5,0">
+    <xsl:apply-templates select="w:Border[not(w:Grid)]"/>
+    <w:Border Background="{{DynamicResource Brush.PopupBase}}" CornerRadius="{{StaticResource Radius.M}}">
+     <w:Grid><xsl:apply-templates select="w:Border/w:Grid/w:Border"/></w:Grid>
+    </w:Border>
+   </w:Grid>
+   <w:Grid Background="Transparent"><xsl:apply-templates select="w:Border/w:Grid/w:ScrollViewer"/></w:Grid>
   </xsl:copy>
  </xsl:template>
 </xsl:stylesheet>

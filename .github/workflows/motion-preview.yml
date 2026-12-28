@@ -30,3 +30,16 @@ jobs:
             stage.png
             smoke.txt
           retention-days: 5
+      - name: Prepare portable directory
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path portable
+          Copy-Item tests/MotionPlayground/bin/Release/net48/MiyaMotion.exe* portable/
+          Copy-Item tests/MotionPlayground/README.md,LICENSE,Assets/Fonts/OFL.txt,THIRD-PARTY/LiquidGlassEngineering.txt,THIRD-PARTY/Lucent.txt,smoke.txt,stage.png portable/
+          git rev-parse HEAD | Set-Content portable/source.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MiyaMotion-Playground-win-x64
+          path: portable/
+          if-no-files-found: error
+          retention-days: 30
