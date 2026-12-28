@@ -15,6 +15,9 @@ internal static class Dynamics
         Math.Max(1, Math.Min(48, (int)Math.Ceiling(dt * 240 / time)));
 
     public static double Clamp(double x, double lo, double hi) => Math.Max(lo, Math.Min(hi, x));
+    public static double TrackFraction(double pointer, double width, double thumb) =>
+        Tokens.Unit((pointer - thumb * .5) / Math.Max(1, width - thumb));
+
     public static double Signed(double x) => Clamp(x, -1, 1);
     // Directional response with zero slope at the origin. No discrete head/tail swap.
     public static double Positive(double x) => x <= 0 ? 0 : x * x / (x + .055);

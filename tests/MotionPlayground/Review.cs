@@ -13,7 +13,7 @@ public partial class Stage
     void CaptureComparison()
     {
         int[] ticks = { 0, 5, 9, 16, 25, 64 };
-        const int width = 1064, row = 219;
+        const int width = 1220, row = 219;
         var sheet = new DrawingVisual();
         using (var dc = sheet.RenderOpen())
         {
@@ -26,7 +26,7 @@ public partial class Stage
                 dc.DrawText(value, new Point(x, y));
             }
             Label("Miya Motion  /  01", 90, 17, 20);
-            Label("Miya Motion  /  02", 576, 17, 20);
+            Label("Miya Motion  /  02", 658, 17, 20);
             for (int i = 0; i < ticks.Length; i++)
                 Label($"{ticks[i] * 1000d / 120:0} ms", 13, 125 + row * i, 14);
             foreach (var test in new[] { Edition.One, Edition.Two })
@@ -65,15 +65,15 @@ public partial class Stage
                                 Viewbox = crop, Stretch = System.Windows.Media.Stretch.Fill };
                             draw.DrawRectangle(brush, null, target);
                         }
-                        draw.DrawRoundedRectangle((Brush)FindResource("Brush.Control"), null, new Rect(0, 0, 466, 208), 14, 14);
-                        Place(Scene, new Rect(55, 5, 466, 156), new Rect(0, 0, 466, 156));
-                        Place(SegmentWell, new Rect(0,0,240,34), new Rect(7, 165, 240, 34));
-                        Place(Switch, new Rect(Switch.ActualWidth-40, 0, 40, 34), new Rect(256, 165, 40, 34));
-                        Place(Volume, new Rect(0,0,Volume.ActualWidth,32), new Rect(310, 166, 146, 32));
+                        draw.DrawRoundedRectangle(new SolidColorBrush(Color.FromRgb(27,25,36)), null, new Rect(0, 0, 550, 208), 14, 14);
+                        Place(Scene, new Rect(13, 5, 550, 156), new Rect(0, 0, 550, 156));
+                        Place(SegmentWell, new Rect(0,0,240,34), new Rect(9, 165, 240, 34));
+                        Place(Switch, new Rect(Switch.ActualWidth-40, 0, 40, 34), new Rect(254, 165, 40, 34));
+                        Place(Volume, new Rect(0,0,Volume.ActualWidth,32), new Rect(301, 166, Volume.ActualWidth, 32));
                     }
-                    var pic = new RenderTargetBitmap(466,208,96,96,PixelFormats.Pbgra32);
+                    var pic = new RenderTargetBitmap(550,208,96,96,PixelFormats.Pbgra32);
                     pic.Render(sample);
-                    dc.DrawImage(pic, new Rect(test == Edition.One ? 90 : 576, 56 + row * i, 466, 208));
+                    dc.DrawImage(pic, new Rect(test == Edition.One ? 90 : 658, 56 + row * i, 550, 208));
                 }
             }
         }

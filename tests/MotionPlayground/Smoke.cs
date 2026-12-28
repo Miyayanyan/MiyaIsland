@@ -62,12 +62,14 @@ public partial class Stage
             Menu.IsDropDownOpen = false;
             var one = await Stress(Edition.One);
             var two = await Stress(Edition.Two);
+            CheckScrub();
+            CheckSettings();
             CheckStaticModes();
             CaptureComparison();
             File.WriteAllText("smoke.txt", $"PASS  Windows WPF tier {RenderCapability.Tier >> 16}, " +
                 $"40 interruptions per mode. {Environment.NewLine}{one}{Environment.NewLine}{two}{Environment.NewLine}" +
                 "Motion callbacks only, excludes layout, GPU and presentation. " +
-                "Volume, switch, segments, buttons, island, popup, reduced and quiet paths checked. " +
+                "60 track samples in 12 reversing batches, 4 parameter controls, A/B state, spring return, popup, reduced and quiet paths checked. " +
                 (shader == null ? "Glass fallback." : "Liquid Glass shader loaded."));
         }
         catch (Exception ex)
@@ -133,6 +135,55 @@ public partial class Stage
         double p95 = frames.Timing[(int)Math.Ceiling(n * .95) - 1];
         return $"Motion 0{(int)test}: {n} updates, mean {frames.SumMs / n:F4} ms, p95 {p95:F4} ms, " +
             $"peak {frames.PeakMs:F4} ms, idle 400 ms 0 updates.";
+    }
+
+    void CheckScrub()
+    {
+        var track = Part<Track>(Volume, "PART_Track");
+        var knob = volumeGlass.Art!;
+        double width = track.ActualWidth, thumb = track.Thumb.ActualWidth;
+        double initial = Volume.Value;
+        track.Thumb.RaiseEvent(new DragStartedEventArgs(0, 0));
+        for (int i = 0; i < 12; i++)
+        {
+            // Five positions before the next arrange. Alternate direction.
+            for (int j = 1; j <= 5; j++)
+            {
+                double fraction = i % 2 == 0 ? j * .19 : 1 - j * .19;
+                SeekVolume(track, thumb / 2 + fraction * (width - thumb));
+                Check(Math.Abs(Volume.Value - 100 * fraction) < .0001, "Coalesced input lost");
+            }
+            frames.Update(1d / 60);
+            UpdateLayout();
+            double actual = knob.TranslatePoint(new Point(7,7), track).X;
+            double expected = thumb / 2 + Volume.Value / 100 * (width - thumb);
+            Check(Math.Abs(actual - expected) < .65 && ReferenceEquals(knob, volumeGlass.Art),
+                $"Volume knob lost its anchor {actual:F2} / {expected:F2}");
+        }
+        track.Thumb.RaiseEvent(new DragCompletedEventArgs(0, 0, false));
+        Volume.Value = initial;
+    }
+
+    void CheckSettings()
+    {
+        Check(DetailControls.IsVisible && !BasicControls.IsVisible, "Default parameter tab");
+        var controls = DetailControls.Children.OfType<Grid>()
+            .Select(g => g.Children.OfType<Slider>().Single()).ToArray();
+        foreach (var slider in controls) slider.Value = 0;
+        Check(tune.Dynamic == 0 && tune.Sensitivity == 0 && tune.Inertia == 0 && tune.Coupling == 0,
+            "Motion controls disconnected");
+        Click(Reset);
+        Check(tune.Dynamic == 1 && tune.Sensitivity == 1 && tune.Inertia == 1 && tune.Coupling == 1,
+            "Reset did not restore defaults");
+        double volume = Volume.Value;
+        for (int i = 0; i < 4; ++i)
+        {
+            Select(Edition.One);
+            Check(SegmentWell.Children.OfType<LiquidSurface>().Count() == 0, "Extra layer in Motion 01");
+            Select(Edition.Two);
+            Check(SegmentWell.Children.OfType<LiquidSurface>().Count() == 1 && Volume.Value == volume, "Mode switch");
+        }
+        UpdateLayout();
     }
 
     void CheckStaticModes()

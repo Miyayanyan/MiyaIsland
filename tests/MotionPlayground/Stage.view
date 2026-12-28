@@ -155,7 +155,7 @@
          <Button x:Name="Hint" Content="提示" Width="66" Height="34" HorizontalAlignment="Left"/>
          <Border x:Name="Toast" CornerRadius="10" Margin="76,0,0,0" Background="#248B7CFF" Opacity="0" IsHitTestVisible="False">
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-           <c:IconView Data="{StaticResource Icon.Check}" Foreground="{StaticResource Brush.Success}"/>
+           <c:IconView x:Name="ToastCheck" Data="{StaticResource Icon.Check}" Foreground="{StaticResource Brush.Success}"/>
            <c:IslandText Text="已收到轻触" Margin="7,0,0,0" VerticalAlignment="Center"/>
           </StackPanel>
          </Border>

@@ -17,11 +17,11 @@ public partial class Stage
         readonly SurfaceKind kind;
         readonly Contact load = new();
         readonly Flow liquid = new();
-        readonly Axis pull = new();
+        readonly Axis pull = new(), hover = new(), cursor = new();
         readonly TranslateTransform offset = new();
         public LiquidSurface? Art { get; private set; }
         public FlowState Flow => liquid.State;
-        public bool Moving => liquid.Active || load.Active || pull.Active;
+        public bool Moving => liquid.Active || load.Active || pull.Active || hover.Active || cursor.Active;
 
         public Runner(SurfaceKind kind) => this.kind = kind;
         public void Reset()
@@ -30,6 +30,8 @@ public partial class Stage
             load.Reset();
             liquid.Reset();
             pull.Snap(0);
+            hover.Snap(0);
+            cursor.Snap(0);
         }
 
         public void Mount(Stage owner, FrameworkElement part, Brush fill)
@@ -49,10 +51,33 @@ public partial class Stage
             load.Set(down);
         }
 
+        public void TrackLight(Stage owner, FrameworkElement input)
+        {
+            input.MouseMove += (_, e) =>
+            {
+                if (!owner.Kinetic || Art == null) return;
+                var p = e.GetPosition(Art);
+                double aim = Dynamics.Signed(2 * p.X / Art.Width - 1);
+                if (hover.Target == 1 && cursor.Target == aim) return;
+                hover.Aim(1);
+                cursor.Aim(aim);
+                owner.frames.Wake();
+            };
+            input.MouseLeave += (_, _) =>
+            {
+                if (!owner.Kinetic || hover.Target == 0) return;
+                hover.Aim(0);
+                cursor.Aim(0);
+                owner.frames.Wake();
+            };
+        }
+
         public void Step(double dt, Tokens tune)
         {
             if (load.Active) load.Step(dt, tune);
             pull.Step(dt, 82 * tune.Time, 1);
+            hover.Step(dt, Glyph * tune.Time, 1);
+            cursor.Step(dt, 100 * tune.Time, 1);
         }
 
         public void Follow(Axis axis, double dt, double damping, Tokens tune)
@@ -79,9 +104,12 @@ public partial class Stage
             double push = Unit(load.Depth);
             double energy = light * (.46 * f.Energy + .54 * push);
             double lag = f.Tail * light;
-            Art.Paint(shape, .36 + light * (.23 * f.Front - .13 * f.Tail + .09 * pull.X * push),
-                .11 + .24 * energy, .13 + .34 * energy, .25 + .53 * energy,
-                -1.65 * lag, 1.5 + .62 * Math.Abs(lag) - .93 * push * light, .17 + .09 * energy);
+            double sheen = hover.X * tune.Light;
+            double spot = .36 + .3 * cursor.X * hover.X +
+                          light * (.23 * f.Front - .13 * f.Tail + .09 * pull.X * push);
+            Art.Paint(shape, Unit(spot), .11 + .24 * energy, .13 + .34 * energy + .11 * sheen,
+                .25 + .53 * energy + .13 * sheen, -1.65 * lag - .45 * cursor.X * sheen,
+                1.5 + .62 * Math.Abs(lag) - .93 * push * light, .17 + .09 * energy);
         }
     }
 
@@ -185,6 +213,9 @@ public partial class Stage
                 e.Handled = true;
             };
         }
+        segmentGlass.TrackLight(this, SegmentWell);
+        switchGlass.TrackLight(this, Switch);
+        volumeGlass.TrackLight(this, Volume);
         ConnectVolume(drag);
         refresh.Add(() => redraw = true);
         setup.Add(() =>
@@ -263,6 +294,14 @@ public partial class Stage
         });
     }
 
+    // Absolute mapping also works when multiple input packets arrive between
+    // layout passes and the last Thumb offset is still stale.
+    void SeekVolume(Track track, double pointer)
+    {
+        double t = Dynamics.TrackFraction(pointer, track.ActualWidth, track.Thumb.ActualWidth);
+        Volume.Value = Volume.Minimum + (Volume.Maximum - Volume.Minimum) * (track.IsDirectionReversed ? 1 - t : t);
+    }
+
     void ConnectVolume(Axis drag)
     {
         VolumeReadout.Text = $"{Volume.Value:0} %";
@@ -290,9 +329,7 @@ public partial class Stage
         void Seek(MouseEventArgs e)
         {
             var track = Part<Track>(Volume, "PART_Track");
-            double value = track.ValueFromPoint(e.GetPosition(track));
-            if (MiyaIsland.DesktopCompat.IsFinite(value))
-                Volume.Value = Dynamics.Clamp(value, Volume.Minimum, Volume.Maximum);
+            SeekVolume(track, e.GetPosition(track).X);
         }
         void EndScrub()
         {

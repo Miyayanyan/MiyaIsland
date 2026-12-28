@@ -47,7 +47,8 @@ public partial class Stage
     readonly List<Reveal> rows = new(), items = new();
     readonly Axis toast = new(), popup = new();
     bool listVisible;
-    readonly TranslateTransform lift = new();
+    readonly TranslateTransform lift = new(), checkShift = new();
+    readonly Flow toastFlow = new(), menuFlow = new();
 
     void SetRows(bool visible)
     {
@@ -77,12 +78,15 @@ public partial class Stage
     void DrawToast()
     {
         Toast.Opacity = Unit(toast.X);
+        var phase = toastFlow.State;
+        checkShift.Y = Kinetic ? tune.Flex * (2.7 * phase.Front - 1.5 * phase.Tail) : 0;
         lift.Y = Live ? Math.Round((1 - Unit(toast.X)) * 6) : 0;
     }
 
     void ConnectReveals()
     {
         Toast.RenderTransform = lift;
+        ToastCheck.RenderTransform = checkShift;
         Fold.Click += (_, _) => SetRows(!listVisible);
         var names = new[] { "今日计划", "休息片刻", "旅行准备", "睡前清单" };
         string[][] data =
@@ -116,8 +120,19 @@ public partial class Stage
         Menu.SelectedIndex = 0;
         var glass = new ScaleTransform();
         var offset = new TranslateTransform();
+        var arrow = new RotateTransform();
         void PaintPopup()
         {
+            if (Kinetic)
+            {
+                var phase = menuFlow.State;
+                arrow.Angle = 180 * Unit(popup.X) + tune.Flex * 5 * phase.Acceleration;
+                glass.ScaleX = 1 - .026 * tune.Flex * phase.Energy;
+                glass.ScaleY = 1 + tune.Flex * (.026 * phase.Front - .016 * phase.Tail)
+                                  - .12 * (1 - Unit(popup.X)) * tune.Strain;
+                offset.Y = -5 * (1 - Unit(popup.X)) - tune.Flex * 2 * phase.Tail;
+                return;
+            }
             glass.ScaleY = 1 - .12 * (1 - Unit(popup.X)) * tune.Strain;
             offset.Y = -5 * (1 - Unit(popup.X));
         }
@@ -153,9 +168,19 @@ public partial class Stage
             foreach (var item in items) item.Set(true, 0, true);
             items.Clear();
             popup.Snap(0);
-            glass.ScaleY = 1;
+            glass.ScaleX = glass.ScaleY = 1;
+            toastFlow.Reset();
+            menuFlow.Reset();
             offset.Y = 0;
+            arrow.Angle = 0;
             Apply(Menu, typeof(ComboBox));
+            if (Kinetic)
+            {
+                var icon = Part<Grid>(Menu, "Root").Children.OfType<IconView>().Single();
+                var normal = icon.RenderTransform;
+                icon.RenderTransform = arrow;
+                detach.Add(() => icon.RenderTransform = normal);
+            }
             foreach (ComboBoxItem entry in Menu.Items)
                 entry.Style = (Style)(classic ? original[typeof(ComboBoxItem)] : Application.Current.FindResource(typeof(ComboBoxItem)));
             foreach (var row in rows) row.Set(listVisible, 0, true);
@@ -168,14 +193,25 @@ public partial class Stage
         {
             if (!Live) return false;
             bool active = false;
-            if (toast.Active)
+            if (toast.Active || toastFlow.Active)
             {
-                active |= Advance(toast, dt, toast.Target == 1 ? Card : Exit, 1);
+                double duration = toast.Target == 1 ? Card : Exit;
+                if (Kinetic)
+                {
+                    toastFlow.Follow(toast, dt, duration, 1, 1, 8, tune);
+                    active |= toast.Active || toastFlow.Active;
+                }
+                else active |= Advance(toast, dt, duration, 1);
                 DrawToast();
             }
-            if (popup.Active)
+            if (popup.Active || menuFlow.Active)
             {
-                active |= Advance(popup, dt, MenuTime, .98);
+                if (Kinetic)
+                {
+                    menuFlow.Follow(popup, dt, MenuTime, .98, 1, 8, tune);
+                    active |= popup.Active || menuFlow.Active;
+                }
+                else active |= Advance(popup, dt, MenuTime, .98);
                 PaintPopup();
             }
             foreach (var item in items) active |= item.Tick(this, dt, MenuTime);

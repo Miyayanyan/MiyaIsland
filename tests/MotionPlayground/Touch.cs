@@ -174,12 +174,15 @@ public partial class Stage
     void Overlay(Panel parent, FrameworkElement native, FrameworkElement art)
     {
         var opacity = native.Opacity;
+        var hitTest = native.IsHitTestVisible;
+        native.IsHitTestVisible = false;
         native.Opacity = 0;
         parent.Children.Insert(parent.Children.IndexOf(native), art);
         detach.Add(() =>
         {
             parent.Children.Remove(art);
             native.Opacity = opacity;
+            native.IsHitTestVisible = hitTest;
         });
     }
 
