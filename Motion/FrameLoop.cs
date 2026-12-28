@@ -9,6 +9,7 @@ internal sealed class FrameLoop
     readonly List<Func<double, bool>> channels = new();
     readonly Stopwatch clock = Stopwatch.StartNew();
     bool running;
+    bool primed;
     double last;
     public bool Running => running;
     public void Add(Func<double, bool> update) => channels.Add(update);
@@ -17,6 +18,7 @@ internal sealed class FrameLoop
     {
         if (running) return;
         last = clock.Elapsed.TotalSeconds;
+        primed = false;
         running = true;
         CompositionTarget.Rendering += Render;
     }
@@ -26,6 +28,7 @@ internal sealed class FrameLoop
         if (!running) return;
         CompositionTarget.Rendering -= Render;
         running = false;
+        primed = false;
     }
 
     public bool Update(double dt)
@@ -41,6 +44,15 @@ internal sealed class FrameLoop
         double dt = now - last;
         if (dt < .001) return;
         last = now;
+        if (!primed)
+        {
+            primed = true;
+            dt = Math.Min(dt, 1.0 / 60.0);
+        }
+        else
+        {
+            dt = Math.Min(dt, 0.05);
+        }
         if (!Update(dt)) Stop();
     }
 }

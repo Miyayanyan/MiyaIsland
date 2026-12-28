@@ -22,6 +22,7 @@ public partial class SettingsWindow
     private IslandText? _diagSummary;
     private IslandText? _diagLogs;
     private DispatcherTimer? _previewStatusTimer;
+    private readonly Dictionary<VisualizerSurface, RadioButton> _previewSurfaceButtons = [];
     private VisualizerSurface _previewSurface = VisualizerSurface.MusicPanel;
     private bool _previewDemoMode;
 
@@ -38,6 +39,7 @@ public partial class SettingsWindow
             _previewVisualizer.Configure(off, ThemeService.Current, false, false);
             _previewVisualizer = null;
         }
+        _previewSurfaceButtons.Clear();
         _previewGlass = null;
         _previewCaption = null;
         _previewStatus = null;
@@ -62,24 +64,30 @@ public partial class SettingsWindow
                 ? L10n.T("当前处于安静模式，实时可视化已暂停", "Paused in Quiet Mode.")
                 : L10n.T("已开启减少动态效果，实时可视化已暂停", "Paused while Reduce Motion is on.")));
 
+        void SelectPreviewSurface(VisualizerSurface surface)
+        {
+            _previewSurface = surface;
+            if (_previewSurfaceButtons.TryGetValue(surface, out var btn) && btn.IsChecked != true)
+                btn.IsChecked = true;
+            else
+                UpdateVisualizerPreview();
+        }
+
         var themeLabels = VisualizerCatalog.LocalizedThemeLabels();
         Choice(scenePanel, L10n.T("主岛动效", "Island"), themeLabels, VisualizerCatalog.ThemeIndex(_settings.VisualizerIslandTheme), i =>
         {
             _settings.VisualizerIslandTheme = VisualizerCatalog.ThemeKeys[i];
-            _previewSurface = VisualizerSurface.MainIsland;
-            UpdateVisualizerPreview();
+            SelectPreviewSurface(VisualizerSurface.MainIsland);
         });
         Choice(scenePanel, L10n.T("展开音乐面板动效", "Music Panel"), themeLabels, VisualizerCatalog.ThemeIndex(_settings.VisualizerMusicPanelTheme), i =>
         {
             _settings.VisualizerMusicPanelTheme = VisualizerCatalog.ThemeKeys[i];
-            _previewSurface = VisualizerSurface.MusicPanel;
-            UpdateVisualizerPreview();
+            SelectPreviewSurface(VisualizerSurface.MusicPanel);
         });
         Choice(scenePanel, L10n.T("悬浮歌词动效", "Floating Lyrics"), themeLabels, VisualizerCatalog.ThemeIndex(_settings.VisualizerLyricsTheme), i =>
         {
             _settings.VisualizerLyricsTheme = VisualizerCatalog.ThemeKeys[i];
-            _previewSurface = VisualizerSurface.FloatingLyrics;
-            UpdateVisualizerPreview();
+            SelectPreviewSurface(VisualizerSurface.FloatingLyrics);
         });
 
         var colorPanel = Section(L10n.T("色彩", "Color"));
@@ -178,20 +186,29 @@ public partial class SettingsWindow
         panel.Children.Add(_previewGlass);
 
         // Surface selector + status badge + demo toggle bar.
-        var bar = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
-        var segments = new UniformGrid { Columns = 3, Width = 240, VerticalAlignment = VerticalAlignment.Center };
-        foreach (var (name, surface) in new[]
-                 {
-                     (L10n.T("主岛", "Island"), VisualizerSurface.MainIsland),
-                     (L10n.T("音乐面板", "Music"), VisualizerSurface.MusicPanel),
-                     (L10n.T("悬浮歌词", "Lyrics"), VisualizerSurface.FloatingLyrics)
-                 })
+        var bar = new DockPanel { Margin = new Thickness(0, 2, 0, 4) };
+        var segRoot = new Grid { VerticalAlignment = VerticalAlignment.Center };
+        MiyaMotion.Host.SetKind(segRoot, "Segments");
+        var segments = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        _previewSurfaceButtons.Clear();
+        var items = new[]
         {
+            (L10n.T("主岛", "Island"), VisualizerSurface.MainIsland),
+            (L10n.T("音乐面板", "Music"), VisualizerSurface.MusicPanel),
+            (L10n.T("悬浮歌词", "Lyrics"), VisualizerSurface.FloatingLyrics)
+        };
+        var segStyle = (Style)FindResource("TaskSegment");
+        for (int idx = 0; idx < items.Length; idx++)
+        {
+            var (name, surface) = items[idx];
             var radio = new RadioButton
             {
                 Content = name,
-                Style = (Style)FindResource("TaskSegment"),
+                Style = segStyle,
                 GroupName = "VisualizerPreviewSurface",
+                Padding = new Thickness(12, 0, 12, 0),
+                MinWidth = 64,
+                Margin = idx < items.Length - 1 ? new Thickness(0, 0, 6, 0) : new Thickness(0),
                 IsChecked = _previewSurface == surface
             };
             radio.Checked += (_, _) =>
@@ -200,9 +217,11 @@ public partial class SettingsWindow
                 UpdateVisualizerPreview();
             };
             segments.Children.Add(radio);
+            _previewSurfaceButtons[surface] = radio;
         }
-        DockPanel.SetDock(segments, Dock.Left);
-        bar.Children.Add(segments);
+        segRoot.Children.Add(segments);
+        DockPanel.SetDock(segRoot, Dock.Left);
+        bar.Children.Add(segRoot);
 
         _previewDemoButton = ActionButton(_previewDemoMode ? L10n.T("停止演示", "Stop Demo") : L10n.T("试看演示", "Try Demo"), () =>
         {
@@ -227,6 +246,18 @@ public partial class SettingsWindow
     private void BuildVisualizerCustomColor(StackPanel panel)
     {
         var colors = new StackPanel { Orientation = Orientation.Horizontal };
+        var swatchItems = new List<(string Tint, Border Swatch, Button Button)>();
+        void UpdateSwatchSelection()
+        {
+            var active = VisualizerCatalog.NormalizeHexColor(_settings.VisualizerCustomColor);
+            foreach (var item in swatchItems)
+            {
+                bool isSelected = string.Equals(active, item.Tint, StringComparison.OrdinalIgnoreCase);
+                item.Swatch.BorderThickness = new Thickness(isSelected ? 2 : 1);
+                item.Swatch.SetResourceReference(Border.BorderBrushProperty, isSelected ? "Brush.Ink" : "Brush.Separator");
+                item.Button.ToolTip = isSelected ? L10n.T("当前颜色", "Current Color") : null;
+            }
+        }
         var current = VisualizerCatalog.NormalizeHexColor(_settings.VisualizerCustomColor);
         foreach (var tint in VisualizerCatalog.CustomSwatches)
         {
@@ -243,26 +274,27 @@ public partial class SettingsWindow
             var button = ActionButton("●", () =>
             {
                 _settings.VisualizerCustomColor = tint;
+                UpdateSwatchSelection();
                 Changed();
                 UpdateVisualizerPreview();
-                Refresh();
             });
             button.Content = swatch;
             button.Padding = new Thickness(0);
             button.Width = 28;
             button.ToolTip = selected ? L10n.T("当前颜色", "Current Color") : null;
+            swatchItems.Add((tint, swatch, button));
             colors.Children.Add(button);
         }
         colors.Children.Add(ActionButton(L10n.T("自选颜色…", "Pick Color…"), () =>
         {
             using var picker = new System.Windows.Forms.ColorDialog { FullOpen = true };
-            var col = (Color)ColorConverter.ConvertFromString(current);
+            var col = (Color)ColorConverter.ConvertFromString(VisualizerCatalog.NormalizeHexColor(_settings.VisualizerCustomColor));
             picker.Color = System.Drawing.Color.FromArgb(col.A, col.R, col.G, col.B);
             if (picker.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
             _settings.VisualizerCustomColor = $"#FF{picker.Color.R:X2}{picker.Color.G:X2}{picker.Color.B:X2}";
+            UpdateSwatchSelection();
             Changed();
             UpdateVisualizerPreview();
-            Refresh();
         }));
         Row(panel, L10n.T("自定义颜色", "Custom Color"), colors);
     }

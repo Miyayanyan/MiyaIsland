@@ -75,6 +75,7 @@ public class GlassInteractionTests
                     var navHost = (Grid)pages.FindName("NavigationHost");
                     var navIndicator = (Border)pages.FindName("NavigationIndicator");
                     var navOffset = (TranslateTransform)pages.FindName("NavigationIndicatorOffset");
+                    var navGlass = Assert.Single(navHost.Children.OfType<MiyaMotion.LiquidSurface>());
                     Assert.Equal(new Thickness(0), navIndicator.BorderThickness);
                     foreach (var index in Enumerable.Range(0, 9))
                     {
@@ -92,7 +93,8 @@ public class GlassInteractionTests
                             Assert.Equal(FontWeights.Normal, b.FontWeight);
                         });
                         var activeBtn = Assert.Single(buttons, b => System.Windows.Automation.AutomationProperties.GetName(b) == ((IslandText)pages.FindName("PageName")).Text);
-                        Assert.Equal(1d, navIndicator.Opacity);
+                        Assert.Same(navGlass, Assert.Single(navHost.Children.OfType<MiyaMotion.LiquidSurface>()));
+                        Assert.Equal(1d, navGlass.Opacity);
                         Assert.Same(navHost, navIndicator.Parent);
                         Assert.NotNull(activeBtn);
                     }
@@ -100,7 +102,7 @@ public class GlassInteractionTests
                     pages.ShowPage(0);
                     pages.ShowPage(6);
                     pages.ShowPage(4);
-                    Pump(480);
+                    Pump(620);
                     var navButtonsNow = ((StackPanel)pages.FindName("Navigation")).Children.OfType<Button>().ToArray();
                     var tasksBtn = Assert.Single(navButtonsNow, b => System.Windows.Automation.AutomationProperties.GetName(b) == "任务提醒");
                     Assert.InRange(navOffset.Y, tasksBtn.TranslatePoint(default, navHost).Y - 1.5, tasksBtn.TranslatePoint(default, navHost).Y + 1.5);
@@ -436,6 +438,16 @@ public class GlassInteractionTests
             var widthSlider = FindByAutomationName<Slider>(pageRoot, "收起宽度");
             Assert.NotNull(widthSlider);
             Assert.True(widthSlider!.IsVisible);
+            var notchSegs = FindAll<Grid>(pageRoot).Where(g => MiyaMotion.Host.GetKind(g) == "Segments").ToArray();
+            var notchSeg = Assert.Single(notchSegs);
+            Assert.Single(notchSeg.Children.OfType<MiyaMotion.LiquidSurface>());
+            var notchRadios = FindAll<RadioButton>(notchSeg).ToArray();
+            Assert.Equal(3, notchRadios.Length);
+            notchRadios[2].IsChecked = true;
+            Pump(45);
+            Assert.Equal(348d, prefs.TopDockWidth);
+            Assert.Equal(348d, widthSlider.Value);
+            Assert.False(unloaded);
             topDock.IsChecked = false;
             Pump(45);
             Assert.False(unloaded);
@@ -469,9 +481,21 @@ public class GlassInteractionTests
             Assert.Same(greetToggle, FindByAutomationName<CheckBox>(pageRoot, "显示问候"));
             greetToggle.IsChecked = !greetToggle.IsChecked;
 
-            // Page 8: Enable Visualizer toggle keeps identity without rebuilding the page.
+            // Page 8: Enable Visualizer toggle keeps identity and preview surface selector uses spaced Motion 0.2 Segments.
             pages.ShowPage(8);
             Pump(40);
+            var visSeg = Assert.Single(FindAll<Grid>(pageRoot), g => MiyaMotion.Host.GetKind(g) == "Segments");
+            Assert.Single(visSeg.Children.OfType<MiyaMotion.LiquidSurface>());
+            var visRadios = FindAll<RadioButton>(visSeg).ToArray();
+            Assert.Equal(3, visRadios.Length);
+            double r0Right = visRadios[0].TranslatePoint(new Point(visRadios[0].ActualWidth, 0), visSeg).X;
+            double r1Left = visRadios[1].TranslatePoint(new Point(0, 0), visSeg).X;
+            double r1Right = visRadios[1].TranslatePoint(new Point(visRadios[1].ActualWidth, 0), visSeg).X;
+            double r2Left = visRadios[2].TranslatePoint(new Point(0, 0), visSeg).X;
+            Assert.True(r1Left - r0Right >= 4.0, $"Visualizer preview buttons 0-1 gap too tight: {r1Left - r0Right:F1}");
+            Assert.True(r2Left - r1Right >= 4.0, $"Visualizer preview buttons 1-2 gap too tight: {r2Left - r1Right:F1}");
+            visRadios[0].IsChecked = true;
+            Pump(45);
             var visToggle = FindByAutomationName<CheckBox>(pageRoot, "启用音乐可视化");
             Assert.NotNull(visToggle);
             visToggle!.IsChecked = !visToggle.IsChecked;
@@ -484,6 +508,17 @@ public class GlassInteractionTests
         finally
         {
             MiyaMotion.Host.Settings = prevSettings;
+        }
+    }
+
+    private static IEnumerable<T> FindAll<T>(DependencyObject root) where T : DependencyObject
+    {
+        if (root is T match) yield return match;
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            foreach (var child in FindAll<T>(VisualTreeHelper.GetChild(root, i)))
+                yield return child;
         }
     }
 

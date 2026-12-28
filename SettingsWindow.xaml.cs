@@ -23,11 +23,8 @@ public partial class SettingsWindow : Window
     private int _page;
     private bool _loading;
     private readonly Dictionary<int, (Button Button, TextBlock Icon, IslandText Label)> _navigation = [];
-    private readonly MiyaMotion.FrameLoop _navClock = new();
-    private readonly MiyaMotion.Axis _navY = new();
-    private readonly MiyaMotion.Flow _navFlow = new();
-    private readonly MiyaMotion.Contact _navContact = new();
-    private bool _navIndicatorReady;
+    private MiyaMotion.Host? _navMotion;
+    private Action<Button, bool>? _navSelect;
     private CheckBox? _lyricsVisible;
     private bool _syncLyrics;
     private Action? _syncAvatarIndicatorStyle;
@@ -55,13 +52,12 @@ public partial class SettingsWindow : Window
         IslandText.SetMode(this, IslandTextMode.Outline);
         _changes.Tick += (_, _) => { _changes.Stop(); _apply(); };
         SourceInitialized += (_, _) => ApplyCapturePreference();
-        _navClock.Add(StepNavIndicator);
-        NavigationHost.Loaded += (_, _) => PositionNavIndicator(_page, animate: false);
-        NavigationHost.SizeChanged += (_, _) => PositionNavIndicator(_page, animate: false);
         RebuildNavigation();
         Closing += (_, _) =>
         {
-            _navClock.Stop();
+            _navMotion?.Dispose();
+            _navMotion = null;
+            _navSelect = null;
             TeardownVisualizerPreview();
             _changes.Stop();
             _settings.SettingsLeft = Left + PositionInset;
@@ -69,21 +65,28 @@ public partial class SettingsWindow : Window
             _apply();
         };
         UpdateService.Shared.Changed += RenderUpdate;
-        Closed += (_, _) => { _navClock.Stop(); TeardownVisualizerPreview(); UpdateService.Shared.Changed -= RenderUpdate; };
+        Closed += (_, _) =>
+        {
+            _navMotion?.Dispose();
+            _navMotion = null;
+            _navSelect = null;
+            TeardownVisualizerPreview();
+            UpdateService.Shared.Changed -= RenderUpdate;
+        };
         ShowPage(0);
     }
 
     private void RebuildNavigation()
     {
-        _navClock.Stop();
-        _navFlow.Reset();
-        _navContact.Reset();
-        _navIndicatorReady = false;
+        _navMotion?.Dispose();
+        _navMotion = null;
+        _navSelect = null;
         Navigation.Children.Clear();
         _navigation.Clear();
         Title = L10n.T("Miya Island 设置", "Miya Island Settings");
         CloseButton.ToolTip = L10n.T("关闭设置", "Close Settings");
         var navStyle = (Style)FindResource("SidebarNavButton");
+        var orderedButtons = new List<Button>();
         bool firstGroup = true;
         foreach (var item in GetPages())
         {
@@ -91,8 +94,8 @@ public partial class SettingsWindow : Window
             {
                 var title = Label(item.Group, "Brush.Ink3");
                 title.FontSize = 11;
-                title.Opacity = 0.78;
-                title.Margin = new Thickness(10, firstGroup ? 2 : 11, 0, 3);
+                title.Opacity = 0.72;
+                title.Margin = new Thickness(10, firstGroup ? 1 : 13, 0, 4);
                 Navigation.Children.Add(title);
                 firstGroup = false;
             }
@@ -112,82 +115,19 @@ public partial class SettingsWindow : Window
                 FontSize = 13,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            var line = new StackPanel { Orientation = Orientation.Horizontal };
+            var line = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             line.Children.Add(icon);
             line.Children.Add(label);
             var targetIndex = item.Index;
             var button = new Button { Content = line, Style = navStyle };
             button.Click += (_, _) => { if (_page != targetIndex) ShowPage(targetIndex); };
-            button.PreviewMouseLeftButtonDown += (_, _) =>
-            {
-                if (_settings.CanAnimateMicroInteractions()) { _navContact.Set(true); _navClock.Wake(); }
-            };
-            button.PreviewMouseLeftButtonUp += (_, _) =>
-            {
-                if (_navContact.Held) { _navContact.Set(false); _navClock.Wake(); }
-            };
-            button.MouseLeave += (_, _) =>
-            {
-                if (_navContact.Held) { _navContact.Set(false); _navClock.Wake(); }
-            };
             System.Windows.Automation.AutomationProperties.SetName(button, item.Name);
             Navigation.Children.Add(button);
+            orderedButtons.Add(button);
             _navigation[item.Index] = (button, icon, label);
         }
-    }
-
-    private bool StepNavIndicator(double dt)
-    {
-        if (!_settings.CanAnimateMicroInteractions())
-        {
-            _navY.Snap(_navY.Target);
-            _navFlow.Reset();
-            _navContact.Reset();
-            ApplyNavIndicator();
-            return false;
-        }
-        var tune = MiyaMotion.Host.tune;
-        _navFlow.Follow(_navY, dt, MiyaMotion.Tokens.Segment, tune.Damping, 1, MiyaMotion.Dynamics.SegmentSpeed, tune);
-        if (_navContact.Active) _navContact.Step(dt, tune, icon: false);
-        ApplyNavIndicator();
-        return _navY.Active || _navFlow.Active || _navContact.Active;
-    }
-
-    private void ApplyNavIndicator()
-    {
-        NavigationIndicatorOffset.Y = _navY.X;
-        double energy = _navFlow.State.Energy;
-        double press = _navContact.Pressure;
-        NavigationIndicatorScale.ScaleY = 1.0 + 0.055 * energy - 0.025 * press;
-        NavigationIndicatorScale.ScaleX = 1.0 - 0.014 * energy + 0.010 * press;
-    }
-
-    private void PositionNavIndicator(int index, bool animate)
-    {
-        if (!_navigation.TryGetValue(index, out var row)) return;
-        if (!NavigationHost.IsLoaded || row.Button.ActualHeight <= 0)
-        {
-            Dispatcher.BeginInvoke(new Action(() => PositionNavIndicator(_page, animate: false)),
-                System.Windows.Threading.DispatcherPriority.Loaded);
-            return;
-        }
-        double targetY = row.Button.TranslatePoint(new Point(0, 0), NavigationHost).Y;
-        NavigationIndicator.Height = row.Button.ActualHeight;
-        NavigationIndicator.Opacity = 1;
-        if (animate && _navIndicatorReady && _settings.CanAnimateMicroInteractions())
-        {
-            _navY.Aim(targetY);
-            _navClock.Wake();
-        }
-        else
-        {
-            _navClock.Stop();
-            _navY.Snap(targetY);
-            _navFlow.Reset();
-            _navContact.Reset();
-            ApplyNavIndicator();
-            _navIndicatorReady = true;
-        }
+        _navMotion = new MiyaMotion.Host();
+        _navSelect = _navMotion.VerticalNavigation(NavigationHost, NavigationIndicator, orderedButtons, NavigationIndicatorOffset);
     }
 
     public void Refresh()
@@ -229,12 +169,12 @@ public partial class SettingsWindow : Window
         foreach (var (id, row) in _navigation)
         {
             var selected = id == index;
+            row.Button.Tag = selected ? "Selected" : null;
             row.Icon.SetResourceReference(TextBlock.ForegroundProperty, selected ? "Brush.Lyric" : "Brush.Ink2");
             row.Label.SetResourceReference(Control.ForegroundProperty, selected ? "Brush.Ink" : "Brush.Ink2");
-            row.Icon.Opacity = selected ? 1.0 : 0.82;
-            row.Label.Opacity = selected ? 1.0 : 0.86;
+            row.Icon.Opacity = selected ? 1.0 : 0.78;
+            row.Label.Opacity = selected ? 1.0 : 0.85;
         }
-        PositionNavIndicator(index, animate: switching && IsLoaded);
         if (switching && IsLoaded) Motion.Reveal(Page, _settings.ReduceMotion || _settings.QuietMode);
         StackPanel panel;
         switch(index)
@@ -271,26 +211,78 @@ public partial class SettingsWindow : Window
                     topDockGroup = ConditionalGroup(nonQuietGroup, _settings.TopEdgeDock);
                     Slider? widthSlider = null;
                     Slider? heightSlider = null;
-                    void ApplyPreset(double width, double height)
+                    bool syncingNotchPreset = false;
+                    var notchPresetDefs = new[]
                     {
-                        _settings.TopDockWidth = width;
-                        _settings.TopDockHeight = height;
-                        if (widthSlider is not null) widthSlider.Value = width;
-                        if (heightSlider is not null) heightSlider.Value = height;
-                        Changed();
+                        (Label: L10n.T("迷你短款", "Compact"), Width: 148d, Height: 30d),
+                        (Label: L10n.T("标准刘海", "Standard"), Width: 228d, Height: 34d),
+                        (Label: L10n.T("加长流光", "Wide"), Width: 348d, Height: 34d)
+                    };
+                    var notchPresetButtons = new List<(RadioButton Button, double Width, double Height)>();
+                    void SyncNotchPresetSelection()
+                    {
+                        if (syncingNotchPreset) return;
+                        syncingNotchPreset = true;
+                        try
+                        {
+                            double w = TopDockPolicy.ClampWidth(_settings.TopDockWidth);
+                            double h = TopDockPolicy.ClampHeight(_settings.TopDockHeight);
+                            foreach (var item in notchPresetButtons)
+                            {
+                                bool match = Math.Abs(w - item.Width) < 0.5 && Math.Abs(h - item.Height) < 0.5;
+                                if (item.Button.IsChecked != match) item.Button.IsChecked = match;
+                            }
+                        }
+                        finally { syncingNotchPreset = false; }
                     }
+                    var presetRoot = new Grid { VerticalAlignment = VerticalAlignment.Center };
+                    MiyaMotion.Host.SetKind(presetRoot, "Segments");
                     var presets = new StackPanel { Orientation = Orientation.Horizontal };
-                    presets.Children.Add(ActionButton(L10n.T("迷你短款", "Compact"), () => ApplyPreset(148, 30)));
-                    var stdBtn = ActionButton(L10n.T("标准刘海", "Standard"), () => ApplyPreset(228, 34));
-                    stdBtn.Margin = new Thickness(6, 6, 0, 0);
-                    presets.Children.Add(stdBtn);
-                    var wideBtn = ActionButton(L10n.T("加长流光", "Wide"), () => ApplyPreset(348, 34));
-                    wideBtn.Margin = new Thickness(6, 6, 0, 0);
-                    presets.Children.Add(wideBtn);
-                    Row(topDockGroup, L10n.T("刘海长度预设", "Notch Size"), presets,
+                    var segmentStyle = (Style)FindResource("TaskSegment");
+                    for (int p = 0; p < notchPresetDefs.Length; p++)
+                    {
+                        var def = notchPresetDefs[p];
+                        bool initialMatch = Math.Abs(TopDockPolicy.ClampWidth(_settings.TopDockWidth) - def.Width) < 0.5 &&
+                                            Math.Abs(TopDockPolicy.ClampHeight(_settings.TopDockHeight) - def.Height) < 0.5;
+                        var radio = new RadioButton
+                        {
+                            Content = def.Label,
+                            Style = segmentStyle,
+                            GroupName = "TopDockNotchPreset",
+                            Padding = new Thickness(10, 0, 10, 0),
+                            Margin = p < notchPresetDefs.Length - 1 ? new Thickness(0, 0, 6, 0) : new Thickness(0),
+                            IsChecked = initialMatch
+                        };
+                        radio.Checked += (_, _) =>
+                        {
+                            if (syncingNotchPreset) return;
+                            syncingNotchPreset = true;
+                            try
+                            {
+                                _settings.TopDockWidth = def.Width;
+                                _settings.TopDockHeight = def.Height;
+                                if (widthSlider is not null) widthSlider.Value = def.Width;
+                                if (heightSlider is not null) heightSlider.Value = def.Height;
+                            }
+                            finally { syncingNotchPreset = false; }
+                            Changed();
+                        };
+                        presets.Children.Add(radio);
+                        notchPresetButtons.Add((radio, def.Width, def.Height));
+                    }
+                    presetRoot.Children.Add(presets);
+                    Row(topDockGroup, L10n.T("刘海长度预设", "Notch Size"), presetRoot,
                         L10n.T("短款只留状态与微光波，加长后自动露出时间", "Compact shows status and bars; Wide also shows the clock"));
-                    widthSlider = Pixels(topDockGroup, L10n.T("收起宽度", "Width"), (int)TopDockPolicy.MinDockWidth, (int)TopDockPolicy.MaxDockWidth, TopDockPolicy.ClampWidth(_settings.TopDockWidth), v => _settings.TopDockWidth = v);
-                    heightSlider = Pixels(topDockGroup, L10n.T("收起高度", "Height"), (int)TopDockPolicy.MinDockHeight, (int)TopDockPolicy.MaxDockHeight, TopDockPolicy.ClampHeight(_settings.TopDockHeight), v => _settings.TopDockHeight = v);
+                    widthSlider = Pixels(topDockGroup, L10n.T("收起宽度", "Width"), (int)TopDockPolicy.MinDockWidth, (int)TopDockPolicy.MaxDockWidth, TopDockPolicy.ClampWidth(_settings.TopDockWidth), v =>
+                    {
+                        _settings.TopDockWidth = v;
+                        SyncNotchPresetSelection();
+                    });
+                    heightSlider = Pixels(topDockGroup, L10n.T("收起高度", "Height"), (int)TopDockPolicy.MinDockHeight, (int)TopDockPolicy.MaxDockHeight, TopDockPolicy.ClampHeight(_settings.TopDockHeight), v =>
+                    {
+                        _settings.TopDockHeight = v;
+                        SyncNotchPresetSelection();
+                    });
                     Pixels(topDockGroup, L10n.T("顶角倒圆角", "Corner Radius"), (int)TopDockPolicy.MinShoulderRadius, (int)TopDockPolicy.MaxShoulderRadius, TopDockPolicy.ClampShoulder(_settings.TopDockShoulderRadius), v => _settings.TopDockShoulderRadius = v);
 
                     floatingStyleGroup = ConditionalGroup(nonQuietGroup, !_settings.TopEdgeDock);
@@ -409,6 +401,7 @@ public partial class SettingsWindow : Window
                 BuildVisualizerPage();
                 break;
         }
+        _navSelect?.Invoke(_navigation[index].Button, switching && IsLoaded);
         _loading = false;
     }
     private IslandText? _updateStatus;
