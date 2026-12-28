@@ -321,6 +321,23 @@
           </Border>
         </Grid>
       </Border>
+      <!-- 普通条左右边缘把手：仅在普通条收起态可见，只横向调长短，双击恢复默认宽度。 -->
+      <Border x:Name="BarResizeLeft" Width="10" HorizontalAlignment="Left" Background="Transparent" Cursor="SizeWE"
+              ToolTip="拖动调整长度，双击恢复默认"
+              PreviewMouseLeftButtonDown="BarResize_PreviewMouseLeftButtonDown" MouseMove="BarResize_MouseMove"
+              MouseLeftButtonUp="BarResize_MouseLeftButtonUp" LostMouseCapture="BarResize_LostMouseCapture"
+              MouseEnter="BarResize_MouseEnter" MouseLeave="BarResize_MouseLeave">
+        <Border x:Name="BarResizeLeftGrip" Width="3" Height="16" CornerRadius="2" Opacity="0" IsHitTestVisible="False"
+                Background="{DynamicResource Brush.Ink3}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+      </Border>
+      <Border x:Name="BarResizeRight" Width="10" HorizontalAlignment="Right" Background="Transparent" Cursor="SizeWE"
+              ToolTip="拖动调整长度，双击恢复默认"
+              PreviewMouseLeftButtonDown="BarResize_PreviewMouseLeftButtonDown" MouseMove="BarResize_MouseMove"
+              MouseLeftButtonUp="BarResize_MouseLeftButtonUp" LostMouseCapture="BarResize_LostMouseCapture"
+              MouseEnter="BarResize_MouseEnter" MouseLeave="BarResize_MouseLeave">
+        <Border x:Name="BarResizeRightGrip" Width="3" Height="16" CornerRadius="2" Opacity="0" IsHitTestVisible="False"
+                Background="{DynamicResource Brush.Ink3}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+      </Border>
     </Grid>
     <c:ClickSparkOverlay x:Name="SparkOverlay" Width="478" Height="400"/>
   </Grid>

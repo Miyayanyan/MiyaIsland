@@ -10,13 +10,13 @@ public partial class MainWindow
         if(BackdropImage is null || _appearance is null)return;
         _backdrop??=new BackdropCapture(this,BackdropImage,()=>_appearance.CaptureFps(_expanded||_greetingVisible||_activeReminder is not null),()=>((App)Application.Current).BackgroundBlurFailed());
         _glassBackdrop ??= new LiquidGlassBackdrop(IslandHost, BackdropImage, _backdrop);
-        _backdrop.PauseSampling = _morphing || _islandDragging || _windowSliding;
+        _backdrop.PauseSampling = _morphing || _islandDragging || _windowSliding || _barResizing;
         _backdrop.SetEnabled(_appearance.BackgroundBlur,_appearance.HideFromCapture);
         var notchGeo = CurrentNotchGeometry(_currentShape);
         double hostWidth = IsTopDocked ? notchGeo.TotalWidth : _currentShape.Width;
         var x = (CanvasWidth - hostWidth) / 2;
         var interactive = _appearance.LiquidRefraction && !_appearance.ReduceMotion && !_appearance.QuietMode;
-        var motion = interactive && _morphing ? Math.Sin(Math.PI * DesktopCompat.Clamp(MorphProgress, 0, 1)) : 0;
+        var motion = interactive && _bodyClock?.Running == true ? _bodyOptics.X : interactive && _morphing ? Math.Sin(Math.PI * DesktopCompat.Clamp(MorphProgress, 0, 1)) : 0;
         var lucent = ConfigureLucent(_backdrop.Enabled && _appearance.LiquidRefraction && _appearance.LucentGlass,
             interactive, motion);
         _backdrop.SetLucentBlur(_appearance.BlurStrength, lucent, _appearance.GlassQuality);

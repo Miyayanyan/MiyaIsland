@@ -63,8 +63,8 @@ public partial class MainWindow
     }
     private void Compact_MouseMove(object sender, MouseEventArgs e)
     {
-        if (!_islandDragging) return;
-        HandleUnifiedDragMove(e);
+        if (_islandDragging) { HandleUnifiedDragMove(e); return; }
+        HandleBarHoverExpand(e);
     }
     private void Compact_MouseUp(object sender, MouseButtonEventArgs e)
     {

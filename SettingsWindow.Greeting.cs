@@ -8,14 +8,18 @@ public partial class SettingsWindow
     partial void BuildGreeting(StackPanel panel)
     {
         if (_settings.QuietMode) { panel.Children.Add(Hint(L10n.T("安静模式已暂停问候，原有设置会保留。", "Greetings are paused in Quiet Mode; your settings are kept."))); return; }
-        Toggle(panel, L10n.T("显示问候", "Show Greetings"), _settings.GreetingEnabled, v => { _settings.GreetingEnabled = v; Dispatcher.InvokeAsync(Refresh); },
-            L10n.T("启动问候最多每 4 小时一次，填写称呼后展开时也会问好", "Shows at most once every 4 hours on startup, and greets you in the header when a nickname is set"));
-        if (!_settings.GreetingEnabled) return;
-        Text(panel, L10n.T("我的称呼", "Nickname"), _settings.Nickname, 12, v => _settings.Nickname = v);
+        StackPanel? body = null;
+        Toggle(panel, L10n.T("显示问候", "Show Greetings"), _settings.GreetingEnabled, v =>
+        {
+            _settings.GreetingEnabled = v;
+            if (body is not null) SetGroupVisible(body, v);
+        }, L10n.T("启动问候最多每 4 小时一次，填写称呼后展开时也会问好", "Shows at most once every 4 hours on startup, and greets you in the header when a nickname is set"));
+        body = ConditionalGroup(panel, _settings.GreetingEnabled);
+        Text(body, L10n.T("我的称呼", "Nickname"), _settings.Nickname, 12, v => _settings.Nickname = v);
         var editor = new StackPanel();
         var details = new Expander { Header = L10n.T("自定义启动问候", "Custom Startup Greetings"), Content = editor, Margin = new Thickness(0, 8, 0, 4), IsExpanded = _settings.GreetingSource == GreetingSource.CustomOnly };
         details.SetResourceReference(ForegroundProperty, "Brush.Ink2");
-        panel.Children.Add(details);
+        body.Children.Add(details);
         panel = editor;
         Choice(panel, L10n.T("文案来源", "Greeting Source"),
             [L10n.T("内置 + 自定义", "Built-in + Custom"), L10n.T("只用自定义", "Custom Only")],

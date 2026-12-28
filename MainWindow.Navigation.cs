@@ -8,9 +8,12 @@ namespace MiyaIsland;
 
 public partial class MainWindow
 {
+    private MiyaMotion.Host? _navMotion;
+    private Action<int>? _navSelect;
     private int _selectedTab;
     private void UpdateNavigation(UIElement panel)
     {
+        int previous = _selectedTab;
         var panels = new UIElement[] { MusicPanel, ReminderPanel, TransferPanel };
         _selectedTab = Array.IndexOf(panels, panel);
         var icons=new[]{NavMusicIcon,NavTasksIcon,NavTransferIcon};
@@ -23,37 +26,22 @@ public partial class MainWindow
         var width = (NavTrack.ActualWidth > 0 ? NavTrack.ActualWidth : 140) / panels.Length;
         NavLens.Width = width;
         double targetX = _selectedTab * width;
-        if (_appearance.ReduceMotion || _appearance.QuietMode)
+        bool still = _appearance.ReduceMotion || _appearance.QuietMode;
+        if (!still && _appearance.SlidingTabSpringEnabled)
         {
-            Motion.Move(NavLensPosition, TranslateTransform.XProperty, targetX, 0);
-            NavLensScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
-            NavLensScale.ScaleX = 1;
-        }
-        else if (_appearance.SlidingTabSpringEnabled)
-        {
-            double currentX = NavLensPosition.X;
-            NavLensPosition.BeginAnimation(TranslateTransform.XProperty, null);
-            NavLensPosition.X = targetX;
-            if (Math.Abs(currentX - targetX) > 1.0)
+            if (_navMotion == null)
             {
-                var slideAnim = new DoubleAnimation(currentX, targetX, TimeSpan.FromMilliseconds(310))
-                {
-                    EasingFunction = new Controls.SpringEase { DampingRatio = 0.74, AngularFrequency = 14.5 },
-                    FillBehavior = FillBehavior.Stop
-                };
-                Timeline.SetDesiredFrameRate(slideAnim, 120);
-                NavLensPosition.BeginAnimation(TranslateTransform.XProperty, slideAnim);
-                var stretch = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
-                stretch.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-                stretch.KeyFrames.Add(new EasingDoubleKeyFrame(1.10, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(95))) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } });
-                stretch.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(260))) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseInOut } });
-                Timeline.SetDesiredFrameRate(stretch, 120);
-                NavLensScale.BeginAnimation(ScaleTransform.ScaleXProperty, stretch);
+                _navMotion = new MiyaMotion.Host();
+                _navSelect = _navMotion.Navigation(NavTrack,NavLens,previous);
             }
+            _navSelect!(_selectedTab);
         }
         else
         {
-            Motion.Move(NavLensPosition, TranslateTransform.XProperty, targetX, 220);
+            _navMotion?.Dispose();
+            _navMotion = null;
+            _navSelect = null;
+            Motion.Move(NavLensPosition, TranslateTransform.XProperty, targetX, still ? 0 : 220);
         }
     }
 

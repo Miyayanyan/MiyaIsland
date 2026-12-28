@@ -21,7 +21,7 @@ namespace MiyaIsland;
 
 public partial class MainWindow : Window
 {
-    private const double CollapsedWidth = 210;
+    private const double CollapsedWidth = NormalBarWidthPolicy.DefaultWidth;
     private const double CollapsedHeight = 42;
     private const double ExpandedWidth = 430;
     private const double ExpandedHeight = 332;
@@ -42,6 +42,8 @@ public partial class MainWindow : Window
     private readonly record struct IslandShape(double Width, double Height, double Radius);
     private static readonly IslandShape CollapsedShape = new(CollapsedWidth, CollapsedHeight, CollapsedHeight / 2);
     private static readonly IslandShape ExpandedShape = new(ExpandedWidth, ExpandedHeight, ExpandedRadius);
+    private double NormalBarWidth => NormalBarWidthPolicy.Clamp(_appearance?.NormalBarWidth ?? CollapsedWidth);
+    private IslandShape NormalBarShape => new(NormalBarWidth, CollapsedHeight, CollapsedHeight / 2);
     private readonly IEasingFunction _expandEase = new SpringEase { DampingRatio = .88, AngularFrequency = 8.4 };
     private readonly IEasingFunction _collapseEase = new SineEase { EasingMode = EasingMode.EaseInOut };
     private IslandShape _shapeFrom = CollapsedShape;
@@ -88,6 +90,8 @@ public partial class MainWindow : Window
     public MainWindow(MusicSession music, AppearanceSettings appearance, string? dataDirectory = null, bool startTimers = true)
     {
         InitializeComponent();
+        _pressClock.Add(AdvanceHeader02);
+        IslandHost.LostMouseCapture += (_, _) => ReleaseHeader02();
         SourceInitialized += (_, _) => UpdateBlur();
         _appearanceService = new AppearanceSettingsService(dataDirectory);
         _taskStore = new TaskStore(dataDirectory);
@@ -166,18 +170,27 @@ public partial class MainWindow : Window
         if (_positionRestored) SavePosition();
     }
 
-    private void Island_MouseEnter(object sender, MouseEventArgs e) { if (!_compact || IsTopDocked) Expand(); }
+    private void Island_MouseEnter(object sender, MouseEventArgs e)
+    {
+        if (_barResizing) return;
+        if (CanResizeNormalBar && IsPointerOnBarResizeEdge(e)) return;
+        if (!_compact || IsTopDocked) Expand();
+    }
 
-    private void Island_MouseLeave(object sender, MouseEventArgs e) => QueueAutoCollapse();
+    private void Island_MouseLeave(object sender, MouseEventArgs e)
+    {
+        if (_barResizing) return;
+        QueueAutoCollapse();
+    }
 
     private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (FindVisualParent<System.Windows.Controls.Button>(e.OriginalSource as DependencyObject) is not null)
+        if (_barResizing || FindVisualParent<System.Windows.Controls.Button>(e.OriginalSource as DependencyObject) is not null)
             return;
 
         if (e.ClickCount == 1)
         {
-            if (!_expanded) BeginUnifiedDrag(e, fromExpanded: false);
+            if (!_expanded) { BeginUnifiedDrag(e, fromExpanded: false); PressHeader02(); }
             else DragExpandedIsland(e);
         }
     }
@@ -237,6 +250,7 @@ public partial class MainWindow : Window
         IslandLockIcon.Data = IconGeometry(_appearance.IslandLocked ? "Icon.Lock" : "Icon.Unlock");
         RestLockIcon.Visibility = !_expanded && _appearance.IslandLocked ? Visibility.Visible : Visibility.Collapsed;
         IslandLockButton.ToolTip = _appearance.IslandLocked ? L10n.T("解锁灵动岛位置", "Unlock Position") : L10n.T("锁定灵动岛位置", "Lock Position");
+        UpdateBarResizeHandles();
     }
 
     private void Expand()
@@ -266,7 +280,7 @@ public partial class MainWindow : Window
     private bool _morphing;
     private void MorphTo(IslandShape target, bool expanding)
     {
-        if (_appearance.ReduceMotion) { SnapIslandShape(); return; }
+        if (_appearance.ReduceMotion || _appearance.QuietMode) { SnapIslandShape(); return; }
         if(expanding)FlashDispersion();
         _shapeFrom = _currentShape;
         _shapeTo = target;
@@ -284,6 +298,8 @@ public partial class MainWindow : Window
         // Start from the currently displayed geometry, including when direction reverses.
         _morphing=true;
         UpdateInteractionPerformancePause();
+        if (TryMotion02(target, expanding)) return;
+        StopMotion02();
         var morphAnim = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(_morphMilliseconds));
         Timeline.SetDesiredFrameRate(morphAnim, 120);
         BeginAnimation(MorphProgressProperty, morphAnim);
@@ -358,7 +374,7 @@ public partial class MainWindow : Window
             ExpandedContentShift.Y = 0;
             if (_activeReminder is null && !_greetingVisible)
             {
-                double compactness = IsTopDocked ? 0 : DesktopCompat.Clamp((CollapsedWidth - _currentShape.Width) / (CollapsedWidth - CompactShape.Width), 0, 1);
+                double compactness = IsTopDocked ? 0 : DesktopCompat.Clamp((NormalBarWidth - _currentShape.Width) / Math.Max(1, NormalBarWidth - CompactShape.Width), 0, 1);
                 HeaderContent.Opacity = Motion.Smooth((progress - 0.58) / 0.42) * (1 - compactness);
             }
         }
@@ -404,7 +420,7 @@ public partial class MainWindow : Window
             GlassEdgeBlur.Radius = band;
         }
         var restShape = RestShapeForCurrentMode();
-        var compactness = IsTopDocked ? 0 : DesktopCompat.Clamp((CollapsedWidth - shape.Width) / (CollapsedWidth - CompactShape.Width), 0, 1);
+        var compactness = IsTopDocked ? 0 : DesktopCompat.Clamp((NormalBarWidth - shape.Width) / Math.Max(1, NormalBarWidth - CompactShape.Width), 0, 1);
         double restIndicatorY = IsTopDocked ? Math.Max(4, (restShape.Height - 9) * 0.5) : 16.5;
         var indicatorX = Lerp(_greetingVisible ? 18 : 14, EffectiveRestStyle == "Orb" ? 11.5 : 11, compactness);
         var indicatorY = Lerp(_greetingVisible ? 31.5 : restIndicatorY, (CompactShape.Height - 9) / 2, compactness);
@@ -436,12 +452,14 @@ public partial class MainWindow : Window
         }
         UpdateAvatarGeometry();
         ApplyTopDockVisuals(shape, lucentActive);
+        UpdateBarResizeHandles();
         UpdatePillReminderDot();
         UpdateBlur();
     }
 
     private void SnapIslandShape()
     {
+        StopMotion02();
         _morphing=false;
         _morphUseSilkScroll = false;
         BeginAnimation(MorphProgressProperty, null);
@@ -642,7 +660,7 @@ public partial class MainWindow : Window
         var changed = panel.Visibility != Visibility.Visible;
         foreach (var tab in new UIElement[] { MusicPanel, ReminderPanel, TransferPanel })
             tab.Visibility = tab == panel ? Visibility.Visible : Visibility.Collapsed;
-        if (changed) Motion.Reveal(panel, _appearance.ReduceMotion);
+        if (changed) Motion.Reveal(panel, _appearance.ReduceMotion || _appearance.QuietMode);
         UpdateNavigation(panel);
         if (panel == TransferPanel) TransferSurface.Visit();
         UpdateVisualizers();
@@ -699,6 +717,9 @@ public partial class MainWindow : Window
         NavSettings.ToolTip = L10n.T("打开设置", "Settings");
         System.Windows.Automation.AutomationProperties.SetName(NavSettings, L10n.T("设置", "Settings"));
         HeaderCollapseButton.ToolTip = L10n.T("收起", "Collapse");
+        var barResizeTip = L10n.T("拖动调整长度，双击恢复默认", "Drag to resize · Double-click to reset");
+        if (BarResizeLeft is not null) BarResizeLeft.ToolTip = barResizeTip;
+        if (BarResizeRight is not null) BarResizeRight.ToolTip = barResizeTip;
         UpdateIslandLockVisual();
 
         PrevButton.ToolTip = L10n.T("上一首", "Previous");
@@ -941,6 +962,8 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        StopMotion02();
+        _navMotion?.Dispose();
         TransferSurface.CloseTransfer();
         _music.StateChanged -= RenderMusic;
         _reminderTimer.Stop();

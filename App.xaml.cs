@@ -35,6 +35,7 @@ public partial class App : Application
         }
         MiyaIsland.Controls.InputModality.Initialize();
         _appearance = _settings.Load();
+        MiyaMotion.Host.Settings = _appearance;
         L10n.Apply(_appearance.EffectiveLanguage);
         ThemeService.Apply(_appearance);
         var autostart = e.Args.Contains("--autostart", StringComparer.OrdinalIgnoreCase);

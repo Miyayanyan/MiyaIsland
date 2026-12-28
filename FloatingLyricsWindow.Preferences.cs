@@ -64,12 +64,16 @@ public partial class FloatingLyricsWindow
         var center=new Button {Content=L10n.T("水平居中","Center"),Style=(Style)FindResource("Button.Ghost"),IsEnabled=!_isLocked};center.Click+=(_,_)=>{_morePopup!.IsOpen=false;CenterHorizontally();};panel.Children.Add(center);
         Check(L10n.T("显示下一句","Next Line"),_preferences.LyricShowNext,v=>_preferences.LyricShowNext=v);
         Check(L10n.T("显示歌词译文","Translation"),_preferences.LyricShowTranslation,v=>_preferences.LyricShowTranslation=v);
-        Label(L10n.T("字号","Font Size"));var sizes=new UniformGrid {Columns=3};panel.Children.Add(sizes);
+        Label(L10n.T("字号","Font Size"));
+        var sizesHost=new Grid {Margin=new Thickness(4,0,4,0)}; MiyaMotion.Host.SetKind(sizesHost,"Segments");
+        var sizes=new UniformGrid {Columns=3}; sizesHost.Children.Add(sizes); panel.Children.Add(sizesHost);
         foreach(var (name,size) in new[]{(L10n.T("小","S"),16),(L10n.T("中","M"),18),(L10n.T("大","L"),22)})
-        {var choice=new RadioButton {Content=name,Style=(Style)FindResource("TaskSegment"),GroupName="LyricSize",IsChecked=_preferences.LyricFontSize==size};choice.Checked+=(_,_)=>{_preferences.LyricFontSize=size;ApplyPreferences();PreferencesChanged?.Invoke();};sizes.Children.Add(choice);}
-        Label(L10n.T("对齐","Align"));var alignment=new UniformGrid {Columns=2};panel.Children.Add(alignment);
+        {var choice=new RadioButton {Content=name,Style=(Style)FindResource("TaskSegment"),GroupName="LyricSize",Margin=new Thickness(2,0,2,0),IsChecked=_preferences.LyricFontSize==size};choice.Checked+=(_,_)=>{_preferences.LyricFontSize=size;ApplyPreferences();PreferencesChanged?.Invoke();};sizes.Children.Add(choice);}
+        Label(L10n.T("对齐","Align"));
+        var alignHost=new Grid {Margin=new Thickness(4,0,4,0)}; MiyaMotion.Host.SetKind(alignHost,"Segments");
+        var alignment=new UniformGrid {Columns=2}; alignHost.Children.Add(alignment); panel.Children.Add(alignHost);
         foreach(var (label,key) in new[]{(L10n.T("居中","Center"),"Center"),(L10n.T("左对齐","Left"),"Left")})
-        {var choice=new RadioButton {Content=label,Style=(Style)FindResource("TaskSegment"),GroupName="LyricAlign",IsChecked=_preferences.LyricAlignment==key};choice.Checked+=(_,_)=>{_preferences.LyricAlignment=key;ApplyPreferences();PreferencesChanged?.Invoke();};alignment.Children.Add(choice);}
+        {var choice=new RadioButton {Content=label,Style=(Style)FindResource("TaskSegment"),GroupName="LyricAlign",Margin=new Thickness(2,0,2,0),IsChecked=_preferences.LyricAlignment==key};choice.Checked+=(_,_)=>{_preferences.LyricAlignment=key;ApplyPreferences();PreferencesChanged?.Invoke();};alignment.Children.Add(choice);}
         Check(L10n.T("显示时钟","Clock"),_preferences.LyricShowClock,v=>_preferences.LyricShowClock=v);
         Check(L10n.T("显示专辑封面","Album Art"),_preferences.LyricShowCover,v=>_preferences.LyricShowCover=v);
         panel.Children.Add(new Separator());var close=new Button {Content=L10n.T("关闭悬浮歌词","Close Lyrics"),Style=(Style)FindResource("Button.Ghost")};close.Click+=(_,_)=>{_morePopup!.IsOpen=false;HideRequested?.Invoke();};panel.Children.Add(close);

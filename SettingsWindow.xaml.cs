@@ -22,9 +22,13 @@ public partial class SettingsWindow : Window
     private double PositionInset => SettingsSurface.Margin.Left - 16;
     private int _page;
     private bool _loading;
-    private readonly Dictionary<int, (Button Button, Border Plate)> _navigation = [];
+    private readonly Dictionary<int, (Button Button, TextBlock Icon, IslandText Label)> _navigation = [];
+    private MiyaMotion.Host? _navMotion;
+    private Action<Button, bool>? _navSelect;
     private CheckBox? _lyricsVisible;
     private bool _syncLyrics;
+    private Action? _syncAvatarIndicatorStyle;
+    private Action? _syncMicroInteractions;
     private readonly System.Windows.Threading.DispatcherTimer _changes = new() { Interval = TimeSpan.FromMilliseconds(120) };
     private static (string Group, int Index, string Name, string Icon, string Hint)[] GetPages() =>
     [
@@ -51,6 +55,9 @@ public partial class SettingsWindow : Window
         RebuildNavigation();
         Closing += (_, _) =>
         {
+            _navMotion?.Dispose();
+            _navMotion = null;
+            _navSelect = null;
             TeardownVisualizerPreview();
             _changes.Stop();
             _settings.SettingsLeft = Left + PositionInset;
@@ -58,44 +65,69 @@ public partial class SettingsWindow : Window
             _apply();
         };
         UpdateService.Shared.Changed += RenderUpdate;
-        Closed += (_, _) => { TeardownVisualizerPreview(); UpdateService.Shared.Changed -= RenderUpdate; };
+        Closed += (_, _) =>
+        {
+            _navMotion?.Dispose();
+            _navMotion = null;
+            _navSelect = null;
+            TeardownVisualizerPreview();
+            UpdateService.Shared.Changed -= RenderUpdate;
+        };
         ShowPage(0);
     }
 
     private void RebuildNavigation()
     {
+        _navMotion?.Dispose();
+        _navMotion = null;
+        _navSelect = null;
         Navigation.Children.Clear();
         _navigation.Clear();
         Title = L10n.T("Miya Island 设置", "Miya Island Settings");
         CloseButton.ToolTip = L10n.T("关闭设置", "Close Settings");
+        var navStyle = (Style)FindResource("SidebarNavButton");
+        var orderedButtons = new List<Button>();
+        bool firstGroup = true;
         foreach (var item in GetPages())
         {
             if (item.Group.Length > 0)
             {
-                var title = Label(item.Group, "Brush.Ink2");
+                var title = Label(item.Group, "Brush.Ink3");
                 title.FontSize = 11;
-                title.Margin = new Thickness(10, 7, 0, 2);
+                title.Opacity = 0.72;
+                title.Margin = new Thickness(10, firstGroup ? 1 : 13, 0, 4);
                 Navigation.Children.Add(title);
+                firstGroup = false;
             }
-            var button = ActionButton(item.Name, () => { if (_page != item.Index) ShowPage(item.Index); }, "Button.Ghost");
-            var line = new StackPanel { Orientation = Orientation.Horizontal };
-            line.Children.Add(new TextBlock { Text = item.Icon, FontFamily = new FontFamily("Segoe MDL2 Assets"),
-                Width = 25, FontSize = 15, VerticalAlignment = VerticalAlignment.Center });
-            line.Children.Add(new IslandText { Text = item.Name, VerticalAlignment = VerticalAlignment.Center });
-            button.Content = line;
-            button.Margin = new Thickness(0, 1, 0, 1);
-            button.Padding = new Thickness(10, 0, 0, 0);
-            button.HorizontalContentAlignment = HorizontalAlignment.Left;
-            button.Height = 34;
+            var icon = new TextBlock
+            {
+                Text = item.Icon,
+                FontFamily = new FontFamily("Segoe MDL2 Assets"),
+                Width = 20,
+                FontSize = 14.5,
+                TextAlignment = TextAlignment.Center,
+                Margin = new Thickness(0, 0.5, 9, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            var label = new IslandText
+            {
+                Text = item.Name,
+                FontSize = 13,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            var line = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            line.Children.Add(icon);
+            line.Children.Add(label);
+            var targetIndex = item.Index;
+            var button = new Button { Content = line, Style = navStyle };
+            button.Click += (_, _) => { if (_page != targetIndex) ShowPage(targetIndex); };
             System.Windows.Automation.AutomationProperties.SetName(button, item.Name);
-            // Plate and label occupy the same cell, even during DPI and layout changes.
-            var plate = ThemeService.Dynamic(new Border { CornerRadius = new CornerRadius(10),
-                Margin = new Thickness(0,1,0,1), BorderThickness = new Thickness(2,0,0,0), Opacity = 0, IsHitTestVisible = false },
-                Border.BackgroundProperty, "Brush.Lens");
-            plate.SetResourceReference(Border.BorderBrushProperty, "Brush.Lyric");
-            Navigation.Children.Add(new Grid { Children = { plate, button } });
-            _navigation[item.Index] = (button, plate);
+            Navigation.Children.Add(button);
+            orderedButtons.Add(button);
+            _navigation[item.Index] = (button, icon, label);
         }
+        _navMotion = new MiyaMotion.Host();
+        _navSelect = _navMotion.VerticalNavigation(NavigationHost, NavigationIndicator, orderedButtons, NavigationIndicatorOffset);
     }
 
     public void Refresh()
@@ -128,6 +160,8 @@ public partial class SettingsWindow : Window
         _page = index;
         Page.Children.Clear();
         _lyricsVisible = null;
+        _syncAvatarIndicatorStyle = null;
+        _syncMicroInteractions = null;
         IslandText.SetMode(this, IslandTextMode.Outline);
         var current = GetPages().First(p => p.Index == index);
         PageName.Text = current.Name;
@@ -135,12 +169,13 @@ public partial class SettingsWindow : Window
         foreach (var (id, row) in _navigation)
         {
             var selected = id == index;
-            row.Button.SetResourceReference(Control.ForegroundProperty, selected ? "Brush.Lyric" : "Brush.Ink2");
-            row.Plate.BeginAnimation(OpacityProperty, null);
-            row.Plate.Opacity = selected ? 1 : 0;
-            if (selected && switching && IsLoaded && !_settings.ReduceMotion) Motion.Reveal(row.Plate, false);
+            row.Button.Tag = selected ? "Selected" : null;
+            row.Icon.SetResourceReference(TextBlock.ForegroundProperty, selected ? "Brush.Lyric" : "Brush.Ink2");
+            row.Label.SetResourceReference(Control.ForegroundProperty, selected ? "Brush.Ink" : "Brush.Ink2");
+            row.Icon.Opacity = selected ? 1.0 : 0.78;
+            row.Label.Opacity = selected ? 1.0 : 0.85;
         }
-        if (switching && IsLoaded) Motion.Reveal(Page, _settings.ReduceMotion);
+        if (switching && IsLoaded) Motion.Reveal(Page, _settings.ReduceMotion || _settings.QuietMode);
         StackPanel panel;
         switch(index)
         {
@@ -156,35 +191,105 @@ public partial class SettingsWindow : Window
                 panel = Section(L10n.T("收起与位置", "Layout & Position"));
                 Toggle(panel, L10n.T("自动收起", "Auto-Collapse"), _settings.AutoCollapse, v => _settings.AutoCollapse = v,
                     L10n.T("鼠标移开后收起小岛", "Collapse when pointer leaves"));
-                Toggle(panel, L10n.T("安静模式", "Quiet Mode"), _settings.QuietMode, v => { _settings.QuietMode = v; Dispatcher.InvokeAsync(Refresh); },
-                    L10n.T("收起为小圆，暂停问候、呼吸和玻璃律动", "Shrink to an orb and pause greetings, breathing, and glass motion"));
-                if (!_settings.QuietMode)
+                StackPanel? nonQuietGroup = null;
+                Toggle(panel, L10n.T("安静模式", "Quiet Mode"), _settings.QuietMode, v =>
                 {
-                    Toggle(panel, L10n.T("顶部居中吸附（刘海模式）", "Top Dock"), _settings.TopEdgeDock, v => { _settings.TopEdgeDock = v; Dispatcher.InvokeAsync(Refresh); },
-                        L10n.T("顶边紧贴屏幕最上方并带平滑倒圆角；开启后往下拉可脱离，关闭后拖动不会自动吸附", "Snap to the top-center screen edge with curved shoulders. Pull down to detach; won't auto-dock when off."));
-                    if (_settings.TopEdgeDock)
+                    _settings.QuietMode = v;
+                    if (nonQuietGroup is not null) SetGroupVisible(nonQuietGroup, !v);
+                }, L10n.T("收起为小圆，暂停问候、呼吸和玻璃律动", "Shrink to an orb and pause greetings, breathing, and glass motion"));
+                nonQuietGroup = ConditionalGroup(panel, !_settings.QuietMode);
+                {
+                    StackPanel? topDockGroup = null;
+                    StackPanel? floatingStyleGroup = null;
+                    Toggle(nonQuietGroup, L10n.T("顶部居中吸附（刘海模式）", "Top Dock"), _settings.TopEdgeDock, v =>
                     {
-                        var presets = new StackPanel { Orientation = Orientation.Horizontal };
-                        presets.Children.Add(ActionButton(L10n.T("迷你短款", "Compact"), () => { _settings.TopDockWidth = 148; _settings.TopDockHeight = 30; Changed(); Refresh(); }));
-                        var stdBtn = ActionButton(L10n.T("标准刘海", "Standard"), () => { _settings.TopDockWidth = 228; _settings.TopDockHeight = 34; Changed(); Refresh(); });
-                        stdBtn.Margin = new Thickness(6, 6, 0, 0);
-                        presets.Children.Add(stdBtn);
-                        var wideBtn = ActionButton(L10n.T("加长流光", "Wide"), () => { _settings.TopDockWidth = 348; _settings.TopDockHeight = 34; Changed(); Refresh(); });
-                        wideBtn.Margin = new Thickness(6, 6, 0, 0);
-                        presets.Children.Add(wideBtn);
-                        Row(panel, L10n.T("刘海长度预设", "Notch Size"), presets,
-                            L10n.T("短款只留状态与微光波，加长后自动露出时间", "Compact shows status and bars; Wide also shows the clock"));
-                        Pixels(panel, L10n.T("收起宽度", "Width"), (int)TopDockPolicy.MinDockWidth, (int)TopDockPolicy.MaxDockWidth, TopDockPolicy.ClampWidth(_settings.TopDockWidth), v => _settings.TopDockWidth = v);
-                        Pixels(panel, L10n.T("收起高度", "Height"), (int)TopDockPolicy.MinDockHeight, (int)TopDockPolicy.MaxDockHeight, TopDockPolicy.ClampHeight(_settings.TopDockHeight), v => _settings.TopDockHeight = v);
-                        Pixels(panel, L10n.T("顶角倒圆角", "Corner Radius"), (int)TopDockPolicy.MinShoulderRadius, (int)TopDockPolicy.MaxShoulderRadius, TopDockPolicy.ClampShoulder(_settings.TopDockShoulderRadius), v => _settings.TopDockShoulderRadius = v);
-                    }
-                    else
+                        _settings.TopEdgeDock = v;
+                        if (topDockGroup is not null) SetGroupVisible(topDockGroup, v);
+                        if (floatingStyleGroup is not null) SetGroupVisible(floatingStyleGroup, !v);
+                    }, L10n.T("顶边紧贴屏幕最上方并带平滑倒圆角；开启后往下拉可脱离，关闭后拖动不会自动吸附", "Snap to the top-center screen edge with curved shoulders. Pull down to detach; won't auto-dock when off."));
+
+                    topDockGroup = ConditionalGroup(nonQuietGroup, _settings.TopEdgeDock);
+                    Slider? widthSlider = null;
+                    Slider? heightSlider = null;
+                    bool syncingNotchPreset = false;
+                    var notchPresetDefs = new[]
                     {
-                        Choice(panel, L10n.T("收起样式", "Collapse Style"),
-                            [L10n.T("普通条", "Bar"), L10n.T("小胶囊", "Pill"), L10n.T("小圆", "Orb")],
-                            _settings.RestStyle switch { "Pill" => 1, "Orb" => 2, _ => 0 },
-                            i => _settings.RestStyle = new[] { "Normal", "Pill", "Orb" }[i]);
+                        (Label: L10n.T("迷你短款", "Compact"), Width: 148d, Height: 30d),
+                        (Label: L10n.T("标准刘海", "Standard"), Width: 228d, Height: 34d),
+                        (Label: L10n.T("加长流光", "Wide"), Width: 348d, Height: 34d)
+                    };
+                    var notchPresetButtons = new List<(RadioButton Button, double Width, double Height)>();
+                    void SyncNotchPresetSelection()
+                    {
+                        if (syncingNotchPreset) return;
+                        syncingNotchPreset = true;
+                        try
+                        {
+                            double w = TopDockPolicy.ClampWidth(_settings.TopDockWidth);
+                            double h = TopDockPolicy.ClampHeight(_settings.TopDockHeight);
+                            foreach (var item in notchPresetButtons)
+                            {
+                                bool match = Math.Abs(w - item.Width) < 0.5 && Math.Abs(h - item.Height) < 0.5;
+                                if (item.Button.IsChecked != match) item.Button.IsChecked = match;
+                            }
+                        }
+                        finally { syncingNotchPreset = false; }
                     }
+                    var presetRoot = new Grid { VerticalAlignment = VerticalAlignment.Center };
+                    MiyaMotion.Host.SetKind(presetRoot, "Segments");
+                    var presets = new StackPanel { Orientation = Orientation.Horizontal };
+                    var segmentStyle = (Style)FindResource("TaskSegment");
+                    for (int p = 0; p < notchPresetDefs.Length; p++)
+                    {
+                        var def = notchPresetDefs[p];
+                        bool initialMatch = Math.Abs(TopDockPolicy.ClampWidth(_settings.TopDockWidth) - def.Width) < 0.5 &&
+                                            Math.Abs(TopDockPolicy.ClampHeight(_settings.TopDockHeight) - def.Height) < 0.5;
+                        var radio = new RadioButton
+                        {
+                            Content = def.Label,
+                            Style = segmentStyle,
+                            GroupName = "TopDockNotchPreset",
+                            Padding = new Thickness(10, 0, 10, 0),
+                            Margin = p < notchPresetDefs.Length - 1 ? new Thickness(0, 0, 6, 0) : new Thickness(0),
+                            IsChecked = initialMatch
+                        };
+                        radio.Checked += (_, _) =>
+                        {
+                            if (syncingNotchPreset) return;
+                            syncingNotchPreset = true;
+                            try
+                            {
+                                _settings.TopDockWidth = def.Width;
+                                _settings.TopDockHeight = def.Height;
+                                if (widthSlider is not null) widthSlider.Value = def.Width;
+                                if (heightSlider is not null) heightSlider.Value = def.Height;
+                            }
+                            finally { syncingNotchPreset = false; }
+                            Changed();
+                        };
+                        presets.Children.Add(radio);
+                        notchPresetButtons.Add((radio, def.Width, def.Height));
+                    }
+                    presetRoot.Children.Add(presets);
+                    Row(topDockGroup, L10n.T("刘海长度预设", "Notch Size"), presetRoot,
+                        L10n.T("短款只留状态与微光波，加长后自动露出时间", "Compact shows status and bars; Wide also shows the clock"));
+                    widthSlider = Pixels(topDockGroup, L10n.T("收起宽度", "Width"), (int)TopDockPolicy.MinDockWidth, (int)TopDockPolicy.MaxDockWidth, TopDockPolicy.ClampWidth(_settings.TopDockWidth), v =>
+                    {
+                        _settings.TopDockWidth = v;
+                        SyncNotchPresetSelection();
+                    });
+                    heightSlider = Pixels(topDockGroup, L10n.T("收起高度", "Height"), (int)TopDockPolicy.MinDockHeight, (int)TopDockPolicy.MaxDockHeight, TopDockPolicy.ClampHeight(_settings.TopDockHeight), v =>
+                    {
+                        _settings.TopDockHeight = v;
+                        SyncNotchPresetSelection();
+                    });
+                    Pixels(topDockGroup, L10n.T("顶角倒圆角", "Corner Radius"), (int)TopDockPolicy.MinShoulderRadius, (int)TopDockPolicy.MaxShoulderRadius, TopDockPolicy.ClampShoulder(_settings.TopDockShoulderRadius), v => _settings.TopDockShoulderRadius = v);
+
+                    floatingStyleGroup = ConditionalGroup(nonQuietGroup, !_settings.TopEdgeDock);
+                    Choice(floatingStyleGroup, L10n.T("收起样式", "Collapse Style"),
+                        [L10n.T("普通条", "Bar"), L10n.T("小胶囊", "Pill"), L10n.T("小圆", "Orb")],
+                        _settings.RestStyle switch { "Pill" => 1, "Orb" => 2, _ => 0 },
+                        i => _settings.RestStyle = new[] { "Normal", "Pill", "Orb" }[i]);
                 }
                 Percent(panel, L10n.T("小岛大小", "Island Size"), 70, 160, _settings.ScalePercent, v => _settings.ScalePercent = v);
                 Row(panel, L10n.T("屏幕位置", "Screen Position"), ActionButton(L10n.T("重新居中", "Recenter"), () => ((App)Application.Current).CenterIsland()));
@@ -202,23 +307,29 @@ public partial class SettingsWindow : Window
                 BuildAvatar(Section(L10n.T("头像", "Avatar")));
                 panel = Section(L10n.T("状态灯", "Status Indicator"));
                 BuildIndicatorColor(panel);
-                if (_settings.AvatarEnabled && !_settings.QuietMode && _settings.RestStyle != "Orb")
-                    Choice(panel, L10n.T("头像上的样式", "Indicator Style"),
-                        [L10n.T("光环", "Ring"), L10n.T("角标", "Badge")],
-                        _settings.BreathingStyle == "Badge" ? 1 : 0,
-                        i => _settings.BreathingStyle = i == 1 ? "Badge" : "Ring");
+                var indicatorStyleGroup = ConditionalGroup(panel, _settings.AvatarEnabled && !_settings.QuietMode && _settings.RestStyle != "Orb");
+                Choice(indicatorStyleGroup, L10n.T("头像上的样式", "Indicator Style"),
+                    [L10n.T("光环", "Ring"), L10n.T("角标", "Badge")],
+                    _settings.BreathingStyle == "Badge" ? 1 : 0,
+                    i => _settings.BreathingStyle = i == 1 ? "Badge" : "Ring");
+                _syncAvatarIndicatorStyle = () => SetGroupVisible(indicatorStyleGroup, _settings.AvatarEnabled && !_settings.QuietMode && _settings.RestStyle != "Orb");
                 if (_settings.QuietMode || _settings.ReduceMotion)
                     panel.Children.Add(Hint(_settings.QuietMode
                         ? L10n.T("安静模式下保持常亮", "Stays steady in Quiet Mode")
                         : L10n.T("减少动态效果时保持常亮", "Stays steady when Reduce Motion is on")));
                 else
                 {
-                    Toggle(panel, L10n.T("呼吸动画", "Breathing Animation"), _settings.BreathingEnabled, v => { _settings.BreathingEnabled = v; Dispatcher.InvokeAsync(Refresh); });
-                    if (_settings.BreathingEnabled)
-                        Choice(panel, L10n.T("呼吸速度", "Breathing Speed"),
-                            [L10n.T("慢速", "Slow"), L10n.T("正常", "Normal"), L10n.T("快速", "Fast")],
-                            _settings.BreathingSpeed == "慢速" ? 0 : _settings.BreathingSpeed == "快速" ? 2 : 1,
-                            i => _settings.BreathingSpeed = new[] { "慢速", "正常", "快速" }[i]);
+                    StackPanel? breathingSpeedGroup = null;
+                    Toggle(panel, L10n.T("呼吸动画", "Breathing Animation"), _settings.BreathingEnabled, v =>
+                    {
+                        _settings.BreathingEnabled = v;
+                        if (breathingSpeedGroup is not null) SetGroupVisible(breathingSpeedGroup, v);
+                    });
+                    breathingSpeedGroup = ConditionalGroup(panel, _settings.BreathingEnabled);
+                    Choice(breathingSpeedGroup, L10n.T("呼吸速度", "Breathing Speed"),
+                        [L10n.T("慢速", "Slow"), L10n.T("正常", "Normal"), L10n.T("快速", "Fast")],
+                        _settings.BreathingSpeed == "慢速" ? 0 : _settings.BreathingSpeed == "快速" ? 2 : 1,
+                        i => _settings.BreathingSpeed = new[] { "慢速", "正常", "快速" }[i]);
                 }
                 break;
             case 3:
@@ -266,9 +377,20 @@ public partial class SettingsWindow : Window
                 Text(panel, L10n.T("标题", "Title"), _settings.Title, 80, v => _settings.Title = string.IsNullOrWhiteSpace(v) ? "Miya Island" : v);
                 Choice(panel, L10n.T("标题与悬浮歌词字体", "Title & Lyrics Font"), UiFonts.Choices, UiFonts.ChoiceIndex(_settings.FontFamily), i => _settings.FontFamily = UiFonts.Choices[i]);
                 var actions = new StackPanel { Orientation = Orientation.Horizontal };
-                actions.Children.Add(ActionButton(L10n.T("选颜色…", "Pick Color…"), () => { PickColor(false); Refresh(); }));
-                if (_settings.UseCustomTitleColor)
-                    actions.Children.Add(ActionButton(L10n.T("跟随主题", "Follow Theme"), () => { _settings.UseCustomTitleColor = false; Changed(); Refresh(); }, "Button.Ghost"));
+                Button? followTheme = null;
+                actions.Children.Add(ActionButton(L10n.T("选颜色…", "Pick Color…"), () =>
+                {
+                    PickColor(false);
+                    if (followTheme is not null) followTheme.Visibility = _settings.UseCustomTitleColor ? Visibility.Visible : Visibility.Collapsed;
+                }));
+                followTheme = ActionButton(L10n.T("跟随主题", "Follow Theme"), () =>
+                {
+                    _settings.UseCustomTitleColor = false;
+                    if (followTheme is not null) followTheme.Visibility = Visibility.Collapsed;
+                    Changed();
+                }, "Button.Ghost");
+                followTheme.Visibility = _settings.UseCustomTitleColor ? Visibility.Visible : Visibility.Collapsed;
+                actions.Children.Add(followTheme);
                 Row(panel, L10n.T("标题颜色", "Title Color"), actions);
                 BuildGreeting(Section(L10n.T("问候", "Greetings")));
                 break;
@@ -279,6 +401,7 @@ public partial class SettingsWindow : Window
                 BuildVisualizerPage();
                 break;
         }
+        _navSelect?.Invoke(_navigation[index].Button, switching && IsLoaded);
         _loading = false;
     }
     private IslandText? _updateStatus;
@@ -332,7 +455,7 @@ public partial class SettingsWindow : Window
         hint.Margin = new Thickness(0, 3, 0, 3);
         return hint;
     }
-    private void Percent(StackPanel panel, string label, int min, int max, double initial, Action<double> update)
+    private Slider Percent(StackPanel panel, string label, int min, int max, double initial, Action<double> update)
     {
         var value = Label($"{initial:0}%", "Brush.Ink2");
         value.Width = 48;
@@ -341,8 +464,9 @@ public partial class SettingsWindow : Window
         System.Windows.Automation.AutomationProperties.SetName(slider, label);
         slider.ValueChanged += (_,e) => { update(e.NewValue); value.Text=$"{e.NewValue:0}%"; Changed(); };
         Row(panel,label,new StackPanel { Orientation=Orientation.Horizontal, Children={slider,value} });
+        return slider;
     }
-    private void Pixels(StackPanel panel, string label, int min, int max, double initial, Action<double> update)
+    private Slider Pixels(StackPanel panel, string label, int min, int max, double initial, Action<double> update)
     {
         var value = Label($"{initial:0} px", "Brush.Ink2");
         value.Width = 52;
@@ -351,6 +475,44 @@ public partial class SettingsWindow : Window
         System.Windows.Automation.AutomationProperties.SetName(slider, label);
         slider.ValueChanged += (_,e) => { update(e.NewValue); value.Text=$"{e.NewValue:0} px"; Changed(); };
         Row(panel,label,new StackPanel { Orientation=Orientation.Horizontal, Children={slider,value} });
+        return slider;
+    }
+    private StackPanel ConditionalGroup(StackPanel panel, bool visible)
+    {
+        var group = new StackPanel
+        {
+            Visibility = visible ? Visibility.Visible : Visibility.Collapsed,
+            RenderTransform = new TranslateTransform()
+        };
+        panel.Children.Add(group);
+        return group;
+    }
+    private void SetGroupVisible(UIElement group, bool visible)
+    {
+        var next = visible ? Visibility.Visible : Visibility.Collapsed;
+        if (group.Visibility == next) return;
+        group.BeginAnimation(OpacityProperty, null);
+        if (group.RenderTransform is TranslateTransform resetShift)
+        {
+            resetShift.BeginAnimation(TranslateTransform.YProperty, null);
+            resetShift.Y = 0;
+        }
+        group.Opacity = 1;
+        group.Visibility = next;
+        if (!visible || !IsLoaded || !_settings.CanAnimateMicroInteractions()) return;
+        // Render-only reveal (Opacity + TranslateTransform): avoids per-frame layout passes
+        // so the parent ToggleSwitch's Motion 0.2 spring/liquid dynamics run uncontested.
+        var duration = TimeSpan.FromMilliseconds(MiyaMotion.Tokens.Card);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var fade = new DoubleAnimation(0, 1, duration) { EasingFunction = ease, FillBehavior = FillBehavior.Stop };
+        Timeline.SetDesiredFrameRate(fade, 120);
+        group.BeginAnimation(OpacityProperty, fade);
+        if (group.RenderTransform is TranslateTransform slide)
+        {
+            var move = new DoubleAnimation(-6, 0, duration) { EasingFunction = ease, FillBehavior = FillBehavior.Stop };
+            Timeline.SetDesiredFrameRate(move, 120);
+            slide.BeginAnimation(TranslateTransform.YProperty, move);
+        }
     }
     public void SyncLyricsVisibility()
     {

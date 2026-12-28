@@ -1,4 +1,4 @@
-<UserControl FontFamily="{StaticResource Font.UI}" FontWeight="Normal" FontSize="{StaticResource FontSize.Body}" x:Class="MiyaIsland.Controls.TasksView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="clr-namespace:MiyaIsland.Controls">
+<UserControl xmlns:mm="clr-namespace:MiyaMotion" FontFamily="{StaticResource Font.UI}" FontWeight="Normal" FontSize="{StaticResource FontSize.Body}" x:Class="MiyaIsland.Controls.TasksView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="clr-namespace:MiyaIsland.Controls">
   <Grid>
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
     <!-- 专注计时：一条小胶囊，左边时间、中间选时长、右边开始/暂停和重置；底下细进度。 -->
@@ -10,11 +10,11 @@
             <c:IslandText x:Name="FocusTimeText" Text="25:00" FontSize="18" Foreground="{DynamicResource Brush.Ink}" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
             <Button x:Name="FocusPhaseButton" Content="专注" Style="{StaticResource Button.Ghost}" Margin="4,0,0,0" Padding="6,2" ToolTip="点一下在专注 / 休息之间换" Click="FocusPhase_Click"/>
           </StackPanel>
-          <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <Grid Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" mm:Host.Kind="Segments"><StackPanel Orientation="Horizontal">
             <RadioButton Style="{StaticResource TaskSegment}" x:Name="Focus15" Content="15" Tag="15" GroupName="FocusMinutes" ToolTip="专注 15 分钟，休息 3 分钟" Checked="FocusMinutes_Checked"/>
             <RadioButton Style="{StaticResource TaskSegment}" x:Name="Focus25" Content="25" Tag="25" GroupName="FocusMinutes" Margin="6,0" IsChecked="True" ToolTip="专注 25 分钟，休息 5 分钟" Checked="FocusMinutes_Checked"/>
             <RadioButton Style="{StaticResource TaskSegment}" x:Name="Focus50" Content="50" Tag="50" GroupName="FocusMinutes" ToolTip="专注 50 分钟，休息 10 分钟" Checked="FocusMinutes_Checked"/>
-          </StackPanel>
+          </StackPanel></Grid>
           <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
             <Button x:Name="FocusToggleButton" Style="{StaticResource Button.Lens}" Width="30" Height="30" Margin="0" Padding="0" ToolTip="开始 / 暂停" AutomationProperties.Name="开始或暂停专注计时" Click="FocusToggle_Click"><c:IconView x:Name="FocusToggleIcon" Width="13" Height="13" Data="{StaticResource Icon.Play}"/></Button>
             <Button x:Name="FocusResetButton" Content="重置" Style="{StaticResource Button.Ghost}" Margin="4,0,0,0" Padding="6,2" Click="FocusReset_Click"/>
@@ -47,7 +47,7 @@
               <TextBox x:Name="DateInput" c:Placeholder.Text="yyyy-MM-dd"/><TextBox x:Name="TimeInput" Grid.Column="1" c:Placeholder.Text="HH:mm" Margin="5,0,0,0"/>
             </Grid>
             <c:IslandText x:Name="RepeatLabel" Text="重复" Foreground="{DynamicResource Brush.Ink2}" Margin="0,8,0,4"/>
-            <StackPanel Orientation="Horizontal"><RadioButton Style="{StaticResource TaskSegment}" x:Name="RepeatNone" Content="不重复" GroupName="Repeat" IsChecked="True" Checked="Repeat_Changed"/><RadioButton Style="{StaticResource TaskSegment}" x:Name="RepeatDaily" Content="每天" GroupName="Repeat" Margin="12,0" Checked="Repeat_Changed"/><RadioButton Style="{StaticResource TaskSegment}" x:Name="RepeatWeekly" Content="每周" GroupName="Repeat" Checked="Repeat_Changed"/></StackPanel>
+            <Grid mm:Host.Kind="Segments"><StackPanel Orientation="Horizontal"><RadioButton Style="{StaticResource TaskSegment}" x:Name="RepeatNone" Content="不重复" GroupName="Repeat" IsChecked="True" Checked="Repeat_Changed"/><RadioButton Style="{StaticResource TaskSegment}" x:Name="RepeatDaily" Content="每天" GroupName="Repeat" Margin="12,0" Checked="Repeat_Changed"/><RadioButton Style="{StaticResource TaskSegment}" x:Name="RepeatWeekly" Content="每周" GroupName="Repeat" Checked="Repeat_Changed"/></StackPanel></Grid>
             <UniformGrid x:Name="Weekdays" Columns="7" Visibility="Collapsed" Margin="0,8"><ToggleButton Style="{StaticResource TaskSegment}" Content="一" Tag="1"/><ToggleButton Style="{StaticResource TaskSegment}" Content="二" Tag="2"/><ToggleButton Style="{StaticResource TaskSegment}" Content="三" Tag="3"/><ToggleButton Style="{StaticResource TaskSegment}" Content="四" Tag="4"/><ToggleButton Style="{StaticResource TaskSegment}" Content="五" Tag="5"/><ToggleButton Style="{StaticResource TaskSegment}" Content="六" Tag="6"/><ToggleButton Style="{StaticResource TaskSegment}" Content="日" Tag="0"/></UniformGrid>
             <c:IslandText x:Name="ErrorText" Foreground="{DynamicResource Brush.Overdue}" TextWrapping="Wrap" Margin="0,6"/>
             <Button x:Name="ApplyTimeButton" Content="确定" Style="{StaticResource Button.Primary}" HorizontalAlignment="Right" Click="ApplyTime_Click"/>

@@ -112,7 +112,7 @@ public partial class MainWindow
             LucentShadow.Data = _restContour;
         }
         // One animation owner at a time. The morph already runs on the WPF clock.
-        if (_morphing || _islandDragging || _windowSliding || !_animateGlass || !IslandHost.IsMouseOver || _hover == 0)
+        if (_morphing || _islandDragging || _windowSliding || _barResizing || !_animateGlass || !IslandHost.IsMouseOver || _hover == 0)
             RestLucent();
         WakeLucent();
         return true;
@@ -121,7 +121,7 @@ public partial class MainWindow
     private void WakeLucent()
     {
         if (IslandHost.IsMouseOver) _lucentLeaving = false;
-        if (!_animateGlass || !IsVisible || _morphing || _islandDragging || _windowSliding || !IslandHost.IsMouseOver || _lucentRendering) return;
+        if (!_animateGlass || !IsVisible || _morphing || _islandDragging || _windowSliding || _barResizing || !IslandHost.IsMouseOver || _lucentRendering) return;
         _lucentRendering = true;
         CompositionTarget.Rendering += TickLucent;
     }
@@ -129,7 +129,7 @@ public partial class MainWindow
     // 鼠标离开时不瞬间复位：让水滴、高光和音乐波纹在约 0.3 秒内自然落回去。
     private void LeaveLucent()
     {
-        if (_hover == 0 || !_animateGlass || !IsVisible || _morphing || _islandDragging || _windowSliding) { RestLucent(); return; }
+        if (_hover == 0 || !_animateGlass || !IsVisible || _morphing || _islandDragging || _windowSliding || _barResizing) { RestLucent(); return; }
         _lucentLeaving = true;
         if (_lucentRendering) return;
         _lucentRendering = true;
@@ -164,7 +164,7 @@ public partial class MainWindow
 
     private void TickLucent(object? sender, EventArgs args)
     {
-        if (!_animateGlass || !IsVisible || _morphing || _islandDragging || _windowSliding || _backdrop?.Enabled != true)
+        if (!_animateGlass || !IsVisible || _morphing || _islandDragging || _windowSliding || _barResizing || _backdrop?.Enabled != true)
         {
             RestLucent();
             return;

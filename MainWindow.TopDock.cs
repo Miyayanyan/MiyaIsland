@@ -35,7 +35,7 @@ public partial class MainWindow
 
     internal void UpdateInteractionPerformancePause()
     {
-        bool draggingOrSliding = _islandDragging || _windowSliding;
+        bool draggingOrSliding = _islandDragging || _windowSliding || _barResizing;
         if (_backdrop is not null)
             _backdrop.PauseSampling = _morphing || draggingOrSliding;
         IslandVisualizer?.SetInteractionPaused(draggingOrSliding);
@@ -52,7 +52,7 @@ public partial class MainWindow
             double h = TopDockPolicy.ClampHeight(_appearance.TopDockHeight);
             return new IslandShape(w, h, Math.Min(h * 0.48, 16.0));
         }
-        return _compact ? CompactShape : CollapsedShape;
+        return _compact ? CompactShape : NormalBarShape;
     }
 
     private TopDockGeometry CurrentNotchGeometry(IslandShape shape)
@@ -69,7 +69,7 @@ public partial class MainWindow
         MicroInteractions.AttachPointerBorderGlow(
             IslandHost,
             IslandPointerGlow,
-            () => !_islandDragging && !_morphing && !_windowSliding
+            () => !_islandDragging && !_barResizing && !_morphing && !_windowSliding
                 && _appearance.PointerBorderGlowEnabled && _appearance.CanAnimateMicroInteractions()
                 && !(MusicPanel.IsVisible && MusicPanelShell.IsMouseOver),
             () => ThemeService.Current.Light);
@@ -77,7 +77,7 @@ public partial class MainWindow
         MicroInteractions.AttachPointerBorderGlow(
             MusicPanelShell,
             MusicPointerGlow,
-            () => !_islandDragging && !_morphing && !_windowSliding
+            () => !_islandDragging && !_barResizing && !_morphing && !_windowSliding
                 && _appearance.PointerBorderGlowEnabled && _appearance.CanAnimateMicroInteractions(),
             () => ThemeService.Current.Light);
 
@@ -153,9 +153,12 @@ public partial class MainWindow
                 IslandBorder.CornerRadius = radius;
                 ShadowPlate.CornerRadius = radius;
                 Dispersion.CornerRadius = radius;
-                var rectClip = new RectangleGeometry(new Rect(0, 0, shape.Width, shape.Height), shape.Radius, shape.Radius);
-                rectClip.Freeze();
-                IslandBorder.Clip = rectClip;
+                if (!_morphing || _bodyClock?.Running != true)
+                {
+                    var rectClip = new RectangleGeometry(new Rect(0, 0, shape.Width, shape.Height), shape.Radius, shape.Radius);
+                    rectClip.Freeze();
+                    IslandBorder.Clip = rectClip;
+                }
             }
 
             NotchShadowPlate.Visibility = Visibility.Collapsed;
@@ -258,7 +261,7 @@ public partial class MainWindow
 
     private void BeginUnifiedDrag(MouseButtonEventArgs e, bool fromExpanded)
     {
-        if (_activeReminder is not null) return;
+        if (_activeReminder is not null || _barResizing) return;
         _snapSlide?.Stop();
         _windowSliding = false;
         _islandDragging = true;
@@ -292,6 +295,7 @@ public partial class MainWindow
             return;
         }
 
+        ReleaseHeader02();
         double scale = GetScale();
         double rawLeft = _dragWindowOrigin.X + delta.X;
         double rawTop = _dragWindowOrigin.Y + delta.Y;
@@ -364,6 +368,7 @@ public partial class MainWindow
     private void HandleUnifiedDragEnd(MouseButtonEventArgs e)
     {
         if (!_islandDragging) return;
+        ReleaseHeader02(carry: !_islandDragMoved);
         _islandDragging = false;
         IslandHost.ReleaseMouseCapture();
         HideTopSnapGuides();
