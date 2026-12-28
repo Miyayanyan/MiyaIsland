@@ -1,0 +1,32 @@
+name: Motion Playground
+on:
+  push:
+    branches: [feat/miya-motion]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: windows-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build standalone preview
+        run: dotnet build tests/MotionPlayground/MiyaMotion.csproj -c Release
+      - name: Test WPF startup and controls
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path tests/MotionPlayground/bin/Release/net48/MiyaMotion.exe
+          $p = Start-Process -FilePath $exe -ArgumentList '--smoke' -PassThru -WorkingDirectory $PWD
+          if (!$p.WaitForExit(35000)) { $p.Kill(); throw "Preview timed out" }
+          Get-Content smoke.txt
+          if ($p.ExitCode -ne 0 -or (Get-Content smoke.txt -Raw) -notmatch '^PASS') { throw "Preview failed" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Motion-review
+          path: |
+            stage.png
+            smoke.txt
+          retention-days: 5

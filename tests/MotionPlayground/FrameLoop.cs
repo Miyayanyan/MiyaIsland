@@ -1,0 +1,52 @@
+using System.Diagnostics;
+using System.Windows.Media;
+
+namespace MiyaMotion;
+
+// One clock for the window. No dispatch timers for delayed rows or material tails.
+internal sealed class FrameLoop
+{
+    readonly List<Func<double, bool>> channels = new();
+    readonly Stopwatch clock = Stopwatch.StartNew();
+    readonly Action<string> report;
+    bool running;
+    double last, total, peak;
+    int count;
+    public FrameLoop(Action<string> report) => this.report = report;
+    public void Add(Func<double, bool> update) => channels.Add(update);
+
+    public void Wake()
+    {
+        if (running) return;
+        last = clock.Elapsed.TotalSeconds;
+        running = true;
+        CompositionTarget.Rendering += Render;
+    }
+
+    public void Stop()
+    {
+        if (!running) return;
+        CompositionTarget.Rendering -= Render;
+        running = false;
+    }
+
+    void Render(object? sender, EventArgs args)
+    {
+        double now = clock.Elapsed.TotalSeconds;
+        double dt = now - last;
+        if (dt < .001) return;
+        last = now;
+        bool active = false;
+        foreach (var update in channels) active |= update(dt);
+        double cost = (clock.Elapsed.TotalSeconds - now) * 1000;
+        peak = Math.Max(peak, cost);
+        total += cost;
+        count++;
+        if (!active) Stop();
+        if (!active || count >= 60)
+        {
+            report($"运动更新  {count} 帧   均值 {total / count:F2} ms   峰值 {peak:F2} ms");
+            total = peak = count = 0;
+        }
+    }
+}
