@@ -14,6 +14,12 @@ internal sealed class FrameLoop
     public bool Running => running;
     public void Add(Func<double, bool> update) => channels.Add(update);
 
+    public void Prime()
+    {
+        last = clock.Elapsed.TotalSeconds;
+        primed = false;
+    }
+
     public void Wake()
     {
         if (running) return;

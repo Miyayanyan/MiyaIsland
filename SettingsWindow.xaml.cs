@@ -29,7 +29,7 @@ public partial class SettingsWindow : Window
     private bool _syncLyrics;
     private Action? _syncAvatarIndicatorStyle;
     private Action? _syncMicroInteractions;
-    private readonly System.Windows.Threading.DispatcherTimer _changes = new() { Interval = TimeSpan.FromMilliseconds(120) };
+    private readonly System.Windows.Threading.DispatcherTimer _changes = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private static (string Group, int Index, string Name, string Icon, string Hint)[] GetPages() =>
     [
         (L10n.T("日常", "General"), 0, L10n.T("小岛与启动", "Island & Startup"), "\uE713", L10n.T("语言、收起样式、大小与启动方式", "Language, layout, size, and startup")),
@@ -615,14 +615,26 @@ public partial class SettingsWindow : Window
     private void BuildIndicatorColor(StackPanel panel)
     {
         var colors=new StackPanel {Orientation=Orientation.Horizontal};
+        var items=new List<(string Tint, Border Swatch, Button Button)>();
+        void UpdateSwatches()
+        {
+            foreach(var item in items)
+            {
+                var isSelected=string.Equals(_settings.IndicatorColor,item.Tint,StringComparison.OrdinalIgnoreCase);
+                item.Swatch.BorderThickness=new Thickness(isSelected?2:1);
+                item.Swatch.SetResourceReference(Border.BorderBrushProperty,isSelected?"Brush.Ink":"Brush.Separator");
+                item.Button.ToolTip=isSelected?L10n.T("当前颜色","Current Color"):null;
+            }
+        }
         foreach(var tint in new[]{"#FF8B7CFF","#FFD884C0","#FFFF8FAE","#FFF0B878","#FF4FBF8E","#FF6FB7FF","#FFFFFFFF"})
         {
             var selected=string.Equals(_settings.IndicatorColor,tint,StringComparison.OrdinalIgnoreCase);
             var swatch=new Border {Width=14,Height=14,CornerRadius=new CornerRadius(7),Background=(Brush)new BrushConverter().ConvertFromString(tint)!,BorderThickness=new Thickness(selected?2:1)};
             swatch.SetResourceReference(Border.BorderBrushProperty,selected?"Brush.Ink":"Brush.Separator");
-            var button=ActionButton("●",()=>{_settings.IndicatorColor=tint;Changed();Refresh();});button.Content=swatch;button.Padding=new Thickness(0);button.Width=28;button.ToolTip=selected?L10n.T("当前颜色","Current Color"):null;colors.Children.Add(button);
+            var button=ActionButton("●",()=>{_settings.IndicatorColor=tint;UpdateSwatches();Changed();});button.Content=swatch;button.Padding=new Thickness(0);button.Width=28;button.ToolTip=selected?L10n.T("当前颜色","Current Color"):null;
+            items.Add((tint,swatch,button));colors.Children.Add(button);
         }
-        colors.Children.Add(ActionButton(L10n.T("自定义…","Custom…"),()=>{PickColor(true);Refresh();}));
+        colors.Children.Add(ActionButton(L10n.T("自定义…","Custom…"),()=>{PickColor(true);UpdateSwatches();}));
         Row(panel,L10n.T("颜色","Color"),colors);
     }
     private void PickColor(bool indicator)

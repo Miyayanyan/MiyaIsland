@@ -576,7 +576,10 @@ public class GlassInteractionTests
         Pump(400);
         Assert.Equal(Visibility.Collapsed, leftHandle.Visibility);
         Call(island, "Collapse");
+        Assert.False((bool)Field(island, "_barEdgeEntered")!);
+        Assert.False((bool)Field(island, "_expanded")!);
         Pump(850);
+        Assert.False((bool)Field(island, "_expanded")!);
         Assert.InRange(host.Width, 319.5, 320.5);
         Assert.Equal(Visibility.Visible, leftHandle.Visibility);
 

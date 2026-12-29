@@ -32,7 +32,7 @@ public partial class Host
             return axis.Active||glass.Moving;
         });
         Draw();
-        return index=>{axis.Aim(index);frames.Wake();};
+        return index=>{axis.Aim(index);frames.Prime();frames.Wake();};
     }
 
     void Segments(Grid root)
@@ -72,6 +72,7 @@ public partial class Host
             {
                 position.Aim(x);
                 width.Aim(w);
+                frames.Prime();
                 frames.Wake();
             }
             else
@@ -143,6 +144,8 @@ public partial class Host
         var cursorX = new Axis(0.5);
         bool ready = false;
         Button? current = null;
+        Button? pressedButton = null;
+        var rowShifts = new Dictionary<Button, TranslateTransform>();
         double lastWidth = 0;
         double lastHeight = 0;
 
@@ -163,11 +166,15 @@ public partial class Host
             double push = Tokens.Unit(load.Depth);
             double energy = light * (.46 * f.Energy + .54 * push);
             double sheen = hover.X * tune.Light;
-            double u = Tokens.Unit(.38 + .28 * (cursorX.X * 2 - 1) * hover.X);
-            double v = Tokens.Unit(.32 + .26 * f.Front - .14 * f.Tail + .08 * pull.X * push);
-            art.Paint(shape, u, v, .05 + .16 * energy + .07 * sheen,
-                .07 + .16 * energy + .06 * sheen, 0,
-                1.1 + .45 * Math.Abs(f.Tail * light) - .6 * push * light, .05 + .06 * energy);
+            double u = Tokens.Unit(.38 + .32 * (cursorX.X * 2 - 1) * hover.X);
+            double v = Tokens.Unit(.24 + .32 * f.Front - .16 * f.Tail + .10 * pull.X * push);
+            art.Paint(shape, u, v, .10 + .28 * energy + .10 * sheen,
+                .14 + .38 * energy + .10 * sheen, 0,
+                1.3 + .52 * Math.Abs(f.Tail * light) - .75 * push * light, .10 + .08 * energy);
+            foreach (var pair in rowShifts)
+            {
+                pair.Value.Y = pair.Key == pressedButton ? .95 * load.Pressure - .45 * load.Flow.Tail : 0;
+            }
         }
 
         void Select(Button target, bool animate)
@@ -186,6 +193,7 @@ public partial class Host
             if (animate && ready && Kinetic)
             {
                 posY.Aim(targetY);
+                frames.Prime();
                 frames.Wake();
             }
             else
@@ -241,9 +249,17 @@ public partial class Host
         foreach (var b in buttons)
         {
             var button = b;
+            if (button.Content is System.Windows.UIElement content)
+            {
+                var shift = new TranslateTransform();
+                content.RenderTransform = shift;
+                rowShifts[button] = shift;
+                cleanup.Add(() => content.ClearValue(System.Windows.UIElement.RenderTransformProperty));
+            }
             Pressure(button, down =>
             {
                 if (!Kinetic || !ready || !host.IsLoaded) return;
+                if (down) pressedButton = button;
                 double rowY = button.TranslatePoint(new System.Windows.Point(0, 0), host).Y;
                 if (down) pull.Aim(Math.Sign(rowY - posY.X));
                 load.Set(down);
@@ -258,7 +274,7 @@ public partial class Host
                 if (current != null) Select(current, animate: false);
                 return false;
             }
-            flow.Follow(posY, dt, Tokens.Segment, tune.Damping, 1, Dynamics.SegmentSpeed, tune);
+            flow.Follow(posY, dt, Tokens.Segment, tune.Damping, 2.0, Dynamics.SegmentSpeed, tune);
             if (load.Active) load.Step(dt, tune);
             pull.Step(dt, 82 * tune.Time, 1);
             hover.Step(dt, Tokens.Glyph * tune.Time, 1);

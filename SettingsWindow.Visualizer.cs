@@ -348,7 +348,8 @@ public partial class SettingsWindow
         if (_previewDemoButton is not null)
         {
             _previewDemoButton.Content = _previewDemoMode ? L10n.T("停止演示", "Stop Demo") : L10n.T("试看演示", "Try Demo");
-            _previewDemoButton.Style = (Style)FindResource(_previewDemoMode ? "Button.Primary" : "Button.Glass");
+            _previewDemoButton.SetResourceReference(Control.BackgroundProperty, _previewDemoMode ? "Brush.MediaPlay" : "Brush.Control");
+            _previewDemoButton.SetResourceReference(Control.ForegroundProperty, _previewDemoMode ? "Brush.MediaPlayInk" : "Brush.Ink");
         }
 
         UpdateVisualizerPreviewStatus();

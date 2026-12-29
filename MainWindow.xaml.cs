@@ -173,12 +173,18 @@ public partial class MainWindow : Window
     private void Island_MouseEnter(object sender, MouseEventArgs e)
     {
         if (_barResizing) return;
-        if (CanResizeNormalBar && IsPointerOnBarResizeEdge(e)) return;
+        if (CanResizeNormalBar && IsPointerOnBarResizeEdge(e))
+        {
+            _barEdgeEntered = true;
+            return;
+        }
+        _barEdgeEntered = false;
         if (!_compact || IsTopDocked) Expand();
     }
 
     private void Island_MouseLeave(object sender, MouseEventArgs e)
     {
+        _barEdgeEntered = false;
         if (_barResizing) return;
         QueueAutoCollapse();
     }
@@ -256,6 +262,7 @@ public partial class MainWindow : Window
     private void Expand()
     {
         if (_expanded || _activeReminder is not null || _greetingVisible) return;
+        _barEdgeEntered = false;
         _compact = false;
         _expanded = true;
         if (_selectedTab == 2) TransferSurface.Visit();
@@ -267,6 +274,7 @@ public partial class MainWindow : Window
     private void Collapse()
     {
         if (_activeReminder is not null) return;
+        _barEdgeEntered = false;
         StopHeaderGreeting();
         _greetingVisible = false; _greetingExpiry.Stop();
         _expanded = false;
@@ -703,9 +711,13 @@ public partial class MainWindow : Window
         else CompactText.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, key);
     }
 
+    private string? _appliedLanguage;
     private void ApplyLanguage()
     {
-        L10n.Apply(_appearance.EffectiveLanguage);
+        var lang = _appearance.EffectiveLanguage;
+        L10n.Apply(lang);
+        if (_appliedLanguage == lang) return;
+        _appliedLanguage = lang;
         NavMusic.ToolTip = L10n.T("音乐", "Music");
         System.Windows.Automation.AutomationProperties.SetName(NavMusic, L10n.T("音乐", "Music"));
         NavTasks.ToolTip = L10n.T("任务提醒", "Tasks");

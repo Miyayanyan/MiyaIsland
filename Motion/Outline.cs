@@ -86,23 +86,24 @@ internal readonly struct Outline
         double k = tune.Flex;
         double run = f.Front, memory = f.Tail;
         double rear = .24 * run + .76 * memory;
-        double stride = .139, reach = .28, grip = press * .029;
-        double top = height * k * (stride * Positive(-run) + reach * Positive(rear)
+        double travel = Math.Max(height, 60);
+        double stride = .139, reach = .28, grip = press * .042;
+        double top = travel * k * (stride * Positive(-run) + reach * Positive(rear)
                                  + grip * (1 - .86 * bias) - .052 * f.Braking);
-        double bottom = height * k * (stride * Positive(run) + reach * Positive(-rear)
+        double bottom = travel * k * (stride * Positive(run) + reach * Positive(-rear)
                                     + grip * (1 + .86 * bias) - .052 * f.Braking);
         top = top > 0 ? Reach(top, roomTop) : top;
         bottom = bottom > 0 ? Reach(bottom, roomBottom) : bottom;
         double span = Math.Min(width, height);
-        double shrink = span * k * (.055 * f.Energy + .035 * press - .052 * f.Braking);
-        double flare = span * k * (.032 * rear + .012 * run);
+        double shrink = span * k * (.085 * f.Energy + .042 * press - .052 * f.Braking);
+        double flare = span * k * (.048 * rear + .018 * run);
         double radius = 10;
-        double cap = height * k * .085;
+        double cap = travel * k * .085;
         double ryT = radius + cap * (Positive(-run) + 1.5 * Positive(rear));
         double ryB = radius + cap * (Positive(run) + 1.5 * Positive(-rear));
-        double rx = radius + 2.5 * k * f.Energy;
+        double rx = radius + 3.2 * k * f.Energy;
         return new Outline(shrink, -top, width - shrink, height + bottom, rx, rx, ryT, ryB,
-            flare: flare, bowT: k * f.Energy * .45, bowB: -k * f.Energy * .45);
+            flare: flare, bowT: k * f.Energy * .65, bowB: -k * f.Energy * .65);
     }
 
     public static Outline Button(double w, double h, double u, double v, Contact contact,

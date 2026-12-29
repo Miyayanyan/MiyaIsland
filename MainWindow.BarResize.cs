@@ -20,6 +20,7 @@ public partial class MainWindow
 
     private Border? _barResizeHandle;
     private bool _barResizing;
+    private bool _barEdgeEntered;
     private Point _barResizePress;
     private double _barResizeStartWidth;
     private double _barResizeStartCenter;
@@ -42,6 +43,7 @@ public partial class MainWindow
         BarResizeLeft.IsHitTestVisible = BarResizeRight.IsHitTestVisible = enabled;
         if (!enabled)
         {
+            _barEdgeEntered = false;
             if (_barResizing) EndBarResize(save: false);
             BarResizeLeftGrip.BeginAnimation(OpacityProperty, null);
             BarResizeRightGrip.BeginAnimation(OpacityProperty, null);
@@ -60,14 +62,18 @@ public partial class MainWindow
 
     private void HandleBarHoverExpand(MouseEventArgs e)
     {
-        if (_islandDragging || _barResizing || _expanded || !CanResizeNormalBar) return;
+        if (!_barEdgeEntered || _islandDragging || _barResizing || _expanded || !CanResizeNormalBar) return;
         if (IslandHost.IsMouseOver && !IsPointerOnBarResizeEdge(e))
+        {
+            _barEdgeEntered = false;
             Expand();
+        }
     }
 
     private void BarResize_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (!CanResizeNormalBar || sender is not Border handle) return;
+        _barEdgeEntered = false;
         e.Handled = true;
 
         if (e.ClickCount == 2)
@@ -169,8 +175,11 @@ public partial class MainWindow
     private void BarResize_MouseLeave(object sender, MouseEventArgs e)
     {
         ShowBarResizeGrip(sender, false);
-        if (!_barResizing && CanResizeNormalBar && IslandHost.IsMouseOver && !IsPointerOnBarResizeEdge(e))
+        if (_barEdgeEntered && !_barResizing && CanResizeNormalBar && IslandHost.IsMouseOver && !IsPointerOnBarResizeEdge(e))
+        {
+            _barEdgeEntered = false;
             Expand();
+        }
     }
 
     private void ShowBarResizeGrip(object sender, bool show)

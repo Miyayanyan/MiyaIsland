@@ -112,7 +112,7 @@ public partial class Host
                 return contact.Active||light.Active||pointer.Active||y.Active;
             }
             void Wake(){ if(Kinetic) frames.Wake(); else Update(0); }
-            Pressure(button,down=>{contact.Set(down);Wake();});
+            Pressure(button,down=>{contact.Set(down);if(!down&&Kinetic)frames.Prime();Wake();});
             System.Windows.Input.MouseEventHandler move=(_,e)=>{
                 if(!Kinetic)return;
                 var pt=e.GetPosition(root);
@@ -142,7 +142,7 @@ public partial class Host
             }
             RoutedEventHandler changed=(_,_)=>{
                 if(!Kinetic){Snap();return;}
-                pos.Aim(box.IsChecked==true?1:0);color.Aim(pos.Target);frames.Wake();
+                pos.Aim(box.IsChecked==true?1:0);color.Aim(pos.Target);frames.Prime();frames.Wake();
             };
             box.Checked+=changed;box.Unchecked+=changed;
             cleanup.Add(()=>{box.Checked-=changed;box.Unchecked-=changed;});
