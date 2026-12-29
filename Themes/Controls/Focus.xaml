@@ -4,17 +4,12 @@
   <SolidColorBrush x:Key="Brush.ControlWhite" Color="White" />
   <SolidColorBrush x:Key="Brush.ControlTransparent" Color="Transparent" />
   <SolidColorBrush x:Key="Brush.LensBorder" Color="#47C8B9FF" />
-  <LinearGradientBrush x:Key="Brush.LensInnerHighlight" StartPoint="0,0" EndPoint="0,1">
-    <GradientStop Offset="0.45" Color="Transparent" />
-    <GradientStop Offset="1" Color="#38FFFFFF" />
-  </LinearGradientBrush>
   <Color x:Key="Color.ControlShadow">Black</Color>
   <Color x:Key="Color.ControlWhite">White</Color>
   <Color x:Key="Color.ControlTransparent">Transparent</Color>
   <CornerRadius x:Key="Radius.ControlPill">999</CornerRadius>
   <CornerRadius x:Key="Radius.ControlItem">8</CornerRadius>
   <CornerRadius x:Key="Radius.ControlTrack">2</CornerRadius>
-  <CornerRadius x:Key="Radius.ControlThumb">7</CornerRadius>
   <CornerRadius x:Key="Radius.ControlScrollThumb">3</CornerRadius>
 
   <Style x:Key="FocusRing" TargetType="{x:Type Control}">

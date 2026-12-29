@@ -8,104 +8,44 @@
 
   <ControlTemplate x:Key="Button.GlassTemplate" TargetType="{x:Type Button}">
     <Grid mm:Host.Kind="Glass" Background="Transparent" x:Name="Root" SnapsToDevicePixels="True">
-
-      <Border x:Name="BackgroundLayer" Background="{DynamicResource Brush.ControlTransparent}" CornerRadius="{StaticResource Radius.Button}" RenderTransformOrigin=".5,.5">
-        <Border.RenderTransform><ScaleTransform x:Name="BackgroundScale" /></Border.RenderTransform>
-        <Grid>
-          <Border x:Name="NormalSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.Button}" />
-          <Border x:Name="HoverSurface" Background="{DynamicResource Brush.ControlHover}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.Button}" Opacity="0" />
-          <Border BorderBrush="{DynamicResource Brush.ControlWhite}" BorderThickness="1" CornerRadius="{StaticResource Radius.Button}" Opacity=".14" IsHitTestVisible="False">
-            <Border.OpacityMask><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-              <GradientStop Offset="0" Color="{DynamicResource Color.ControlWhite}" />
-              <GradientStop Offset=".5" Color="{DynamicResource Color.ControlTransparent}" />
-            </LinearGradientBrush></Border.OpacityMask>
-          </Border>
-        </Grid>
-      </Border>
+      <Border x:Name="BackgroundLayer" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.Button}" />
       <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                         VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
     </Grid>
     <ControlTemplate.Triggers>
-
-
       <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Root" Property="Opacity" Value=".4" /></Trigger>
     </ControlTemplate.Triggers>
   </ControlTemplate>
 
   <ControlTemplate x:Key="Button.AccentTemplate" TargetType="{x:Type Button}">
     <Grid mm:Host.Kind="Accent" Background="Transparent" x:Name="Root" SnapsToDevicePixels="True">
-
-      <Border x:Name="BackgroundLayer" Background="{DynamicResource Brush.ControlTransparent}" CornerRadius="{StaticResource Radius.Button}" RenderTransformOrigin=".5,.5">
-        <Border.RenderTransform><ScaleTransform x:Name="BackgroundScale" /></Border.RenderTransform>
-        <Grid>
-          <Border x:Name="NormalSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.Button}" />
-          <Border x:Name="HoverSurface" Background="{DynamicResource Brush.ControlWhite}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.Button}" Opacity="0" />
-          <Border BorderBrush="{DynamicResource Brush.ControlWhite}" BorderThickness="1" CornerRadius="{StaticResource Radius.Button}" Opacity=".35" IsHitTestVisible="False">
-            <Border.OpacityMask><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-              <GradientStop Offset="0" Color="{DynamicResource Color.ControlWhite}" />
-              <GradientStop Offset=".5" Color="{DynamicResource Color.ControlTransparent}" />
-            </LinearGradientBrush></Border.OpacityMask>
-          </Border>
-        </Grid>
-      </Border>
+      <Border x:Name="BackgroundLayer" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.Button}" />
       <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                         VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
     </Grid>
     <ControlTemplate.Triggers>
-
-
       <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Root" Property="Opacity" Value=".4" /></Trigger>
     </ControlTemplate.Triggers>
   </ControlTemplate>
 
   <ControlTemplate x:Key="Button.GhostTemplate" TargetType="{x:Type Button}">
     <Grid mm:Host.Kind="Ghost" Background="Transparent" x:Name="Root" SnapsToDevicePixels="True">
-
-      <Border x:Name="BackgroundLayer" Background="{DynamicResource Brush.ControlTransparent}" CornerRadius="{StaticResource Radius.Button}" RenderTransformOrigin=".5,.5">
-        <Border.RenderTransform><ScaleTransform x:Name="BackgroundScale" /></Border.RenderTransform>
-        <Grid>
-          <Border x:Name="NormalSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.Button}" />
-          <Border x:Name="HoverSurface" Background="{DynamicResource Brush.Control}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.Button}" Opacity="0" />
-          <Border BorderBrush="{DynamicResource Brush.ControlWhite}" BorderThickness="1" CornerRadius="{StaticResource Radius.Button}" Opacity="0" IsHitTestVisible="False">
-            <Border.OpacityMask><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-              <GradientStop Offset="0" Color="{DynamicResource Color.ControlWhite}" />
-              <GradientStop Offset=".5" Color="{DynamicResource Color.ControlTransparent}" />
-            </LinearGradientBrush></Border.OpacityMask>
-          </Border>
-        </Grid>
-      </Border>
+      <Border x:Name="BackgroundLayer" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.Button}" />
       <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                         VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
     </Grid>
     <ControlTemplate.Triggers>
-
-
       <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Root" Property="Opacity" Value=".4" /></Trigger>
     </ControlTemplate.Triggers>
   </ControlTemplate>
 
   <ControlTemplate x:Key="Button.IconTemplate" TargetType="{x:Type Button}">
     <Grid mm:Host.Kind="Icon" Background="Transparent" x:Name="Root" SnapsToDevicePixels="True">
-
-      <Border x:Name="BackgroundLayer" Background="{DynamicResource Brush.ControlTransparent}" CornerRadius="{StaticResource Radius.Button}" RenderTransformOrigin=".5,.5">
-        <Border.RenderTransform><ScaleTransform x:Name="BackgroundScale" /></Border.RenderTransform>
-        <Grid>
-          <Border x:Name="NormalSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.Button}" />
-          <Border x:Name="HoverSurface" Background="{DynamicResource Brush.ControlHover}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.Button}" Opacity="0" />
-          <Border BorderBrush="{DynamicResource Brush.ControlWhite}" BorderThickness="1" CornerRadius="{StaticResource Radius.Button}" Opacity="0" IsHitTestVisible="False">
-            <Border.OpacityMask><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-              <GradientStop Offset="0" Color="{DynamicResource Color.ControlWhite}" />
-              <GradientStop Offset=".5" Color="{DynamicResource Color.ControlTransparent}" />
-            </LinearGradientBrush></Border.OpacityMask>
-          </Border>
-        </Grid>
-      </Border>
+      <Border x:Name="BackgroundLayer" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.Button}" />
       <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                         VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
     </Grid>
     <ControlTemplate.Triggers>
-
-
       <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Root" Property="Opacity" Value=".4" /></Trigger>
     </ControlTemplate.Triggers>
   </ControlTemplate>

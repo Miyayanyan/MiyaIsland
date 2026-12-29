@@ -15,23 +15,19 @@
     <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
     <Setter Property="Template"><Setter.Value>
       <ControlTemplate TargetType="{x:Type ToolTip}">
-        <Grid mm:Host.Kind="ToolTip" x:Name="Root" Margin="12">
+        <Grid mm:Host.Kind="ToolTip" x:Name="Root" Margin="18,10,18,22">
           <Border Background="{DynamicResource Brush.PopupBase}" CornerRadius="{StaticResource Radius.ControlItem}" IsHitTestVisible="False">
-            <Border.Effect><DropShadowEffect Color="{DynamicResource Color.ControlShadow}" Direction="270" ShadowDepth="10" BlurRadius="28" Opacity=".32" /></Border.Effect>
+            <Border.Effect><DropShadowEffect Color="{DynamicResource Color.ControlShadow}" Direction="270" ShadowDepth="5" BlurRadius="20" Opacity=".18" /></Border.Effect>
           </Border>
           <Border Background="{DynamicResource Brush.PopupBase}" CornerRadius="{StaticResource Radius.ControlItem}">
             <Grid>
               <Border Background="{DynamicResource Brush.Control}" CornerRadius="{StaticResource Radius.ControlItem}" />
               <Border BorderBrush="{DynamicResource Brush.ControlWhite}" BorderThickness="1" CornerRadius="{StaticResource Radius.ControlItem}" Opacity=".1" />
-              <Border x:Name="HoverSurface" Background="{DynamicResource Brush.ControlWhite}" CornerRadius="{StaticResource Radius.ControlItem}" Opacity="0" />
               <ContentPresenter Margin="{TemplateBinding Padding}" />
             </Grid>
           </Border>
         </Grid>
         <ControlTemplate.Triggers>
-
-
-
           <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Root" Property="Opacity" Value=".4" /></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate>

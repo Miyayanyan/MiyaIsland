@@ -12,11 +12,11 @@ public static class LyricQuery
 {
     // “ - Remastered 2011”“ - Live”“ - 电视剧《…》插曲”这类破折号后缀
     private static readonly Regex DashSuffix = new(
-        @"\s+[-–—]\s+(?:.*\b(?:remaster(?:ed)?|live|version|ver\.?|edit|mix|remix|mono|stereo|demo|acoustic|instrumental|from|bonus|deluxe|single|radio)\b.*|.*(?:版|伴奏|插曲|主题曲|片尾曲|片头曲|现场|原声带).*)$",
+        @"\s+[-–—]\s+(?:.*\b(?:remaster(?:ed)?|live|version|ver\.?|edit|mix|remix|mono|stereo|demo|acoustic|instrumental|from|bonus|deluxe|single|radio|tv\s*size|short|full|sped\s*up|slowed|ost|opening|ending)\b.*|.*(?:版|伴奏|插曲|主题曲|片尾曲|片头曲|现场|原声带).*)$",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
     // 括号里的 feat./with/版本说明，半角和全角括号都处理
     private static readonly Regex BracketNote = new(
-        @"\s*[\(\[（【「]\s*(?:feat\.?|ft\.?|with|prod\.?|remaster(?:ed)?|live|version|ver\.?|edit|remix|mix|acoustic|demo|instrumental|from|taken from|bonus|deluxe|explicit|clean|radio|伴奏|现场|版|电视剧|电影|插曲|主题曲|片尾曲|片头曲|原声)[^\)\]）】」]*[\)\]）】」]",
+        @"\s*[\(\[（【「]\s*(?:feat\.?|ft\.?|with|prod\.?|remaster(?:ed)?|live|version|ver\.?|edit|remix|mix|acoustic|demo|instrumental|from|taken from|bonus|deluxe|explicit|clean|radio|tv\s*size|short\s*ver\.?|full\s*ver\.?|japanese\s*ver\.?|chinese\s*ver\.?|korean\s*ver\.?|english\s*ver\.?|sped\s*up|slowed|ost|伴奏|现场|版|电视剧|电影|插曲|主题曲|片尾曲|片头曲|原声)[^\)\]）】」]*[\)\]）】」]",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex AnyBracket = new(@"\s*[\(\[（【「][^\)\]）】」]*[\)\]）】」]", RegexOptions.Compiled);
     private static readonly Regex InlineFeat = new(@"\s+(?:feat\.?|ft\.?)\s+.*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -118,4 +118,30 @@ public static class LyricQuery
     /// <summary>LRC 内容里至少有两行带时间标签的歌词，才算同步歌词。</summary>
     public static bool IsSynced(string? lrc) =>
         !string.IsNullOrWhiteSpace(lrc) && Regex.Matches(lrc, @"^\s*\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]", RegexOptions.Multiline).Count >= 2;
+
+    /// <summary>
+    /// 判断这份同步歌词是否属于外语歌且缺少中文译文：
+    /// 已有译文、纯音乐或本身是中文歌时返回 false，避免多余联网请求。
+    /// </summary>
+    public static bool NeedsChineseTranslation(IReadOnlyList<Models.LyricLine> lines)
+    {
+        if (lines.Count == 0 || lines.Any(line => !string.IsNullOrWhiteSpace(line.Translation))) return false;
+        int sung = 0, kana = 0, hangul = 0, han = 0, otherLetters = 0;
+        foreach (var line in lines)
+        {
+            var text = line.Text;
+            if (string.IsNullOrWhiteSpace(text) || text == "♪" || text.Contains("纯音乐")) continue;
+            sung++;
+            foreach (var ch in text)
+            {
+                if ((ch >= '\u3040' && ch <= '\u30FF') || (ch >= '\u31F0' && ch <= '\u31FF')) kana++;
+                else if ((ch >= '\uAC00' && ch <= '\uD7AF') || (ch >= '\u1100' && ch <= '\u11FF')) hangul++;
+                else if ((ch >= '\u4E00' && ch <= '\u9FFF') || (ch >= '\u3400' && ch <= '\u4DBF')) han++;
+                else if (char.IsLetter(ch)) otherLetters++;
+            }
+        }
+        if (sung == 0) return false;
+        if (kana > 0 || hangul > 0) return true;
+        return otherLetters > 0 && han < otherLetters / 2;
+    }
 }

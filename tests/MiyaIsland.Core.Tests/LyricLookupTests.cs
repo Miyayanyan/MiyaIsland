@@ -144,6 +144,122 @@ public sealed class LyricLookupTests : IDisposable
         Assert.Equal([1.5, 3, 10.25], lines.Select(l => l.Time.TotalSeconds));
     }
 
+    [Fact]
+    public void NeedsChineseTranslationDistinguishesScripts()
+    {
+        var svc = new LyricService(new FakeHandler(_ => Json("[]")), _cache);
+        Assert.False(LyricQuery.NeedsChineseTranslation(svc.Parse(Synced)));
+        Assert.False(LyricQuery.NeedsChineseTranslation(svc.Parse("[00:01.00]Hello\n[00:01.00]你好\n[00:05.00]World\n[00:05.00]世界")));
+        Assert.True(LyricQuery.NeedsChineseTranslation(svc.Parse("[00:01.00]Hello world\n[00:05.00]Starlight drifts")));
+        Assert.True(LyricQuery.NeedsChineseTranslation(svc.Parse("[00:01.00]夜に駆ける\n[00:05.00]沈むように溶けてゆくように")));
+        Assert.True(LyricQuery.NeedsChineseTranslation(svc.Parse("[00:01.00]너무 반짝반짝 눈이 부셔\n[00:05.00]숨을 쉴 수가 없어")));
+    }
+
+    [Fact]
+    public async Task EnrichesForeignLrclibHitWithNetEaseTranslation()
+    {
+        const string jpLrc = "[00:01.00]夜に駆ける\n[00:05.00]騒がしい日々に笑えない君に";
+        const string zhTrans = "[00:01.20]向夜晚奔去\n[00:05.60]对在喧嚣日常里笑不出来的你";
+        var handler = new FakeHandler(url =>
+        {
+            if (url.Contains("lrclib"))
+                return Json($$"""[{"id":1,"trackName":"夜に駆ける","artistName":"YOASOBI","duration":261,"syncedLyrics":{{Quote(jpLrc)}}}]""");
+            if (url.Contains("/search/get/web"))
+                return Json("""{"code":200,"result":{"songs":[{"id":99,"name":"夜に駆ける","artists":[{"name":"YOASOBI"}],"duration":261000}]}}""");
+            if (url.Contains("song/lyric?id=99"))
+                return Json("{\"code\":200,\"lrc\":{\"lyric\":" + Quote(jpLrc) + "},\"tlyric\":{\"lyric\":" + Quote(zhTrans) + "}}");
+            return Json("{}");
+        });
+        var service = new LyricService(handler, _cache);
+        var lines = await service.GetLyricsAsync("夜に駆ける", "YOASOBI", TimeSpan.FromSeconds(261));
+        Assert.Equal("netease", service.LastSource);
+        Assert.Equal("向夜晚奔去", lines[0].Translation);
+        Assert.Equal("对在喧嚣日常里笑不出来的你", lines[1].Translation);
+    }
+
+    [Fact]
+    public async Task FallsBackToQqMusicWithTranslationAndFiltersSlashes()
+    {
+        const string enLrc = "[00:01.00]I&apos;m blinded by the lights\n[00:05.00]No I can&apos;t sleep";
+        const string qqTrans = "[00:01.00]我被璀璨灯光照得眩目\n[00:05.00]//";
+        var handler = new FakeHandler(url =>
+        {
+            if (url.Contains("lrclib")) return Json("[]");
+            if (url.Contains("163.com")) return Json("""{"code":200,"result":{"songs":[]}}""");
+            if (url.Contains("client_search_cp"))
+                return Json("""{"code":0,"data":{"song":{"list":[{"songmid":"001ABC","songname":"Blinding Lights","singer":[{"name":"The Weeknd"}],"interval":200}]}}}""");
+            if (url.Contains("fcg_query_lyric_new"))
+                return Json("{\"code\":0,\"lyric\":" + Quote(enLrc) + ",\"trans\":" + Quote(qqTrans) + "}");
+            return Json("{}");
+        });
+        var service = new LyricService(handler, _cache);
+        var lines = await service.GetLyricsAsync("Blinding Lights", "The Weeknd", TimeSpan.FromSeconds(200));
+        Assert.Equal("qq", service.LastSource);
+        Assert.Equal("I'm blinded by the lights", lines[0].Text);
+        Assert.Equal("我被璀璨灯光照得眩目", lines[0].Translation);
+        Assert.Equal("No I can't sleep", lines[1].Text);
+        Assert.Null(lines[1].Translation);
+    }
+
+    [Fact]
+    public async Task FallsBackToKuGouAndDecodesBase64Lrc()
+    {
+        var b64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(Synced));
+        var handler = new FakeHandler(url =>
+        {
+            if (url.Contains("lrclib")) return Json("[]");
+            if (url.Contains("163.com")) return Json("""{"code":200,"result":{"songs":[]}}""");
+            if (url.Contains("y.qq.com")) return Json("""{"code":0,"data":{"song":{"list":[]}}}""");
+            if (url.Contains("krcs.kugou.com"))
+                return Json("""{"status":200,"candidates":[{"id":"kg1","accesskey":"acc1","song":"小众歌","singer":"独立音乐人","duration":210000}]}""");
+            if (url.Contains("lyrics.kugou.com/download"))
+                return Json("{\"status\":200,\"content\":" + Quote(b64) + "}");
+            return Json("{}");
+        });
+        var service = new LyricService(handler, _cache);
+        var lines = await service.GetLyricsAsync("小众歌", "独立音乐人", TimeSpan.FromSeconds(210));
+        Assert.Equal("kugou", service.LastSource);
+        Assert.Equal(["第一句", "第二句", "第三句"], lines.Select(l => l.Text));
+    }
+
+    [Fact]
+    public async Task UpgradesCachedMonolingualForeignTrackOnce()
+    {
+        const string enLrc = "[00:01.00]Starlight drifts inside\n[00:05.00]Soft liquid glass";
+        const string zhTrans = "[00:01.00]星光落进里面\n[00:05.00]柔软的液态玻璃";
+        // Simulate an older monolingual cache written before translation enrichment existed
+        var preSeed = new LyricService(new FakeHandler(url =>
+            url.Contains("lrclib")
+                ? Json($$"""[{"id":7,"trackName":"Starlight","artistName":"Miya","duration":180,"syncedLyrics":{{Quote(enLrc)}}}]""")
+                : Json("{}")), _cache);
+        var first = await preSeed.GetLyricsAsync("Starlight", "Miya", TimeSpan.FromSeconds(180));
+        Assert.Equal("lrclib", preSeed.LastSource);
+        Assert.Null(first[0].Translation);
+
+        // Remove the .trchecked marker to simulate an old cache from v1.5.1
+        foreach (var marker in Directory.GetFiles(_cache, "*.trchecked")) File.Delete(marker);
+
+        var enrichHandler = new FakeHandler(url =>
+        {
+            if (url.Contains("/search/get/web"))
+                return Json("""{"code":200,"result":{"songs":[{"id":77,"name":"Starlight","artists":[{"name":"Miya"}],"duration":180000}]}}""");
+            if (url.Contains("song/lyric?id=77"))
+                return Json("{\"code\":200,\"lrc\":{\"lyric\":" + Quote(enLrc) + "},\"tlyric\":{\"lyric\":" + Quote(zhTrans) + "}}");
+            return Json("{}");
+        });
+        var upgraded = new LyricService(enrichHandler, _cache);
+        var lines = await upgraded.GetLyricsAsync("Starlight", "Miya", TimeSpan.FromSeconds(180));
+        Assert.Equal("netease", upgraded.LastSource);
+        Assert.Equal("星光落进里面", lines[0].Translation);
+
+        // Subsequent read comes straight from cache with zero network requests
+        enrichHandler.Urls.Clear();
+        var cached = await upgraded.GetLyricsAsync("Starlight", "Miya", TimeSpan.FromSeconds(180));
+        Assert.Equal("cache", upgraded.LastSource);
+        Assert.Equal("星光落进里面", cached[0].Translation);
+        Assert.Empty(enrichHandler.Urls);
+    }
+
     /// <summary>
     /// 真实网络探针：只在 CI 设置 LYRIC_PROBE=1 时运行，打印每首歌的命中来源，用来量命中率。
     /// 不设置时直接通过，所以本地和普通测试都不联网。

@@ -391,6 +391,34 @@ public class GlassInteractionTests
                 stage.Width=320+i;Pump(18);
             }
             thumb.RaiseEvent(new System.Windows.Controls.Primitives.DragCompletedEventArgs(0,0,true));
+            var longMenu = new ComboBox
+            {
+                Width = 160,
+                ItemsSource = Enumerable.Range(1, 14).Select(n => $"Font {n:00}").ToArray()
+            };
+            ((StackPanel)stage.Content).Children.Add(longMenu);
+            Pump(40);
+            longMenu.IsDropDownOpen = true;
+            Pump(20);
+            var popupRoot = (Grid)longMenu.Template.FindName("PopupRoot", longMenu);
+            var popupGlass = (Grid)longMenu.Template.FindName("PopupGlass", longMenu);
+            var shadowBorder = popupGlass.Children.OfType<Border>().First(b => b.Effect is System.Windows.Media.Effects.DropShadowEffect);
+            var shadow = (System.Windows.Media.Effects.DropShadowEffect)shadowBorder.Effect!;
+            // Margin must exceed shadow diffusion on every side so Popup HWND never hard-clips the shadow.
+            Assert.True(popupRoot.Margin.Left >= shadow.BlurRadius * 0.75);
+            Assert.True(popupRoot.Margin.Right >= shadow.BlurRadius * 0.75);
+            Assert.True(popupRoot.Margin.Bottom >= shadow.ShadowDepth + shadow.BlurRadius * 0.75);
+            // Wait for full staggered reveal across all visible rows (> 8 items) and verify every realized row settles to Opacity 1.
+            Pump(650);
+            for (int idx = 0; idx < 11; idx++)
+            {
+                if (longMenu.ItemContainerGenerator.ContainerFromIndex(idx) is ComboBoxItem cbi &&
+                    cbi.Template?.FindName("Root", cbi) is FrameworkElement rowRoot)
+                {
+                    Assert.Equal(1d, rowRoot.Opacity);
+                }
+            }
+            longMenu.IsDropDownOpen = false;
             menu.IsDropDownOpen=true;Pump(40);menu.IsDropDownOpen=false;
             prefs.ReduceMotion=true;toggle.IsChecked=true;Pump(100);
             Assert.Equal(1d,((Border)toggle.Template.FindName("OnTrack",toggle)).Opacity);

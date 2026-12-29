@@ -44,8 +44,7 @@
     <Setter Property="Template"><Setter.Value>
       <ControlTemplate TargetType="{x:Type ComboBox}">
         <Grid mm:Host.Kind="ComboBox" x:Name="Root" SnapsToDevicePixels="True" Background="Transparent">
-          <Border x:Name="BackgroundLayer" RenderTransformOrigin=".5,.5">
-            <Border.RenderTransform><ScaleTransform x:Name="BackgroundScale"/></Border.RenderTransform>
+          <Border x:Name="BackgroundLayer">
             <Grid>
               <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Radius.S}"/>
               <Border x:Name="HoverSurface" Background="{DynamicResource Brush.ControlHover}" CornerRadius="{StaticResource Radius.S}" Opacity="0"/>
@@ -61,18 +60,27 @@
                仍然优先（ContentTemplate 先于选择器），Rectangle 克隆返回 null 照旧。 -->
           <ContentPresenter x:Name="SelectionPresenter" Margin="{TemplateBinding Padding}" IsHitTestVisible="False" VerticalAlignment="Center" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" ContentTemplateSelector="{x:Static c:IslandContent.Ellipsis}"/>
           <TextBox x:Name="PART_EditableTextBox" Style="{StaticResource ComboBox.EditableTextBox}" Margin="{TemplateBinding Padding}" Visibility="Collapsed" IsReadOnly="{TemplateBinding IsReadOnly}"/>
-          <c:IconView Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" Data="{StaticResource Icon.ChevronDown}" Foreground="{DynamicResource Brush.Ink2}" RenderTransformOrigin=".5,.5">
-            <c:IconView.RenderTransform><RotateTransform x:Name="ChevronRotation"/></c:IconView.RenderTransform>
-          </c:IconView>
-          <Popup x:Name="PART_Popup" Placement="Bottom" VerticalOffset="2" AllowsTransparency="True" Focusable="False" StaysOpen="False" IsOpen="{TemplateBinding IsDropDownOpen}" PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}">
-            <!-- 12 DIP 外边距只承载阴影，内容区保留完整的列表宽度。 -->
-            <Grid x:Name="PopupRoot" Margin="12" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"><Grid.RenderTransform><TranslateTransform x:Name="PopupOffset"/></Grid.RenderTransform><Grid x:Name="PopupGlass" IsHitTestVisible="False" RenderTransformOrigin=".5,0"><Border Background="{DynamicResource Brush.PopupBase}" CornerRadius="{StaticResource Radius.M}" IsHitTestVisible="False">
-                <Border.Effect><DropShadowEffect Color="{DynamicResource Color.ControlShadow}" Direction="270" ShadowDepth="24" BlurRadius="60" Opacity=".14"/></Border.Effect>
-              </Border><Border Background="{DynamicResource Brush.PopupBase}" CornerRadius="{StaticResource Radius.M}" IsHitTestVisible="False">
-                <Border.Effect><DropShadowEffect Color="{DynamicResource Color.ControlShadow}" Direction="270" ShadowDepth="10" BlurRadius="28" Opacity=".32"/></Border.Effect>
-              </Border><Border Background="{DynamicResource Brush.PopupBase}" CornerRadius="{StaticResource Radius.M}"><Grid><Border Background="{DynamicResource Brush.Control}" CornerRadius="{StaticResource Radius.M}"/><Border BorderBrush="{DynamicResource Brush.ControlWhite}" BorderThickness="1" CornerRadius="{StaticResource Radius.M}" Opacity=".1" IsHitTestVisible="False"/></Grid></Border></Grid><Grid Background="Transparent"><ScrollViewer Style="{DynamicResource ScrollViewer.Controls}" Margin="6" MaxHeight="{TemplateBinding MaxDropDownHeight}" CanContentScroll="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Focusable="False" KeyboardNavigation.DirectionalNavigation="Contained">
-                    <ItemsPresenter x:Name="ItemsPresenter" KeyboardNavigation.DirectionalNavigation="Contained"/>
-                  </ScrollViewer></Grid></Grid>
+          <c:IconView Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" Data="{StaticResource Icon.ChevronDown}" Foreground="{DynamicResource Brush.Ink2}" RenderTransformOrigin=".5,.5"/>
+          <!-- 外边距按 BlurRadius=26 / ShadowDepth=7 留足扩散空间，偏移抵消边距以与选择框左对齐并保留 4 DIP 间距。 -->
+          <Popup x:Name="PART_Popup" Placement="Bottom" HorizontalOffset="-24" VerticalOffset="-10" AllowsTransparency="True" Focusable="False" StaysOpen="False" IsOpen="{TemplateBinding IsDropDownOpen}" PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}">
+            <Grid x:Name="PopupRoot" Margin="24,14,24,30" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
+              <Grid x:Name="PopupGlass" IsHitTestVisible="False" RenderTransformOrigin=".5,0">
+                <Border Background="{DynamicResource Brush.PopupBase}" CornerRadius="{StaticResource Radius.M}" IsHitTestVisible="False">
+                  <Border.Effect><DropShadowEffect Color="{DynamicResource Color.ControlShadow}" Direction="270" ShadowDepth="7" BlurRadius="26" Opacity=".20"/></Border.Effect>
+                </Border>
+                <Border Background="{DynamicResource Brush.PopupBase}" CornerRadius="{StaticResource Radius.M}">
+                  <Grid>
+                    <Border Background="{DynamicResource Brush.Control}" CornerRadius="{StaticResource Radius.M}"/>
+                    <Border BorderBrush="{DynamicResource Brush.ControlWhite}" BorderThickness="1" CornerRadius="{StaticResource Radius.M}" Opacity=".12" IsHitTestVisible="False"/>
+                  </Grid>
+                </Border>
+              </Grid>
+              <Grid x:Name="PopupContent" Background="Transparent">
+                <ScrollViewer x:Name="PopupScroll" Style="{DynamicResource ScrollViewer.Controls}" Margin="6" MaxHeight="{TemplateBinding MaxDropDownHeight}" CanContentScroll="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Focusable="False" KeyboardNavigation.DirectionalNavigation="Contained">
+                  <ItemsPresenter x:Name="ItemsPresenter" KeyboardNavigation.DirectionalNavigation="Contained"/>
+                </ScrollViewer>
+              </Grid>
+            </Grid>
           </Popup>
         </Grid>
         <ControlTemplate.Triggers>
@@ -82,9 +90,6 @@
             <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible"/>
             <Setter Property="IsTabStop" Value="False"/>
           </Trigger>
-
-
-
           <Trigger Property="IsEnabled" Value="False">
             <Setter TargetName="Root" Property="Opacity" Value=".4"/>
             <Setter Property="IsDropDownOpen" Value="False"/>
@@ -103,8 +108,7 @@
     <Setter Property="Template"><Setter.Value>
       <ControlTemplate TargetType="{x:Type ComboBoxItem}">
         <Grid x:Name="Root" Background="{DynamicResource Brush.ControlTransparent}">
-          <Border x:Name="BackgroundLayer" Background="{DynamicResource Brush.ControlTransparent}" CornerRadius="{StaticResource Radius.ControlItem}" RenderTransformOrigin=".5,.5">
-            <Border.RenderTransform><ScaleTransform x:Name="BackgroundScale"/></Border.RenderTransform>
+          <Border x:Name="BackgroundLayer" Background="{DynamicResource Brush.ControlTransparent}" CornerRadius="{StaticResource Radius.ControlItem}">
             <Border x:Name="HoverSurface" Background="{DynamicResource Brush.ControlHover}" CornerRadius="{StaticResource Radius.ControlItem}" Opacity="0"/>
           </Border>
           <Grid Margin="{TemplateBinding Padding}">
@@ -120,9 +124,6 @@
         <ControlTemplate.Triggers>
           <Trigger Property="IsSelected" Value="True"><Setter TargetName="SelectedCheck" Property="Visibility" Value="Visible"/></Trigger>
           <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="HoverSurface" Property="Opacity" Value="1"/></Trigger>
-
-
-
           <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Root" Property="Opacity" Value=".4"/></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate>
